@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Core event listening; the app's own commands need no permission entry.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

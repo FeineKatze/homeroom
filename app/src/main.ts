@@ -1,0 +1,320 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import "./style.css";
+
+// Mirrors the structs serialized by the core.
+type Path = "lan" | "tailnet" | "manual";
+
+interface Task {
+  id: string;
+  title: string;
+  done: boolean;
+  due: string | null;
+}
+
+interface Peer {
+  id: string;
+  name: string;
+  online: boolean;
+  path: Path | null;
+  addr: string | null;
+  synced: boolean;
+  last_sync: number | null;
+  addresses: { addr: string; tailnet: boolean }[];
+  manual_addresses: string[];
+}
+
+interface Snapshot {
+  device_id: string;
+  name: string;
+  port: number;
+  discovery: "lan" | "auto" | "known";
+  tasks: Task[];
+  peers: Peer[];
+  pairing_active: boolean;
+  network_error: string | null;
+}
+
+interface LogLine {
+  time: number;
+  message: string;
+  error: boolean;
+}
+
+const PATH_LABEL: Record<Path, string> = { lan: "LAN", tailnet: "Tailnet", manual: "Manual" };
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Build an element. Text is always set as text, never parsed as HTML: task
+ *  titles and device names come from other devices. */
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Partial<HTMLElementTagNameMap[K]> = {},
+  ...children: (Node | string)[]
+): HTMLElementTagNameMap[K] {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function showError(error: unknown) {
+  const banner = $("banner");
+  banner.textContent = String(error);
+  banner.hidden = false;
+  setTimeout(() => (banner.hidden = true), 8000);
+}
+
+/** Call a command, show any error, and refresh the view. */
+async function run(command: string, args?: Record<string, unknown>): Promise<boolean> {
+  try {
+    await invoke(command, args);
+    return true;
+  } catch (e) {
+    showError(e);
+    return false;
+  } finally {
+    await render();
+  }
+}
+
+function ago(ms: number): string {
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
+
+function taskItem(task: Task) {
+  const box = el("input", { type: "checkbox", checked: task.done, ariaLabel: "Done" });
+  box.onchange = () => run("set_task_done", { id: task.id, done: box.checked });
+  const remove = el("button", { textContent: "✕", ariaLabel: `Delete ${task.title}` });
+  remove.onclick = () => run("delete_task", { id: task.id });
+  return el(
+    "li",
+    { className: task.done ? "task done" : "task" },
+    box,
+    el("span", { className: "title", textContent: task.title }),
+    el("span", { className: "muted", textContent: task.due ?? "" }),
+    remove,
+  );
+}
+
+// Half-typed addresses survive re-rendering.
+const drafts = new Map<string, string>();
+const expanded = new Set<string>();
+
+function peerItem(peer: Peer) {
+  const status = peer.online
+    ? `online via ${PATH_LABEL[peer.path!]} (${peer.addr})${peer.synced ? "" : " · syncing…"}`
+    : "offline";
+  const last = peer.last_sync ? `last sync ${ago(peer.last_sync)}` : "never synced";
+
+  const addresses = el("ul", { className: "muted" });
+  for (const a of peer.addresses) {
+    addresses.append(el("li", { textContent: `${a.tailnet ? "tailnet" : "local"}: ${a.addr}` }));
+  }
+  for (const address of peer.manual_addresses) {
+    const remove = el("button", { className: "link", textContent: "remove" });
+    remove.onclick = () => run("remove_address", { peerId: peer.id, address });
+    addresses.append(el("li", {}, `manual: ${address} `, remove));
+  }
+
+  const input = el("input", {
+    placeholder: "IP or host[:port]",
+    ariaLabel: `Add address for ${peer.name}`,
+    value: drafts.get(peer.id) ?? "",
+  });
+  input.id = `address-${peer.id}`;
+  input.oninput = () => drafts.set(peer.id, input.value);
+  const form = el("form", { className: "row" }, input, el("button", { textContent: "Add address" }));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const address = input.value.trim();
+    if (!address) return;
+    drafts.delete(peer.id);
+    input.value = "";
+    await run("add_address", { peerId: peer.id, address });
+  };
+
+  const unpair = el("button", { className: "link", textContent: "Unpair" });
+  unpair.onclick = () => {
+    // Two clicks: window.confirm is not available in every web view.
+    if (unpair.dataset.armed) run("remove_peer", { peerId: peer.id });
+    else {
+      unpair.dataset.armed = "1";
+      unpair.textContent = "Click again to unpair";
+    }
+  };
+
+  const details = el(
+    "details",
+    { open: expanded.has(peer.id) },
+    el("summary", { className: "muted", textContent: "Addresses" }),
+    addresses,
+    form,
+    unpair,
+  );
+  details.ontoggle = () => (details.open ? expanded.add(peer.id) : expanded.delete(peer.id));
+
+  return el(
+    "li",
+    { className: peer.online ? "online" : "" },
+    el("div", {}, el("span", { className: "dot" }), el("strong", { textContent: peer.name })),
+    el("div", { textContent: status }),
+    el("div", { className: "muted", textContent: last }),
+    details,
+  );
+}
+
+let pairingShown = false;
+let shownTasks = "";
+let shownPeers = "";
+
+async function render() {
+  const s = await invoke<Snapshot>("snapshot");
+  $("self").textContent = `${s.name} · ${s.device_id} · port ${s.port}`;
+  $<HTMLSelectElement>("discovery").value = s.discovery;
+  if (s.network_error) {
+    $("banner").textContent = `Networking is off: ${s.network_error}`;
+    $("banner").hidden = false;
+  }
+
+  // Rebuild lists only when they change, so focus and clicks are not lost.
+  const tasks = JSON.stringify(s.tasks);
+  if (tasks !== shownTasks) {
+    shownTasks = tasks;
+    $("tasks").replaceChildren(...s.tasks.map(taskItem));
+  }
+  // The timestamp bucket refreshes "5s ago" labels.
+  const peers = JSON.stringify([s.peers, Math.floor(Date.now() / 10000)]);
+  if (peers !== shownPeers) {
+    shownPeers = peers;
+    const focused = document.activeElement?.id;
+    $("peers").replaceChildren(
+      ...(s.peers.length
+        ? s.peers.map(peerItem)
+        : [el("li", { className: "muted", textContent: "No paired devices yet." })]),
+    );
+    if (focused?.startsWith("address-")) $(focused)?.focus();
+  }
+
+  // The code was used or expired.
+  if (pairingShown && !s.pairing_active) hideOffer();
+}
+
+function hideOffer() {
+  pairingShown = false;
+  $("offer").hidden = true;
+  $<HTMLTextAreaElement>("offer-code").value = "";
+}
+
+function appendLog(line: LogLine) {
+  const log = $("log");
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 20;
+  const time = line.time ? new Date(line.time).toLocaleTimeString() : "";
+  log.append(el("div", { className: line.error ? "error" : "", textContent: `${time}  ${line.message}` }));
+  while (log.childElementCount > 300) log.firstElementChild!.remove();
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+$("add-task").onsubmit = async (e) => {
+  e.preventDefault();
+  const title = $<HTMLInputElement>("task-title");
+  const due = $<HTMLInputElement>("task-due");
+  if (await run("add_task", { title: title.value, due: due.value || null })) {
+    title.value = "";
+    due.value = "";
+  }
+};
+
+$("show-code").onclick = async () => {
+  try {
+    const offer = await invoke<{ code: string; qr_svg: string }>("start_pairing");
+    $("join").hidden = true;
+    $<HTMLTextAreaElement>("offer-code").value = offer.code;
+    const qr = $<HTMLImageElement>("qr");
+    qr.hidden = !offer.qr_svg;
+    if (offer.qr_svg) qr.src = `data:image/svg+xml,${encodeURIComponent(offer.qr_svg)}`;
+    $("offer").hidden = false;
+    pairingShown = true;
+  } catch (e) {
+    showError(e);
+  }
+};
+
+$("copy-code").onclick = async () => {
+  const code = $<HTMLTextAreaElement>("offer-code");
+  code.select();
+  try {
+    await navigator.clipboard.writeText(code.value);
+  } catch {
+    document.execCommand("copy");
+  }
+};
+
+$("close-offer").onclick = async () => {
+  hideOffer();
+  await run("cancel_pairing");
+};
+
+$("enter-code").onclick = () => {
+  hideOffer();
+  $("join").hidden = false;
+  $("join-code").focus();
+};
+$("close-join").onclick = () => ($("join").hidden = true);
+
+$("join").onsubmit = async (e) => {
+  e.preventDefault();
+  const button = $<HTMLButtonElement>("join-submit");
+  const code = $<HTMLTextAreaElement>("join-code");
+  button.disabled = true;
+  button.textContent = "Pairing…";
+  if (await run("pair", { code: code.value })) {
+    code.value = "";
+    $("join").hidden = true;
+  }
+  button.disabled = false;
+  button.textContent = "Pair";
+};
+
+$<HTMLSelectElement>("discovery").onchange = (e) =>
+  run("set_discovery", { mode: (e.target as HTMLSelectElement).value });
+
+$("rename").onclick = () => {
+  const input = el("input", { ariaLabel: "Device name", placeholder: "Device name" });
+  const form = el("form", { className: "row" }, input, el("button", { textContent: "Save" }));
+  $("rename").hidden = true;
+  $("rename").after(form);
+  input.focus();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (input.value.trim() && !(await run("set_name", { name: input.value }))) return;
+    form.remove();
+    $("rename").hidden = false;
+  };
+};
+
+// Reconnect promptly when the app comes back to the foreground.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") run("refresh");
+});
+
+async function start() {
+  // Collect events that arrive while the backlog loads, to avoid duplicates.
+  let pending: LogLine[] | null = [];
+  await listen<LogLine>("log", (e) => (pending ? pending.push(e.payload) : appendLog(e.payload)));
+  const backlog = await invoke<LogLine[]>("log_lines");
+  backlog.forEach(appendLog);
+  const seen = new Set(backlog.map((l) => `${l.time} ${l.message}`));
+  pending.filter((l) => !seen.has(`${l.time} ${l.message}`)).forEach(appendLog);
+  pending = null;
+
+  await listen("core-event", () => render());
+  await render();
+  // Catches changes that have no event, such as the pairing code expiring.
+  setInterval(render, 3000);
+}
+
+start().catch(showError);

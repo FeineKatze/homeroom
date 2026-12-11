@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>SchoolSync</title>
+  </head>
+  <body>
+    <header>
+      <h1>SchoolSync</h1>
+      <span id="self" class="muted"></span>
+      <button id="rename" class="link">rename</button>
+    </header>
+    <p id="banner" role="alert" hidden></p>
+
+    <main>
+      <section>
+        <h2>Tasks</h2>
+        <form id="add-task" class="row">
+          <input id="task-title" placeholder="New task" aria-label="Task title" required />
+          <input id="task-due" type="date" aria-label="Due date (optional)" />
+          <button>Add</button>
+        </form>
+        <ul id="tasks"></ul>
+      </section>
+
+      <section>
+        <h2>Devices</h2>
+        <div class="row">
+          <button id="show-code">Pair: show code</button>
+          <button id="enter-code">Pair: enter code</button>
+        </div>
+
+        <div id="offer" class="panel" hidden>
+          <p>Enter this code on the other device. It works once and expires in 5 minutes.</p>
+          <img id="qr" alt="Pairing code as QR code" />
+          <textarea id="offer-code" readonly rows="4" aria-label="Pairing code"></textarea>
+          <div class="row">
+            <button id="copy-code">Copy</button>
+            <button id="close-offer">Cancel</button>
+          </div>
+        </div>
+
+        <form id="join" class="panel" hidden>
+          <textarea id="join-code" rows="4" placeholder="Paste the code (SS1…)" aria-label="Pairing code" required></textarea>
+          <div class="row">
+            <button id="join-submit">Pair</button>
+            <button type="button" id="close-join">Cancel</button>
+          </div>
+        </form>
+
+        <ul id="peers"></ul>
+
+        <label class="row">
+          Discovery
+          <select id="discovery">
+            <option value="lan">LAN only</option>
+            <option value="auto">Auto</option>
+            <option value="known">Always try known addresses</option>
+          </select>
+        </label>
+      </section>
+
+      <section class="wide">
+        <h2>Debug log</h2>
+        <pre id="log"></pre>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

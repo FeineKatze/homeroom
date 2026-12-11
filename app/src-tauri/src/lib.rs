@@ -1,0 +1,297 @@
+//! Tauri shell around `schoolsync-core`: commands in, events out. No logic of
+//! its own.
+
+use std::{
+    collections::VecDeque,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
+
+use schoolsync_core::{Device, DiscoveryMode, Event, Node, NodeOptions, PeerStatus, Task};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
+
+const LOG_LINES: usize = 300;
+
+#[derive(Clone, Serialize)]
+struct LogLine {
+    /// Unix milliseconds.
+    time: u64,
+    message: String,
+    error: bool,
+}
+
+struct AppState {
+    device: Arc<Device>,
+    /// `Err` if networking could not start, e.g. the port is taken. Tasks
+    /// still work then.
+    node: Result<Node, String>,
+    log: Arc<Mutex<VecDeque<LogLine>>>,
+}
+
+impl AppState {
+    fn node(&self) -> Result<&Node, String> {
+        self.node.as_ref().map_err(Clone::clone)
+    }
+}
+
+#[derive(Serialize)]
+struct Snapshot {
+    device_id: String,
+    name: String,
+    port: u16,
+    discovery: DiscoveryMode,
+    tasks: Vec<Task>,
+    peers: Vec<PeerStatus>,
+    pairing_active: bool,
+    network_error: Option<String>,
+}
+
+#[derive(Serialize)]
+struct PairingOffer {
+    code: String,
+    /// QR code as an SVG document; empty on mobile.
+    qr_svg: String,
+}
+
+fn text(e: anyhow::Error) -> String {
+    format!("{e:#}")
+}
+
+#[tauri::command]
+fn snapshot(state: State<'_, AppState>) -> Snapshot {
+    let settings = state.device.settings();
+    Snapshot {
+        device_id: state.device.id().to_string(),
+        name: settings.name,
+        port: settings.port,
+        discovery: settings.discovery,
+        tasks: state.device.tasks(),
+        peers: state.node.as_ref().map(Node::peers).unwrap_or_default(),
+        pairing_active: state.device.pairing_window_open(),
+        network_error: state.node.as_ref().err().cloned(),
+    }
+}
+
+#[tauri::command]
+fn log_lines(state: State<'_, AppState>) -> Vec<LogLine> {
+    state
+        .log
+        .lock()
+        .map(|l| l.iter().cloned().collect())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn add_task(state: State<'_, AppState>, title: String, due: Option<String>) -> Result<(), String> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err("a task needs a title".into());
+    }
+    let due = due.filter(|d| !d.is_empty());
+    state
+        .device
+        .add_task(title, due.as_deref())
+        .map(drop)
+        .map_err(text)
+}
+
+#[tauri::command]
+fn set_task_done(state: State<'_, AppState>, id: String, done: bool) -> Result<(), String> {
+    state.device.set_task_done(&id, done).map_err(text)
+}
+
+#[tauri::command]
+fn delete_task(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.device.delete_task(&id).map_err(text)
+}
+
+#[tauri::command]
+fn start_pairing(state: State<'_, AppState>) -> Result<PairingOffer, String> {
+    let code = state.node()?.pairing_code().map_err(text)?;
+    let qr_svg = if cfg!(mobile) {
+        String::new()
+    } else {
+        qrcode::QrCode::new(code.as_bytes())
+            .map_err(|e| e.to_string())?
+            .render::<qrcode::render::svg::Color>()
+            .min_dimensions(220, 220)
+            .build()
+    };
+    Ok(PairingOffer { code, qr_svg })
+}
+
+#[tauri::command]
+fn cancel_pairing(state: State<'_, AppState>) -> Result<(), String> {
+    state.device.cancel_pairing().map_err(text)
+}
+
+#[tauri::command]
+async fn pair(state: State<'_, AppState>, code: String) -> Result<String, String> {
+    let peer = state.node()?.pair(&code).await.map_err(text)?;
+    Ok(peer.name)
+}
+
+#[tauri::command]
+fn set_discovery(state: State<'_, AppState>, mode: DiscoveryMode) -> Result<(), String> {
+    state.device.set_discovery_mode(mode).map_err(text)?;
+    refresh(state);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_name(state: State<'_, AppState>, name: String) -> Result<(), String> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("the name cannot be empty".into());
+    }
+    state
+        .device
+        .update_settings(|s| s.name = name)
+        .map_err(text)
+}
+
+#[tauri::command]
+fn add_address(state: State<'_, AppState>, peer_id: String, address: String) -> Result<(), String> {
+    state
+        .device
+        .add_manual_address(&peer_id, &address)
+        .map_err(text)?;
+    refresh(state);
+    Ok(())
+}
+
+#[tauri::command]
+fn remove_address(
+    state: State<'_, AppState>,
+    peer_id: String,
+    address: String,
+) -> Result<(), String> {
+    state
+        .device
+        .remove_manual_address(&peer_id, &address)
+        .map_err(text)
+}
+
+#[tauri::command]
+fn remove_peer(state: State<'_, AppState>, peer_id: String) -> Result<(), String> {
+    state.device.remove_peer(&peer_id).map_err(text)
+}
+
+/// Retry unreachable peers now.
+#[tauri::command]
+fn refresh(state: State<'_, AppState>) {
+    if let Ok(node) = &state.node {
+        // `refresh` only touches in-memory timers.
+        node.refresh();
+    }
+}
+
+/// Keep a log and forward every core event to the web view.
+fn forward_events(app: AppHandle, device: &Device, log: Arc<Mutex<VecDeque<LogLine>>>) {
+    let mut events = device.subscribe();
+    async_runtime::spawn(async move {
+        use tokio::sync::broadcast::error::RecvError;
+        loop {
+            let event = match events.recv().await {
+                Ok(e) => e,
+                Err(RecvError::Lagged(_)) => continue,
+                Err(RecvError::Closed) => break,
+            };
+            let silent = matches!(event, Event::TasksChanged | Event::PeersChanged);
+            if !silent {
+                let line = LogLine {
+                    time: std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as u64)
+                        .unwrap_or(0),
+                    message: event.to_string(),
+                    error: matches!(event, Event::Error { .. }),
+                };
+                if let Ok(mut log) = log.lock() {
+                    if log.len() == LOG_LINES {
+                        log.pop_front();
+                    }
+                    log.push_back(line.clone());
+                }
+                let _ = app.emit("log", line);
+            }
+            let _ = app.emit("core-event", event);
+        }
+    });
+}
+
+fn default_name() -> String {
+    if cfg!(target_os = "android") {
+        return "Android device".into();
+    }
+    std::fs::read_to_string("/etc/hostname")
+        .ok()
+        .or_else(|| std::env::var("COMPUTERNAME").ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "Desktop".into())
+}
+
+fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
+    // The environment variables allow a second instance on one machine.
+    let data_dir = match std::env::var_os("SCHOOLSYNC_DATA_DIR") {
+        Some(dir) => PathBuf::from(dir),
+        None => app.path().app_data_dir()?,
+    };
+    let device = Arc::new(Device::open(&data_dir, &default_name())?);
+    if let Some(port) = std::env::var("SCHOOLSYNC_PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+    {
+        device.update_settings(|s| s.port = port)?;
+    }
+
+    let log: Arc<Mutex<VecDeque<LogLine>>> = Default::default();
+    forward_events(app.handle().clone(), &device, log.clone());
+
+    let node =
+        async_runtime::block_on(Node::start(device.clone(), NodeOptions::default())).map_err(text);
+    if let Err(e) = &node
+        && let Ok(mut log) = log.lock()
+    {
+        log.push_back(LogLine {
+            time: 0,
+            message: format!("networking disabled: {e}"),
+            error: true,
+        });
+    }
+    app.manage(AppState { device, node, log });
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "warn,schoolsync_core=info".into()),
+        )
+        .try_init();
+
+    tauri::Builder::default()
+        .setup(|app| Ok(setup(app)?))
+        .invoke_handler(tauri::generate_handler![
+            snapshot,
+            log_lines,
+            add_task,
+            set_task_done,
+            delete_task,
+            start_pairing,
+            cancel_pairing,
+            pair,
+            set_discovery,
+            set_name,
+            add_address,
+            remove_address,
+            remove_peer,
+            refresh,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running the app");
+}

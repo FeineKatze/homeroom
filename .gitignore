@@ -3,3 +3,4 @@ node_modules/
 dist/
 *.keystore
 *.jks
+/app/src-tauri/gen/schemas/

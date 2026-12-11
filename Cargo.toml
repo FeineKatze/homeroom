@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["core", "cli"]
+members = ["core", "cli", "app/src-tauri"]
+# The app needs WebKit and friends; plain `cargo build` skips it.
+default-members = ["core", "cli"]
 
 [workspace.package]
 version = "0.1.0"
