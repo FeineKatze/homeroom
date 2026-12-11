@@ -1,0 +1,358 @@
+//! Two or three full nodes in one process, talking over this machine's network
+//! with separate data directories and ports.
+
+use std::{
+    net::{Ipv4Addr, SocketAddr, UdpSocket},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use schoolsync_core::{ConnPath, Device, DiscoveryMode, Event, Node, NodeOptions, tls};
+use tempfile::TempDir;
+
+fn free_port() -> u16 {
+    UdpSocket::bind("[::]:0")
+        .or_else(|_| UdpSocket::bind("0.0.0.0:0"))
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+struct TestDevice {
+    dir: TempDir,
+    device: Arc<Device>,
+}
+
+impl TestDevice {
+    fn new(name: &str, mode: DiscoveryMode) -> Self {
+        let dir = TempDir::new().unwrap();
+        let device = Arc::new(Device::open(dir.path(), name).unwrap());
+        let port = free_port();
+        device
+            .update_settings(|s| {
+                s.port = port;
+                s.discovery = mode;
+            })
+            .unwrap();
+        Self { dir, device }
+    }
+
+    async fn start(&self, mdns: bool) -> Node {
+        Node::start(
+            self.device.clone(),
+            NodeOptions {
+                mdns,
+                tailscale_cli: false,
+                include_loopback: true,
+                fallback_delay: Duration::from_secs(1),
+                ..NodeOptions::default()
+            },
+        )
+        .await
+        .unwrap()
+    }
+
+    fn titles(&self) -> Vec<String> {
+        let mut t: Vec<String> = self.device.tasks().into_iter().map(|t| t.title).collect();
+        t.sort();
+        t
+    }
+
+    fn loopback(&self) -> String {
+        format!("127.0.0.1:{}", self.device.settings().port)
+    }
+}
+
+async fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !condition() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+fn online(node: &Node) -> bool {
+    node.peers().iter().any(|p| p.online)
+}
+
+async fn pair(a: &Node, b: &Node) {
+    let code = a.pairing_code().unwrap();
+    b.pair(&code).await.unwrap();
+    // A stores B before B hears that pairing succeeded.
+    assert_eq!(a.device().peers().len(), 1);
+    assert_eq!(b.device().peers().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn lan_discovery_pairs_and_syncs_live() {
+    let a = TestDevice::new("alpha", DiscoveryMode::Lan);
+    let b = TestDevice::new("beta", DiscoveryMode::Lan);
+    a.device.add_task("made before pairing on a", None).unwrap();
+    b.device.add_task("made before pairing on b", None).unwrap();
+    let node_a = a.start(true).await;
+    let node_b = b.start(true).await;
+    let mut events = b.device.subscribe();
+
+    pair(&node_a, &node_b).await;
+    wait_until("initial sync", || {
+        a.titles().len() == 2 && b.titles().len() == 2
+    })
+    .await;
+    assert_eq!(a.titles(), b.titles());
+
+    // Changes made while connected are pushed.
+    let task = a.device.add_task("added live", Some("2027-03-01")).unwrap();
+    wait_until("live add", || b.titles().len() == 3).await;
+    b.device.set_task_done(&task.id, true).unwrap();
+    wait_until("live toggle", || {
+        a.device.tasks().iter().any(|t| t.id == task.id && t.done)
+    })
+    .await;
+    a.device.delete_task(&task.id).unwrap();
+    wait_until("live delete", || b.titles().len() == 2).await;
+
+    wait_until("synced status", || {
+        node_b.peers()[0].synced && node_b.peers()[0].last_sync.is_some()
+    })
+    .await;
+    assert_eq!(node_b.peers()[0].path, Some(ConnPath::Lan));
+
+    let mut seen = Vec::new();
+    while let Ok(e) = events.try_recv() {
+        seen.push(e);
+    }
+    assert!(
+        seen.iter().any(|e| matches!(e, Event::PeerFound { .. })),
+        "{seen:?}"
+    );
+    assert!(seen.iter().any(|e| matches!(e, Event::Connected { .. })));
+    assert!(seen.iter().any(|e| matches!(e, Event::SyncStarted { .. })));
+    assert!(seen.iter().any(|e| matches!(e, Event::SyncFinished { .. })));
+
+    node_a.shutdown().await;
+    wait_until("offline status", || !online(&node_b)).await;
+    node_b.shutdown().await;
+}
+
+/// mDNS is disabled to simulate a network that blocks it.
+#[tokio::test(flavor = "multi_thread")]
+async fn known_address_works_without_mdns() {
+    let a = TestDevice::new("alpha", DiscoveryMode::Lan);
+    let b = TestDevice::new("beta", DiscoveryMode::Lan);
+    let node_a = a.start(false).await;
+    let node_b = b.start(false).await;
+    pair(&node_a, &node_b).await;
+    b.device
+        .add_manual_address(a.device.id(), &a.loopback())
+        .unwrap();
+    a.device.add_task("over a known address", None).unwrap();
+
+    // LAN-only mode must not dial known addresses.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(!online(&node_a) && !online(&node_b));
+
+    b.device.set_discovery_mode(DiscoveryMode::Known).unwrap();
+    node_b.refresh();
+    wait_until("sync via manual address", || b.titles().len() == 1).await;
+    let peer = &node_b.peers()[0];
+    assert_eq!(peer.path, Some(ConnPath::Manual));
+    assert_eq!(peer.addr.as_deref(), Some(a.loopback().as_str()));
+
+    node_a.shutdown().await;
+    node_b.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn auto_mode_falls_back_after_delay() {
+    let a = TestDevice::new("alpha", DiscoveryMode::Auto);
+    let b = TestDevice::new("beta", DiscoveryMode::Auto);
+    let node_a = a.start(false).await;
+    let node_b = b.start(false).await;
+    pair(&node_a, &node_b).await;
+
+    b.device
+        .add_manual_address(a.device.id(), &a.loopback())
+        .unwrap();
+    wait_until("fallback connection", || online(&node_a) && online(&node_b)).await;
+    assert_eq!(node_b.peers()[0].path, Some(ConnPath::Manual));
+
+    node_a.shutdown().await;
+    node_b.shutdown().await;
+}
+
+/// Both sides edit while apart, restart from disk, and reconnect.
+#[tokio::test(flavor = "multi_thread")]
+async fn offline_edits_merge_on_reconnect() {
+    let a = TestDevice::new("alpha", DiscoveryMode::Known);
+    let b = TestDevice::new("beta", DiscoveryMode::Known);
+    let node_a = a.start(false).await;
+    let node_b = b.start(false).await;
+    pair(&node_a, &node_b).await;
+    b.device
+        .add_manual_address(a.device.id(), &a.loopback())
+        .unwrap();
+    let shared = a.device.add_task("shared", None).unwrap();
+    let doomed = a.device.add_task("doomed", None).unwrap();
+    wait_until("first sync", || b.titles().len() == 2).await;
+    node_a.shutdown().await;
+    node_b.shutdown().await;
+
+    a.device.set_task_done(&shared.id, true).unwrap();
+    a.device.add_task("offline on a", None).unwrap();
+    b.device
+        .set_task_title(&shared.id, "shared, renamed")
+        .unwrap();
+    b.device.delete_task(&doomed.id).unwrap();
+    b.device.add_task("offline on b", None).unwrap();
+
+    // Reopen from disk, as after an app restart.
+    let reopen = |d: &TestDevice| TestDevice {
+        device: Arc::new(Device::open(d.dir.path(), "unused").unwrap()),
+        dir: TempDir::new().unwrap(),
+    };
+    let (a2, b2) = (reopen(&a), reopen(&b));
+    let node_a = a2.start(false).await;
+    let node_b = b2.start(false).await;
+    wait_until("merge", || {
+        a2.titles().len() == 3 && a2.device.tasks() == b2.device.tasks()
+    })
+    .await;
+    assert_eq!(
+        a2.titles(),
+        ["offline on a", "offline on b", "shared, renamed"]
+    );
+    let merged = a2.device.tasks();
+    assert!(merged.iter().find(|t| t.id == shared.id).unwrap().done);
+
+    node_a.shutdown().await;
+    node_b.shutdown().await;
+}
+
+/// A second process writing to the same data directory (like `add-task` while
+/// the daemon runs) gets picked up and synced.
+#[tokio::test(flavor = "multi_thread")]
+async fn external_writes_are_synced() {
+    let a = TestDevice::new("alpha", DiscoveryMode::Lan);
+    let b = TestDevice::new("beta", DiscoveryMode::Lan);
+    let node_a = a.start(true).await;
+    let node_b = b.start(true).await;
+    pair(&node_a, &node_b).await;
+    wait_until("connection", || online(&node_a) && online(&node_b)).await;
+
+    let other_process = Device::open(a.dir.path(), "unused").unwrap();
+    other_process
+        .add_task("from another process", None)
+        .unwrap();
+
+    wait_until("sync", || b.titles() == ["from another process"]).await;
+    node_a.shutdown().await;
+    node_b.shutdown().await;
+}
+
+/// Dial `target` with `from`'s certificate, expecting `expect` on the other
+/// end, and report whether the server lets the connection live.
+async fn raw_connect(
+    from: &Device,
+    expect: &Device,
+    target: SocketAddr,
+) -> Result<(), quinn::ConnectionError> {
+    let endpoint = quinn::Endpoint::client((Ipv4Addr::UNSPECIFIED, 0).into()).unwrap();
+    let config =
+        tls::client_config(&from.identity, expect.identity.fingerprint, tls::ALPN_SYNC).unwrap();
+    let conn = endpoint
+        .connect_with(config, target, "schoolsync.local")
+        .unwrap()
+        .await?;
+    // The client finishes its handshake before the server has judged the
+    // client certificate, so wait to be thrown out.
+    match tokio::time::timeout(Duration::from_secs(2), conn.closed()).await {
+        Ok(error) => Err(error),
+        Err(_) => Ok(()),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tls_rejects_unpaired_and_impostor() {
+    let a = TestDevice::new("alpha", DiscoveryMode::Lan);
+    let b = TestDevice::new("beta", DiscoveryMode::Lan);
+    let stranger = TestDevice::new("stranger", DiscoveryMode::Lan);
+    let node_a = a.start(false).await;
+    let node_b = b.start(false).await;
+    pair(&node_a, &node_b).await;
+    let a_addr: SocketAddr = a.loopback().parse().unwrap();
+
+    // The paired device is accepted.
+    raw_connect(&b.device, &a.device, a_addr).await.unwrap();
+
+    // An unpaired certificate fails the TLS handshake.
+    let error = raw_connect(&stranger.device, &a.device, a_addr)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&error, quinn::ConnectionError::ConnectionClosed(_)),
+        "expected a TLS alert, got {error:?}"
+    );
+
+    // And a client refuses a server that is not who it expects.
+    let error = raw_connect(&b.device, &stranger.device, a_addr)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&error, quinn::ConnectionError::TransportError(_)),
+        "expected a certificate error, got {error:?}"
+    );
+
+    // Unpairing takes effect immediately.
+    a.device.remove_peer(b.device.id()).unwrap();
+    assert!(raw_connect(&b.device, &a.device, a_addr).await.is_err());
+
+    node_a.shutdown().await;
+    node_b.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pairing_code_works_only_once() {
+    let a = TestDevice::new("alpha", DiscoveryMode::Lan);
+    let b = TestDevice::new("beta", DiscoveryMode::Lan);
+    let c = TestDevice::new("gamma", DiscoveryMode::Lan);
+    let node_a = a.start(false).await;
+    let node_b = b.start(false).await;
+    let node_c = c.start(false).await;
+
+    let code = node_a.pairing_code().unwrap();
+    node_b.pair(&code).await.unwrap();
+    assert!(node_c.pair(&code).await.is_err());
+    assert!(c.device.peers().is_empty());
+    assert_eq!(a.device.peers().len(), 1);
+
+    node_a.shutdown().await;
+    node_b.shutdown().await;
+    node_c.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_secret_over_network_is_rejected_and_limited() {
+    use schoolsync_core::pairing::PairingCode;
+
+    let a = TestDevice::new("alpha", DiscoveryMode::Lan);
+    let b = TestDevice::new("beta", DiscoveryMode::Lan);
+    let node_a = a.start(false).await;
+    let node_b = b.start(false).await;
+
+    let code = PairingCode::decode(&node_a.pairing_code().unwrap()).unwrap();
+    let mut wrong = code.clone();
+    wrong.secret[0] ^= 1;
+    for _ in 0..5 {
+        assert!(node_b.pair(&wrong.encode()).await.is_err());
+        // Give A a moment to record the failure.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    assert!(a.device.peers().is_empty());
+    // After five bad guesses even the right code is dead.
+    assert!(!a.device.pairing_window_open());
+    assert!(node_b.pair(&code.encode()).await.is_err());
+
+    node_a.shutdown().await;
+    node_b.shutdown().await;
+}

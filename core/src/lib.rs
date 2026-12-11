@@ -1,0 +1,41 @@
+//! Peer-to-peer sync between paired devices.
+//!
+//! This crate holds all logic and has no UI dependencies. The two entry points:
+//!
+//! * [`Device`]: the on-disk state (identity, trusted peers, task document).
+//!   Works fully offline.
+//! * [`Node`]: networking on top of a `Device` (pairing, discovery, transport,
+//!   sync). Needs a tokio runtime.
+//!
+//! The public surface uses plain structs, strings and one event enum so that it
+//! can be wrapped by UniFFI or flutter_rust_bridge later.
+
+pub mod addr;
+mod device;
+pub mod discovery;
+pub mod doc;
+mod events;
+pub mod identity;
+mod node;
+pub mod pairing;
+mod store;
+pub mod tls;
+mod wire;
+
+pub use addr::ConnPath;
+pub use device::Device;
+pub use discovery::{Candidate, DiscoveryMode, PeerLocator};
+pub use doc::Task;
+pub use events::Event;
+pub use node::{Node, NodeOptions, PeerStatus};
+pub use store::{Settings, StoredAddr, TrustedPeer};
+
+/// Default UDP port for the QUIC endpoint.
+pub const DEFAULT_PORT: u16 = 47600;
+
+pub(crate) fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}

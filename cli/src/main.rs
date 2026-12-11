@@ -1,0 +1,303 @@
+//! Headless front end for `schoolsync-core`.
+
+use std::{io::IsTerminal, path::PathBuf, sync::Arc, time::Duration};
+
+use anyhow::{Context, Result, bail};
+use clap::{Parser, Subcommand, ValueEnum};
+use schoolsync_core::{Device, DiscoveryMode, Event, Node, NodeOptions};
+
+#[derive(Parser)]
+#[command(name = "schoolsync", about = "Peer-to-peer task sync (prototype)")]
+struct Args {
+    /// Where identity, peers and tasks are stored.
+    #[arg(long, global = true)]
+    data_dir: Option<PathBuf>,
+    /// UDP port to listen on (saved in the data directory).
+    #[arg(long, global = true)]
+    port: Option<u16>,
+    /// How to find peers (saved in the data directory).
+    #[arg(long, global = true, value_enum)]
+    discovery: Option<Discovery>,
+    /// Turn mDNS off, to simulate a network that blocks it.
+    #[arg(long, global = true)]
+    no_mdns: bool,
+    /// Also use the loopback interface, for testing without any network.
+    #[arg(long, global = true)]
+    loopback: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Discovery {
+    /// LAN discovery only
+    Lan,
+    /// LAN first, then known addresses after a few seconds
+    Auto,
+    /// LAN and known addresses at once
+    Known,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Create this device's identity.
+    Init {
+        /// Name shown to paired devices.
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Show a one-time pairing code and wait for the other device.
+    PairCode,
+    /// Pair using the code shown on the other device.
+    Pair { code: String },
+    /// List paired devices.
+    Peers,
+    /// Add a task.
+    AddTask {
+        title: String,
+        /// Due date, YYYY-MM-DD.
+        #[arg(long)]
+        due: Option<String>,
+    },
+    /// List tasks.
+    List,
+    /// Mark a task done (an unambiguous ID prefix is enough).
+    Done {
+        id: String,
+        /// Mark it not done instead.
+        #[arg(long)]
+        undo: bool,
+    },
+    /// Delete a task.
+    Delete { id: String },
+    /// Add an address to try for a peer, as host or host:port.
+    AddAddress { peer: String, address: String },
+    /// Unpair a device.
+    RemovePeer { peer: String },
+    /// Sync until interrupted, logging what happens.
+    Run,
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let args = Args::parse();
+    let default_log = match args.command {
+        Command::Run => "warn,schoolsync_core=info",
+        _ => "error",
+    };
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| default_log.into()),
+        )
+        .with_target(false)
+        .with_writer(std::io::stderr)
+        .with_ansi(std::io::stderr().is_terminal())
+        .init();
+
+    let data_dir = match &args.data_dir {
+        Some(d) => d.clone(),
+        None => directories::ProjectDirs::from("dev", "schoolsync", "schoolsync")
+            .context("no home directory; pass --data-dir")?
+            .data_dir()
+            .to_path_buf(),
+    };
+    let device = Arc::new(Device::open(&data_dir, &host_name())?);
+    if args.port.is_some() || args.discovery.is_some() {
+        device.update_settings(|s| {
+            if let Some(port) = args.port {
+                s.port = port;
+            }
+            if let Some(d) = args.discovery {
+                s.discovery = match d {
+                    Discovery::Lan => DiscoveryMode::Lan,
+                    Discovery::Auto => DiscoveryMode::Auto,
+                    Discovery::Known => DiscoveryMode::Known,
+                };
+            }
+        })?;
+    }
+    let options = NodeOptions {
+        mdns: !args.no_mdns,
+        include_loopback: args.loopback,
+        ..NodeOptions::default()
+    };
+
+    match args.command {
+        Command::Init { name } => {
+            if let Some(name) = name {
+                device.update_settings(|s| s.name = name)?;
+            }
+            let settings = device.settings();
+            println!("Device ID:   {}", device.id());
+            println!("Name:        {}", settings.name);
+            println!("Port:        {}", settings.port);
+            println!("Data dir:    {}", data_dir.display());
+        }
+        Command::PairCode => pair_code(device, options).await?,
+        Command::Pair { code } => {
+            let node = Node::start(
+                device,
+                NodeOptions {
+                    client_only: true,
+                    ..options
+                },
+            )
+            .await?;
+            let peer = node.pair(&code).await?;
+            println!("Paired with {} ({})", peer.name, peer.id);
+            node.shutdown().await;
+        }
+        Command::Peers => {
+            let peers = device.peers();
+            if peers.is_empty() {
+                println!("No paired devices.");
+            }
+            for p in peers {
+                println!("{}  {}", p.id, p.name);
+                match (p.last_sync, p.last_path, &p.last_addr) {
+                    (Some(t), Some(path), Some(addr)) => {
+                        println!("    last sync {} via {path} ({addr})", ago(t))
+                    }
+                    _ => println!("    never synced"),
+                }
+                for a in &p.addresses {
+                    let kind = if a.tailnet { "tailnet" } else { "local" };
+                    println!("    {kind:7} {}", a.addr);
+                }
+                for a in &p.manual_addresses {
+                    println!("    manual  {a}");
+                }
+            }
+        }
+        Command::AddTask { title, due } => {
+            let task = device.add_task(&title, due.as_deref())?;
+            println!("Added {}", task.id);
+        }
+        Command::List => {
+            for t in device.tasks() {
+                let mark = if t.done { "x" } else { " " };
+                let due = t.due.map(|d| format!("  (due {d})")).unwrap_or_default();
+                println!("[{mark}] {}  {}{due}", t.id, t.title);
+            }
+        }
+        Command::Done { id, undo } => {
+            let id = resolve(&id, device.tasks().into_iter().map(|t| t.id))?;
+            device.set_task_done(&id, !undo)?;
+        }
+        Command::Delete { id } => {
+            let id = resolve(&id, device.tasks().into_iter().map(|t| t.id))?;
+            device.delete_task(&id)?;
+        }
+        Command::AddAddress { peer, address } => {
+            let peer = resolve(&peer, device.peers().into_iter().map(|p| p.id))?;
+            device.add_manual_address(&peer, &address)?;
+        }
+        Command::RemovePeer { peer } => {
+            let peer = resolve(&peer, device.peers().into_iter().map(|p| p.id))?;
+            device.remove_peer(&peer)?;
+        }
+        Command::Run => {
+            eprintln!("device {} ({})", device.settings().name, device.id());
+            let node = Node::start(device, options).await?;
+            interrupted().await?;
+            node.shutdown().await;
+        }
+    }
+    Ok(())
+}
+
+async fn pair_code(device: Arc<Device>, options: NodeOptions) -> Result<()> {
+    let mut events = device.subscribe();
+    let (node, serving) = match Node::start(device.clone(), options.clone()).await {
+        Ok(node) => (node, true),
+        Err(e) => {
+            // Most likely `run` owns the port. It reads the pairing window from
+            // the data directory, so we only need to create the code.
+            eprintln!("{e:#}");
+            eprintln!("Assuming `schoolsync run` is active; it will accept the pairing.");
+            let options = NodeOptions {
+                client_only: true,
+                ..options
+            };
+            (Node::start(device.clone(), options).await?, false)
+        }
+    };
+    println!("{}", node.pairing_code()?);
+    eprintln!("On the other device: schoolsync pair <code>   (valid for 5 minutes, once)");
+
+    if serving {
+        let wait = async {
+            loop {
+                match events.recv().await {
+                    Ok(Event::Paired { name, peer_id }) => {
+                        eprintln!("Paired with {name} ({peer_id})");
+                        return Ok(());
+                    }
+                    Ok(Event::Error { message }) => eprintln!("{message}"),
+                    Ok(_) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(e) => return Err(anyhow::Error::from(e)),
+                }
+            }
+        };
+        tokio::select! {
+            r = wait => r?,
+            r = interrupted() => {
+                device.cancel_pairing()?;
+                r?;
+            }
+            _ = tokio::time::sleep(Duration::from_secs(300)) => bail!("pairing code expired"),
+        }
+    }
+    node.shutdown().await;
+    Ok(())
+}
+
+/// Ctrl-C, or SIGTERM on Unix.
+async fn interrupted() -> Result<()> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut term = signal(SignalKind::terminate())?;
+        tokio::select! {
+            r = tokio::signal::ctrl_c() => r?,
+            _ = term.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    tokio::signal::ctrl_c().await?;
+    Ok(())
+}
+
+/// Find the one ID starting with `prefix`.
+fn resolve(prefix: &str, ids: impl Iterator<Item = String>) -> Result<String> {
+    let matches: Vec<String> = ids.filter(|id| id.starts_with(prefix)).collect();
+    match matches.as_slice() {
+        [one] => Ok(one.clone()),
+        [] => bail!("nothing with ID {prefix}"),
+        _ => bail!("ID prefix {prefix} is ambiguous"),
+    }
+}
+
+fn host_name() -> String {
+    std::fs::read_to_string("/etc/hostname")
+        .ok()
+        .or_else(|| std::env::var("COMPUTERNAME").ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "cli device".into())
+}
+
+fn ago(unix_ms: u64) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    match now.saturating_sub(unix_ms) / 1000 {
+        s @ 0..60 => format!("{s}s ago"),
+        s @ 60..3600 => format!("{}m ago", s / 60),
+        s @ 3600..86400 => format!("{}h ago", s / 3600),
+        s => format!("{}d ago", s / 86400),
+    }
+}
