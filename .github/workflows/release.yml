@@ -1,0 +1,17 @@
+# Publishes the CLI binaries as a GitHub release on `v*` tags, using the shared
+# workflow from the release-workflows repo.
+# Before the first release: replace YOUR_GH_USER.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: YOUR_GH_USER/release-workflows/.github/workflows/release-rust.yml@v1
+    with:
+      binary-name: schoolsync

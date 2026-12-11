@@ -1,0 +1,243 @@
+# SchoolSync (prototype)
+
+Proof of concept for peer-to-peer sync between paired devices, for a later
+school/productivity app. No server, no account: devices pair once, then sync a
+task list directly over the LAN or over Tailscale.
+
+| Directory | What it is |
+|---|---|
+| `core/` | All logic: identity, pairing, discovery, transport, sync, storage. No UI dependencies. |
+| `cli/` | `schoolsync`, a headless front end for testing. |
+| `app/` | Tauri 2 app (desktop + Android) with a plain HTML/TypeScript frontend. |
+
+## Quick start: two instances on one machine
+
+```sh
+cargo build
+alias a='target/debug/schoolsync --data-dir /tmp/ss-a --loopback'
+alias b='target/debug/schoolsync --data-dir /tmp/ss-b --loopback'
+
+a --port 47601 init --name alpha
+b --port 47602 init --name beta
+
+a pair-code                 # terminal 1: prints a code and waits
+b pair SS1...               # terminal 2
+
+a run                       # terminal 1
+b run                       # terminal 2
+a add-task "Read chapter 3" --due 2027-01-15    # terminal 3
+b list
+```
+
+`--loopback` lets mDNS and pairing codes use 127.0.0.1, so this works even
+without a network.
+
+### CLI
+
+| Command | |
+|---|---|
+| `init [--name N]` | Create the identity (also happens implicitly). |
+| `pair-code` | Show a one-time code and wait. Also works while `run` is active. |
+| `pair <code>` | Join using another device's code. |
+| `peers` | Paired devices, their addresses and last sync. |
+| `add-task <title> [--due D]`, `list`, `done <id> [--undo]`, `delete <id>` | Tasks. These work while `run` is active; it picks the change up. |
+| `add-address <peer> <host[:port]>`, `remove-peer <peer>` | An ID prefix is enough. |
+| `run` | Sync until Ctrl-C, logging events. `RUST_LOG=schoolsync_core=debug` for more. |
+
+Flags: `--data-dir`, `--port` and `--discovery {lan,auto,known}` (both saved in
+the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
+
+## How it works
+
+- **Identity.** On first run each device creates a keypair and self-signed
+  certificate. The device ID is a short hash of the public key.
+- **Pairing.** The code holds the device's addresses, its certificate
+  fingerprint and a random secret. The joiner pins that fingerprint, and both
+  sides prove they know the secret with an HMAC over both fingerprints and fresh
+  nonces. Codes work once, expire after 5 minutes, and die after 5 wrong
+  guesses.
+- **Transport.** QUIC on UDP port **47600** by default, TLS 1.3 with mutual
+  authentication against pinned fingerprints. Unpaired certificates are refused
+  during the handshake. (While a pairing code is active, unknown certificates
+  may connect, but only to the pairing protocol.)
+- **Discovery.** Implementations of the `PeerLocator` trait:
+  - mDNS, service `_schoolsync._udp`.
+  - Known addresses: tailnet addresses (100.64.0.0/10, fd7a:115c:a1e0::/48)
+    the peer reported on an earlier connection, plus ones you typed in. This is
+    plain IP dialing and does not need Tailscale.
+  - `tailscale status --json`, desktop only, if the CLI exists.
+- **Discovery mode.** *LAN only*: mDNS only. *Auto* (default): known addresses
+  too, if a peer is still unconnected after 5 s. *Always try known addresses*:
+  both immediately.
+- **Sync.** One Automerge document. Each connection runs Automerge's sync
+  protocol, and later changes are pushed live.
+
+## Building
+
+### Linux (Arch)
+
+```sh
+sudo pacman -S --needed rust nodejs npm base-devel webkit2gtk-4.1 \
+    openssl libappindicator-gtk3 librsvg
+
+cargo build --release          # CLI: target/release/schoolsync
+cargo test                     # core and CLI
+
+cd app
+npm install
+npm run tauri dev              # run with hot reload
+npm run tauri build -- --no-bundle   # target/release/schoolsync-app
+```
+
+A second app instance on the same machine:
+`SCHOOLSYNC_DATA_DIR=/tmp/ss-app2 SCHOOLSYNC_PORT=47700 target/release/schoolsync-app`
+
+If you run a firewall, allow UDP 47600 (sync) and UDP 5353 (mDNS), e.g.
+`sudo ufw allow 47600/udp && sudo ufw allow 5353/udp`.
+
+### Windows (cross-compiled from Linux)
+
+Arch's `rust` package has no Windows standard library, so use rustup
+(`sudo pacman -S rustup` replaces `rust`):
+
+```sh
+sudo pacman -S --needed rustup mingw-w64-gcc
+rustup default stable
+rustup target add x86_64-pc-windows-gnu
+export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
+
+cargo build --release --target x86_64-pc-windows-gnu -p schoolsync-cli
+
+cd app && npm install
+npm run tauri build -- --target x86_64-pc-windows-gnu --no-bundle
+```
+
+Output is in `target/x86_64-pc-windows-gnu/release/`. Copy
+`schoolsync-app.exe` **and `WebView2Loader.dll`** to the Windows machine
+(Windows 10/11 already has the WebView2 runtime). Allow the app through the
+Windows firewall when asked, on private networks.
+
+For an installer, build natively on Windows (MSVC build tools, Rust, Node):
+`npm run tauri build -- --bundles nsis`. The CI workflow does this.
+
+### Android (debug APK)
+
+1. Toolchain:
+   ```sh
+   sudo pacman -S --needed rustup jdk17-openjdk
+   rustup default stable
+   rustup target add aarch64-linux-android armv7-linux-androideabi \
+       i686-linux-android x86_64-linux-android
+   ```
+2. In Android Studio → SDK Manager, install **Android SDK Platform 37**,
+   **NDK (Side by side)**, **SDK Command-line Tools** and **Platform-Tools**.
+3. Environment (adjust to your SDK location and NDK version):
+   ```sh
+   export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
+   export ANDROID_HOME="$HOME/Android/Sdk"
+   export NDK_HOME="$ANDROID_HOME/ndk/$(ls "$ANDROID_HOME/ndk" | tail -1)"
+   ```
+4. Build and install:
+   ```sh
+   cd app && npm install
+   npm run tauri android build -- --debug --apk --target aarch64
+   adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+   ```
+   Or, with a phone connected over USB: `npm run tauri android dev`.
+
+**Signing.** Debug APKs are signed automatically with the key in
+`~/.android/debug.keystore` (Gradle creates it), so they install as they are. A
+release APK needs your own key:
+
+```sh
+keytool -genkeypair -v -keystore ~/schoolsync.jks -alias schoolsync \
+    -keyalg RSA -keysize 2048 -validity 10000
+npm run tauri android build -- --apk --target aarch64
+"$ANDROID_HOME"/build-tools/*/apksigner sign --ks ~/schoolsync.jks --out schoolsync.apk \
+    src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+```
+
+Android specifics, in `app/src-tauri/gen/android/`:
+- `MainActivity.kt` holds a `WifiManager.MulticastLock` while in the foreground.
+- On Android 17+ the app asks for the local network permission. If you deny it,
+  LAN sync cannot work. After granting it for the first time, restart the app if
+  the peer does not appear.
+- Sync runs only while the app is in the foreground.
+
+### CI
+
+`.github/workflows/build.yml` builds Linux, Windows and Android artifacts.
+`release.yml` publishes CLI binaries on `v*` tags through the shared
+`release-workflows` repo (replace `YOUR_GH_USER` first).
+
+## Test plan
+
+Use two real devices. The app's debug log and Devices panel show what happens;
+on the CLI, use `run`.
+
+**Pairing (once).** On device A press *Pair: show code*; on B press *Pair:
+enter code* and paste it. To get the code onto a phone, scan the QR code with the
+camera app and copy the text, or send it to yourself.
+
+### 1. Same Wi-Fi, LAN discovery
+
+1. Put both devices on the same Wi-Fi and set Discovery to **LAN only**, so
+   nothing else can be what connects them.
+2. Pair, and keep both apps open.
+3. Expect within a few seconds: *online via LAN (192.168.x.x:47600)*.
+4. Add, tick and delete tasks on each side. Each change should appear on the
+   other almost immediately.
+5. Close one app. The other should show *offline* within about 10 s. Reopen it;
+   it should reconnect by itself.
+
+If it never connects: check the firewall, and that the Wi-Fi does not isolate
+clients (guest and school networks often do).
+
+### 2. mDNS blocked or different networks, Tailscale fallback
+
+1. Install Tailscale on both devices and sign in to the same tailnet.
+2. Pair while Tailscale is running on both (or let them connect once on a LAN
+   afterwards), so each stores the other's `tailnet:` address. Check under
+   *Addresses* in the Devices panel.
+3. Set Discovery to **Auto** on both.
+4. Separate them: turn off Wi-Fi on the phone so it uses mobile data, with
+   Tailscale still on.
+5. Expect after about 5 s: *online via Tailnet (100.x.y.z:47600)*. Edit tasks
+   on both sides and check they sync.
+6. Repeat with **LAN only**: they should stay offline.
+7. If no tailnet address was stored, type the other device's Tailscale IP or
+   MagicDNS name under *Addresses → Add address*. It then shows as *Manual* (or
+   *Tailnet* on the receiving side).
+
+Without a second network, you can simulate blocked mDNS with the CLI:
+`schoolsync --no-mdns --discovery auto run` on both, plus `add-address`.
+
+### 3. Offline edits, then reconnect
+
+1. Pair, let them sync, and add two tasks, "X" and "Y".
+2. Close the app on both devices (or turn off networking on one).
+3. On A: tick X and add "from A". On B: delete Y and add "from B".
+4. Reconnect.
+5. Both should show: X ticked, "from A", "from B", and no Y.
+
+If both sides change the same field of the same task, one value wins and both
+devices agree on which. Deleting a task wins over editing it.
+
+## Automated tests
+
+`cargo test` runs unit tests (pairing handshake, merge behaviour, address
+parsing) and integration tests that start real nodes with separate data
+directories and ports: LAN discovery, known address with mDNS disabled, auto
+fallback, offline merge across restarts, and TLS rejection of unpaired or
+unexpected certificates. The mDNS tests need multicast to work on the machine.
+
+## Known limits of the prototype
+
+- Unpairing is one-sided: the other device keeps the entry and gets refused.
+- Anyone who sees a pairing code can use it first, within its 5 minutes.
+- mDNS announces the device ID and certificate fingerprint to the local network.
+- The private key and tasks are stored unencrypted in the app data directory.
+- The document keeps its full history, so it only grows.
+- No QR scanner in the app; the code is pasted.
+- `socket2` is held at 0.6.5 in `Cargo.lock`: 0.6.6 does not compile for
+  `x86_64-pc-windows-gnu`.
