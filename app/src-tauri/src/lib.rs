@@ -42,6 +42,7 @@ macro_rules! commands {
             start_pairing,
             cancel_pairing,
             pair,
+            cancel_pair,
             set_discovery,
             set_name,
             add_address,
@@ -459,6 +460,14 @@ async fn pair(state: State<'_, AppState>, code: String) -> Result<String, AppErr
     let running = state.running()?;
     let peer = running.node()?.pair(&code).await.map_err(text)?;
     Ok(peer.name)
+}
+
+/// Give up on a `pair` still under way; it then fails with `pairing_cancelled`.
+#[tauri::command]
+fn cancel_pair(state: State<'_, AppState>) -> Result<(), AppError> {
+    let running = state.running()?;
+    running.node()?.cancel_pair();
+    Ok(())
 }
 
 #[tauri::command]

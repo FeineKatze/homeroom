@@ -27,6 +27,8 @@ let state: State;
 let latency = 80;
 let pairingMs = 5 * 60_000;
 let expiry: ReturnType<typeof setTimeout> | undefined;
+/** Rejects the pairing attempt under way. */
+let giveUp: (() => void) | undefined;
 const failures = new Map<keyof Commands, AppError>();
 
 // `?fail=keystore_unavailable` (or another code) starts as if the data could
@@ -321,7 +323,12 @@ async function pair(code: string): Promise<string> {
   if (clean.length < 8) throw appError("invalid_pairing_code", "pairing code is incomplete");
   if (clean.includes("SELF")) throw appError("own_pairing_code", "that is this device's own pairing code");
   if (clean.includes("REVOKED")) throw appError("peer_revoked", "that device has been revoked");
-  await sleep(latency && 1500);
+  await new Promise<void>((resolve, reject) => {
+    giveUp = () => reject(appError("pairing_cancelled", "pairing was cancelled"));
+    // SLOW gives time to press cancel.
+    setTimeout(resolve, clean.includes("SLOW") ? 15_000 : latency && 1500);
+  });
+  giveUp = undefined;
   if (clean.includes("OFFLINE")) throw appError("peer_unreachable", "could not reach the other device: 192.168.1.50:47600: timed out");
   if (clean.includes("EXPIRED")) throw appError("pairing_rejected", "the other device ended pairing (code expired or already used?)");
   return addPeer("New device").name;
@@ -555,6 +562,12 @@ const handlers = {
     return null;
   },
   pair,
+  async cancelPair() {
+    offline();
+    giveUp?.();
+    giveUp = undefined;
+    return null;
+  },
   async setDiscovery(mode: DiscoveryMode) {
     if (mode !== state.discovery) {
       state.discovery = mode;
@@ -656,7 +669,7 @@ export const controls = {
         'mock.error("text")               mock.networkError("text" | null)    mock.keyWarning(true)',
         'mock.failNext("addTask", "storage") mock.latency(2000)',
         "mock.empty()                     mock.reset()",
-        "Pairing codes to paste: SS1 plus OFFLINE, EXPIRED, REVOKED, SELF, or anything else to succeed.",
+        "Pairing codes to paste: SS1 plus OFFLINE, EXPIRED, REVOKED, SELF, SLOW, or anything else to succeed.",
       ].join("\n"),
     );
   },

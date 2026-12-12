@@ -506,6 +506,7 @@ function showJoinError(text: string) {
 }
 
 $("close-join").onclick = () => {
+  invoke("cancel_pair").catch(() => {});
   stopScanning();
   $<HTMLTextAreaElement>("join-code").value = "";
   showJoinError("");

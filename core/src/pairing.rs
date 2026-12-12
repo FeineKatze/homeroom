@@ -177,6 +177,9 @@ pub async fn join(
     my_fingerprint: Fingerprint,
     peer_fingerprint: Fingerprint,
     my_info: DeviceInfo,
+    // Called before the proof is sent. From then on the other side may consider
+    // the two paired, so this is the last chance to give up.
+    commit: impl FnOnce() -> Result<()>,
 ) -> Result<DeviceInfo> {
     let my_nonce = nonce()?;
     write_pairing(
@@ -200,6 +203,7 @@ pub async fn join(
     if !transcript.check(secret, "responder", &challenge.proof) {
         bail!("pairing failed: the other device does not know the secret");
     }
+    commit()?;
     write_pairing(
         send,
         &Proof {
@@ -323,7 +327,16 @@ mod tests {
             r
         };
         let b = async {
-            let r = join(&mut b_send, &mut b_recv, &b_secret, B, b_sees, info("b")).await;
+            let r = join(
+                &mut b_send,
+                &mut b_recv,
+                &b_secret,
+                B,
+                b_sees,
+                info("b"),
+                || Ok(()),
+            )
+            .await;
             drop((b_send, b_recv));
             r
         };

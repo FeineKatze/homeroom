@@ -38,6 +38,8 @@ export const commands = {
 	startPairing: (options?: InvokeOptions) => __TAURI_INVOKE<PairingOffer>("start_pairing", undefined, options),
 	cancelPairing: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_pairing", undefined, options),
 	pair: (code: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("pair", { code }, options),
+	/** Give up on a `pair` still under way; it then fails with `pairing_cancelled`. */
+	cancelPair: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_pair", undefined, options),
 	setDiscovery: (mode: DiscoveryMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_discovery", { mode }, options),
 	setName: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_name", { name }, options),
 	addAddress: (peerId: string, address: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_address", { peerId, address }, options),
@@ -119,7 +121,7 @@ export type DiscoveryMode =
 "known";
 
 /**  What went wrong. Codes are part of the UI API: add, never rename. */
-export type ErrorCode = "empty_title" | "empty_name" | "invalid_date" | "unknown_time_zone" | "invalid_rrule" | "date_required" | "end_before_start" | "invalid_input" | "invalid_range" | "invalid_address" | "not_found" | "not_repeating" | "not_an_occurrence" | "repeating_task" | "newer_data" | "unknown_peer" | "peer_revoked" | "network_unavailable" | "peer_unreachable" | "connection_rejected" | "invalid_pairing_code" | "own_pairing_code" | "pairing_timeout" | "pairing_rejected" | "keystore_unavailable" | "key_missing" | "data_damaged" | "storage" | 
+export type ErrorCode = "empty_title" | "empty_name" | "invalid_date" | "unknown_time_zone" | "invalid_rrule" | "date_required" | "end_before_start" | "invalid_input" | "invalid_range" | "invalid_address" | "not_found" | "not_repeating" | "not_an_occurrence" | "repeating_task" | "newer_data" | "unknown_peer" | "peer_revoked" | "network_unavailable" | "peer_unreachable" | "connection_rejected" | "invalid_pairing_code" | "own_pairing_code" | "pairing_timeout" | "pairing_rejected" | "pairing_cancelled" | "keystore_unavailable" | "key_missing" | "data_damaged" | "storage" | 
 /**  Anything not expected to happen. */
 "internal";
 

@@ -8,8 +8,8 @@ use std::{
 };
 
 use schoolsync_core::{
-    ConnPath, Device, DiscoveryMode, Event, NewEvent, NewTask, Node, NodeOptions, PairingEnd, When,
-    tls,
+    ConnPath, Device, DiscoveryMode, ErrorCode, Event, NewEvent, NewTask, Node, NodeOptions,
+    PairingEnd, When, code_of, identity::Fingerprint, pairing::PairingCode, tls,
 };
 use tempfile::TempDir;
 
@@ -753,4 +753,32 @@ async fn renames_settings_and_disconnects_are_announced() {
     })
     .await;
     node_b.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pairing_attempt_can_be_cancelled() {
+    let b = TestDevice::new("beta", DiscoveryMode::Lan);
+    let node_b = Arc::new(b.start(false).await);
+    // A code for something that never answers.
+    let silent = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let code = PairingCode {
+        fingerprint: Fingerprint([9; 32]),
+        secret: [1; 16],
+        port: silent.local_addr().unwrap().port(),
+        addresses: vec![Ipv4Addr::LOCALHOST.into()],
+    }
+    .encode();
+
+    let started = Instant::now();
+    let attempt = tokio::spawn({
+        let node = node_b.clone();
+        async move { node.pair(&code).await }
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    node_b.cancel_pair();
+
+    let error = attempt.await.unwrap().unwrap_err();
+    assert_eq!(code_of(&error), ErrorCode::PairingCancelled);
+    assert!(started.elapsed() < Duration::from_secs(3));
+    assert!(b.device.peers().is_empty());
 }

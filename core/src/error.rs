@@ -39,6 +39,7 @@ pub enum ErrorCode {
     OwnPairingCode,
     PairingTimeout,
     PairingRejected,
+    PairingCancelled,
     // Opening and saving the data.
     KeystoreUnavailable,
     KeyMissing,

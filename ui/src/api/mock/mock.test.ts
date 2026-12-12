@@ -49,3 +49,11 @@ test("lists come in pages over a range", async () => {
   const open = await commands.listTasks(today, null, null, "open", 0, 500);
   expect(open.items.some((i) => i.done)).toBe(false);
 });
+
+test("a pairing attempt can be cancelled", async () => {
+  const attempt = commands.pair("SS1SLOWSLOW");
+  const refused = expect(attempt).rejects.toMatchObject({ code: "pairing_cancelled" });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await commands.cancelPair();
+  await refused;
+});

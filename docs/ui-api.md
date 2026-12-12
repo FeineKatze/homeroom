@@ -301,7 +301,7 @@ Errors: `storage`.
 
 Join using another device's code; returns that device's name. Case, spaces and
 dashes in the code are ignored. Takes seconds, up to about 20 when nothing
-answers, and cannot be cancelled (**⚠ 7**).
+answers; `cancel_pair` gives up.
 
 Errors:
 
@@ -313,7 +313,16 @@ Errors:
 | `peer_unreachable` | not on the same network, firewall, app closed |
 | `pairing_timeout` | |
 | `pairing_rejected` | code used or expired, or the other side does not know the secret |
+| `pairing_cancelled` | `cancel_pair` was called |
 | `network_unavailable` | networking is off |
+
+#### `cancel_pair() → void`
+
+Give up on a `pair` still under way, which then rejects with `pairing_cancelled`.
+This is for the joining side; `cancel_pairing` withdraws a code being shown.
+In the last instant, after this device has proven itself to the other, it is too
+late and `pair` succeeds. Without an attempt it does nothing. Errors:
+`network_unavailable`.
 
 #### `add_address({ peerId, address }) → void`
 
@@ -385,7 +394,7 @@ unknown code like `internal`.
 | `peer_unreachable` | could not connect to the other device |
 | `connection_rejected` | refused an incoming connection (event only) |
 | `invalid_pairing_code`, `own_pairing_code` | |
-| `pairing_timeout`, `pairing_rejected` | |
+| `pairing_timeout`, `pairing_rejected`, `pairing_cancelled` | |
 | `keystore_unavailable` | locked or not running: unlock and retry |
 | `key_missing` | the key that reads this data is gone |
 | `data_damaged` | a file cannot be read |
@@ -498,7 +507,6 @@ These use web platform features directly.
 |---|---|
 | 2 | `end` for all-day events is inclusive by the old UI's and the expansion's convention; nothing states or enforces it. A timed end with an all-day start is accepted. |
 | 5 | The recurrence rule of an existing series cannot be changed. |
-| 7 | `pair` cannot be cancelled or report progress. |
 | 11 | `peer_found.addr` is a joined string rather than a list. |
 | 13 | `tasks_changed` also covers events and revocations. |
 | 14 | The `info` event is never emitted. |

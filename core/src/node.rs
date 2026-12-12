@@ -6,7 +6,7 @@ use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket},
     sync::{
         Arc, Mutex, MutexGuard,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -15,7 +15,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use automerge::sync;
 use serde::Serialize;
 use tokio::{
-    sync::{Notify, mpsc},
+    sync::{Notify, mpsc, watch},
     task::{JoinHandle, JoinSet},
     time::{Instant, sleep, timeout},
 };
@@ -163,6 +163,8 @@ struct Inner {
     sessions: Mutex<HashMap<String, Session>>,
     dials: Mutex<HashMap<String, DialState>>,
     wake: Notify,
+    /// Bumped to give up on pairing attempts under way.
+    cancel_pair: watch::Sender<u64>,
     serial: AtomicU64,
     /// Rejected incoming connections already reported.
     rejected: Mutex<Repeats>,
@@ -269,6 +271,7 @@ impl Node {
             sessions: Default::default(),
             dials: Default::default(),
             wake: Notify::new(),
+            cancel_pair: watch::channel(0).0,
             serial: AtomicU64::new(0),
             rejected: Default::default(),
         });
@@ -302,6 +305,13 @@ impl Node {
             addresses: local_ips(self.inner.options.include_loopback),
         }
         .encode())
+    }
+
+    /// Give up on [`Node::pair`] calls that are still under way. Too late once
+    /// the other device has been told enough to complete the pairing; the call
+    /// then finishes as usual.
+    pub fn cancel_pair(&self) {
+        self.inner.cancel_pair.send_modify(|n| *n += 1);
     }
 
     /// Pair with the device that showed `code`.
@@ -614,30 +624,57 @@ impl Inner {
                 },
             })
             .collect();
-        let (conn, _, remote) = self
-            .connect(candidates, code.fingerprint, tls::ALPN_PAIR)
+        let committed = AtomicBool::new(false);
+        let mut cancel = self.cancel_pair.subscribe();
+        let gave_up = cancel.clone();
+        let attempt = async {
+            let (conn, _, remote) = self
+                .connect(candidates, code.fingerprint, tls::ALPN_PAIR)
+                .await
+                .context(coded(
+                    ErrorCode::PeerUnreachable,
+                    "could not reach the other device",
+                ))?;
+            let cert = tls::peer_certificate(&conn)?;
+            let peer_id = device_id_of_cert(&cert)?;
+            let (mut send, mut recv) = conn.open_bi().await?;
+            let commit = || {
+                if gave_up.has_changed()? {
+                    return Err(cancelled());
+                }
+                committed.store(true, Ordering::Relaxed);
+                Ok(())
+            };
+            let info = timeout(
+                HELLO_TIMEOUT,
+                pairing::join(
+                    &mut send,
+                    &mut recv,
+                    &code.secret,
+                    self.device.identity.fingerprint,
+                    code.fingerprint,
+                    self.my_info(),
+                    commit,
+                ),
+            )
             .await
-            .context(coded(
-                ErrorCode::PeerUnreachable,
-                "could not reach the other device",
-            ))?;
-        let cert = tls::peer_certificate(&conn)?;
-        let peer_id = device_id_of_cert(&cert)?;
-        let (mut send, mut recv) = conn.open_bi().await?;
-        let info = timeout(
-            HELLO_TIMEOUT,
-            pairing::join(
-                &mut send,
-                &mut recv,
-                &code.secret,
-                self.device.identity.fingerprint,
-                code.fingerprint,
-                self.my_info(),
-            ),
-        )
-        .await
-        .context(coded(ErrorCode::PairingTimeout, "pairing timed out"))?
-        .map_err(recode(ErrorCode::PairingRejected))?;
+            .context(coded(ErrorCode::PairingTimeout, "pairing timed out"))?
+            .map_err(|e| match code_of(&e) {
+                ErrorCode::PairingCancelled => e,
+                _ => recode(ErrorCode::PairingRejected)(e),
+            })?;
+            anyhow::Ok((conn, remote, peer_id, info))
+        };
+        let (conn, remote, peer_id, info) = tokio::select! {
+            result = attempt => result?,
+            // Dropping the attempt closes whatever it had opened.
+            _ = async {
+                let _ = cancel.changed().await;
+                if committed.load(Ordering::Relaxed) {
+                    std::future::pending::<()>().await;
+                }
+            } => return Err(cancelled()),
+        };
 
         let peer = new_peer(peer_id.clone(), code.fingerprint, &info);
         self.device.trust_peer(peer.clone())?;
@@ -1137,6 +1174,10 @@ impl Inner {
             }
         }
     }
+}
+
+fn cancelled() -> anyhow::Error {
+    fail(ErrorCode::PairingCancelled, "pairing was cancelled")
 }
 
 /// Read and discard until the connection ends.
