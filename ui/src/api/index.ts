@@ -27,6 +27,7 @@ export type {
   LogLine,
   PairingOffer,
   PeerStatus_Serialize as PeerStatus,
+  RevokedDevice_Serialize as RevokedDevice,
   Snapshot_Serialize as Snapshot,
   StoredItem_Serialize as StoredItem,
   StoredAddr,

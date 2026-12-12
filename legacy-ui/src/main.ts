@@ -35,6 +35,7 @@ interface Peer {
   last_sync: number | null;
   addresses: { addr: string; tailnet: boolean }[];
   manual_addresses: string[];
+  revoked: { revoked_at: number | null } | null;
 }
 
 interface Snapshot {
@@ -183,6 +184,14 @@ const drafts = new Map<string, string>();
 const expanded = new Set<string>();
 
 function peerItem(peer: Peer) {
+  if (peer.revoked) {
+    return el(
+      "li",
+      {},
+      el("div", {}, el("strong", { textContent: peer.name })),
+      el("div", { className: "muted", textContent: "revoked" }),
+    );
+  }
   const progress = peer.newer_format
     ? " · not syncing: update this app"
     : peer.synced

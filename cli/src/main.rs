@@ -145,6 +145,8 @@ enum Command {
     RemovePeer { peer: String },
     /// Permanently shut a device out, on every paired device.
     Revoke { peer: String },
+    /// List revoked devices.
+    Revoked,
     /// Check that `tailscale status` alone is enough to reach a peer. Stored
     /// addresses are ignored, not deleted. The peer must be running.
     ProbeTailscale { peer: String },
@@ -408,6 +410,19 @@ async fn main() -> Result<()> {
             let peer = resolve(&peer, device.peers().into_iter().map(|p| p.id))?;
             device.revoke_peer(&peer)?;
             println!("Revoked. The others learn of it when they next sync with this device.");
+        }
+        Command::Revoked => {
+            let devices = device.revoked_devices();
+            if devices.is_empty() {
+                println!("No revoked devices.");
+            }
+            for d in devices {
+                let name = d.name.as_deref().unwrap_or("(name unknown)");
+                let you = if d.this_device { "  (this device)" } else { "" };
+                let when = d.revoked_at.map(ago).unwrap_or_else(|| "?".into());
+                let by = d.revoked_by.unwrap_or_else(|| "?".into());
+                println!("{}  {name}{you}\n    revoked {when} by {by}", d.id);
+            }
         }
         Command::ProbeTailscale { peer } => {
             let peer = resolve(&peer, device.peers().into_iter().map(|p| p.id))?;

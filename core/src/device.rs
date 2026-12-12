@@ -17,7 +17,7 @@ use crate::{
     edit::Change,
     identity::{Fingerprint, Identity},
     recur::{Agenda, Item},
-    revoke::Revocation,
+    revoke::{Revocation, RevokedDevice},
     secrets::SecretStore,
     store::{DOC_FILE, PendingPairing, Settings, Store, TrustedPeer},
     vault::{Vault, is_encrypted},
@@ -368,7 +368,9 @@ impl Device {
             .peer(id)
             .ok_or_else(|| anyhow!("no paired peer with id {id}"))?;
         let target = Fingerprint::from_hex(&peer.fingerprint)?;
-        let revocation = Revocation::sign(&self.identity, target, crate::now_ms())?;
+        let mut revocation = Revocation::sign(&self.identity, target, crate::now_ms())?;
+        revocation.id = Some(peer.id);
+        revocation.name = Some(peer.name);
         {
             let mut state = self.doc();
             state.doc.add_revocation(&revocation)?;
@@ -378,13 +380,56 @@ impl Device {
         Ok(())
     }
 
+    pub fn this_device_revoked(&self) -> bool {
+        self.is_revoked(self.identity.fingerprint)
+    }
+
+    /// Every revoked device, oldest revocation first.
+    pub fn revoked_devices(&self) -> Vec<RevokedDevice> {
+        let entries = self.doc().doc.revocations();
+        let fingerprints: Vec<Fingerprint> = self.revoked_set().iter().copied().collect();
+        let mut devices: Vec<RevokedDevice> = fingerprints
+            .into_iter()
+            .map(|fp| self.describe_revoked(fp, &entries))
+            .collect();
+        devices.sort_by(|a, b| (a.revoked_at, &a.id).cmp(&(b.revoked_at, &b.id)));
+        devices
+    }
+
+    /// What the document says about one revoked device.
+    fn describe_revoked(&self, fp: Fingerprint, entries: &[Revocation]) -> RevokedDevice {
+        let hex = fp.to_hex();
+        // Several devices may have revoked it: the first one counts.
+        let found = entries
+            .iter()
+            .filter_map(|e| {
+                let (target, signer) = e.verify().ok()?;
+                (target == fp).then_some((e, signer))
+            })
+            .min_by_key(|(e, signer)| (e.revoked_at, signer.clone()));
+        let this_device = fp == self.identity.fingerprint;
+        RevokedDevice {
+            id: match found.as_ref().and_then(|(e, _)| e.id.clone()) {
+                _ if this_device => self.identity.device_id.clone(),
+                Some(id) => id,
+                None => hex,
+            },
+            name: found.as_ref().and_then(|(e, _)| e.name.clone()),
+            revoked_at: found.as_ref().map(|(e, _)| e.revoked_at),
+            revoked_by: found.map(|(_, signer)| signer),
+            this_device,
+        }
+    }
+
     /// Act on revocations in the document that we have not seen yet.
     fn apply_revocations(&self) {
         let entries = self.doc().doc.revocations();
-        let mut new = Vec::new();
-        for entry in entries {
+        let mut new: Vec<Fingerprint> = Vec::new();
+        for entry in &entries {
             match entry.verify() {
-                Ok((target, _)) if !self.is_revoked(target) => new.push(target),
+                Ok((target, _)) if !self.is_revoked(target) && !new.contains(&target) => {
+                    new.push(target)
+                }
                 Ok(_) => {}
                 Err(e) => tracing::warn!("ignoring a revocation: {e:#}"),
             }
@@ -393,11 +438,6 @@ impl Device {
             return;
         }
         self.revoked_set().extend(new.iter().copied());
-        if new.contains(&self.identity.fingerprint) {
-            self.emit(Event::Error {
-                message: "this device has been revoked by another device".into(),
-            });
-        }
         let hex: Vec<String> = new.iter().map(|f| f.to_hex()).collect();
         let removed = self.store.add_revoked(&hex).and_then(|()| {
             self.store.update_peers(|peers| {
@@ -408,21 +448,26 @@ impl Device {
                 gone
             })
         });
-        match removed {
-            Ok(gone) => {
-                for p in gone {
-                    self.emit(Event::Revoked {
-                        peer_id: p.id,
-                        name: p.name,
-                    });
-                    self.emit(Event::PeersChanged);
-                }
-            }
+        let gone = removed.unwrap_or_else(|e| {
             // Still refused: the in-memory set is checked on every connection.
-            Err(e) => self.emit(Event::Error {
+            self.emit(Event::Error {
                 message: format!("saving revocation: {e:#}"),
-            }),
+            });
+            Vec::new()
+        });
+        for (fp, hex) in new.iter().zip(&hex) {
+            let device = self.describe_revoked(*fp, &entries);
+            let known = gone.iter().find(|p| &p.fingerprint == hex);
+            self.emit(Event::Revoked {
+                name: known
+                    .map(|p| p.name.clone())
+                    .or(device.name)
+                    .unwrap_or_else(|| device.id.clone()),
+                peer_id: device.id,
+                this_device: device.this_device,
+            });
         }
+        self.emit(Event::PeersChanged);
     }
 
     // --- peers ------------------------------------------------------------

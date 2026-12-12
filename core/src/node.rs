@@ -21,7 +21,7 @@ use tokio::{
 };
 
 use crate::{
-    Device, Event,
+    Device, Event, RevokedDevice,
     addr::{ConnPath, is_tailnet, local_ips},
     discovery::{
         Candidate, DiscoveryMode, KnownAddressLocator, MdnsLocator, PeerLocator, parse_host_port,
@@ -102,6 +102,8 @@ pub struct PeerStatus {
     pub last_sync: Option<u64>,
     pub addresses: Vec<StoredAddr>,
     pub manual_addresses: Vec<String>,
+    /// Set for a revoked device: it is never connected to again.
+    pub revoked: Option<RevokedDevice>,
 }
 
 struct Session {
@@ -319,8 +321,29 @@ impl Node {
                     last_sync: p.last_sync,
                     addresses: p.addresses,
                     manual_addresses: p.manual_addresses,
+                    revoked: None,
                 }
             })
+            .chain(
+                self.inner
+                    .device
+                    .revoked_devices()
+                    .into_iter()
+                    .filter(|r| !r.this_device)
+                    .map(|r| PeerStatus {
+                        id: r.id.clone(),
+                        name: r.name.clone().unwrap_or_else(|| r.id.clone()),
+                        online: false,
+                        path: None,
+                        addr: None,
+                        synced: false,
+                        newer_format: false,
+                        last_sync: None,
+                        addresses: Vec::new(),
+                        manual_addresses: Vec::new(),
+                        revoked: Some(r),
+                    }),
+            )
             .collect()
     }
 
@@ -615,6 +638,7 @@ impl Inner {
             last_sync: None,
             addresses: peer.addresses,
             manual_addresses: peer.manual_addresses,
+            revoked: None,
         })
     }
 

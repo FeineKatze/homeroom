@@ -39,6 +39,7 @@ pub use edit::Change;
 pub use events::Event;
 pub use node::{Node, NodeOptions, PeerStatus};
 pub use recur::{Agenda, Exception, Item};
+pub use revoke::RevokedDevice;
 pub use store::{Settings, StoredAddr, TrustedPeer};
 pub use time::When;
 

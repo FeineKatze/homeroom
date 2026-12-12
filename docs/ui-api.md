@@ -95,6 +95,15 @@ interface PeerStatus {
   last_sync: number | null;
   addresses: { addr: string; tailnet: boolean }[];  // reported by the peer
   manual_addresses: string[];                       // typed in by the user
+  revoked: RevokedDevice | null;  // set: refused everywhere, for good
+}
+
+interface RevokedDevice {
+  id: string;             // device ID, or certificate fingerprint if unknown
+  name: string | null;
+  revoked_at: number | null;
+  revoked_by: string | null;  // device ID
+  this_device: boolean;
 }
 
 interface Snapshot {
@@ -106,6 +115,7 @@ interface Snapshot {
   events: Item[];
   peers: PeerStatus[];       // empty if networking is off
   pairing_active: boolean;   // a code is waiting to be used
+  this_device_revoked: boolean;  // another device shut this one out
   network_error: string | null;  // set: networking is off, data still works
   key_warning: string | null;    // set: the data key is only in a file
 }
@@ -317,8 +327,14 @@ All platforms. Shuts the peer out of **every** paired device, permanently; it ca
 only come back with a new identity. Ask the user twice. Errors: `no paired peer
 with id …`; data newer than the app.
 
-A revoked peer disappears from `peers`. There is no list of revoked devices
-(**⚠ 9**).
+The peer stays in `peers` with `revoked` set, offline and without addresses.
+Don't offer unpair, revoke or addresses for it.
+
+#### `revoked_devices() → RevokedDevice[]`
+
+Every revoked device, oldest revocation first, including this one if it was
+revoked. Also devices this one never paired with: their names come with the
+revocation. Revocations made before schema version 5 may have no name. No errors.
 
 ### Settings
 
@@ -354,11 +370,11 @@ Payload: an object tagged by `type`.
 | `disconnected` | `peer_id`, `name`, `reason` | **Not** followed by `peers_changed` (**⚠ 12**). |
 | `sync_started` | `peer_id`, `name` | Exchange began, or the two fell out of step again. |
 | `sync_finished` | `peer_id`, `name` | Both have the same data. |
-| `revoked` | `peer_id`, `name` | A peer was revoked, here or elsewhere, and removed. |
+| `revoked` | `peer_id`, `name`, `this_device` | A device was revoked, here or elsewhere. `this_device`: it is this one. Followed by `peers_changed`. |
 | `tasks_changed` | | The data changed: tasks **or events**, locally, by sync, or by the CLI (**⚠ 13**). |
 | `peers_changed` | | Peers or their addresses changed. |
 | `info` | `message` | Declared but never sent (**⚠ 14**). |
-| `error` | `message` | Something failed in the background. Includes `this device has been revoked by another device`, which has no other sign (**⚠ 9**). |
+| `error` | `message` | Something failed in the background. |
 
 ### `log`
 
@@ -423,7 +439,6 @@ These use web platform features directly.
 | 6 | Pairing expiry and cancellation are not announced. |
 | 7 | `pair` cannot be cancelled or report progress. |
 | 8 | `remove_peer` and `remove_address` ignore unknown IDs, `add_address` and `revoke_peer` report them. |
-| 9 | Revoked devices cannot be listed, and "this device was revoked" is only an `error` text, lost on restart. |
 | 10 | `set_name` and `set_discovery` send no event, so a change made elsewhere (CLI) is only seen by polling. |
 | 11 | `peer_found.addr` is a joined string rather than a list. |
 | 12 | `disconnected` does not send `peers_changed`, though `connected` does. |

@@ -11,7 +11,7 @@ mod locale;
 
 use schoolsync_core::{
     Change, Device, DiscoveryMode, Event, Item, NewEvent, NewTask, Node, NodeOptions, PeerStatus,
-    StoredItem, When, secrets,
+    RevokedDevice, StoredItem, When, secrets,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
@@ -45,6 +45,7 @@ macro_rules! commands {
             remove_address,
             remove_peer,
             revoke_peer,
+            revoked_devices,
             refresh,
             format_locale,
         ]
@@ -95,6 +96,8 @@ struct Snapshot {
     events: Vec<Item>,
     peers: Vec<PeerStatus>,
     pairing_active: bool,
+    /// Another device revoked this one: nothing will sync with it again.
+    this_device_revoked: bool,
     network_error: Option<String>,
     key_warning: Option<&'static str>,
 }
@@ -129,6 +132,7 @@ fn snapshot(state: State<'_, AppState>, today: String) -> Result<Snapshot, Strin
         events: agenda.events,
         peers: state.node.as_ref().map(Node::peers).unwrap_or_default(),
         pairing_active: state.device.pairing_window_open(),
+        this_device_revoked: state.device.this_device_revoked(),
         key_warning: state.device.data_key_warning(),
         network_error: state.node.as_ref().err().cloned(),
     })
@@ -389,6 +393,11 @@ fn remove_peer(state: State<'_, AppState>, peer_id: String) -> Result<(), String
 #[tauri::command]
 fn revoke_peer(state: State<'_, AppState>, peer_id: String) -> Result<(), String> {
     state.device.revoke_peer(&peer_id).map_err(text)
+}
+
+#[tauri::command]
+fn revoked_devices(state: State<'_, AppState>) -> Vec<RevokedDevice> {
+    state.device.revoked_devices()
 }
 
 /// Retry unreachable peers now.

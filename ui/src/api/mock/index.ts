@@ -3,7 +3,7 @@
 // is saved. Control it from the browser console through `mock`.
 
 import { createEvents, type Backend, type CoreEvent, type Commands } from "../backend";
-import type { DiscoveryMode, Item, LogLine, PeerStatus, Snapshot, StoredItem, When } from "..";
+import type { DiscoveryMode, Item, LogLine, PeerStatus, RevokedDevice, Snapshot, StoredItem, When } from "..";
 import * as data from "./data";
 import { addDays, dateKey, occurrenceDays, parseWhen, when } from "./time";
 
@@ -20,6 +20,7 @@ interface State {
   events: data.CalendarEvent[];
   peers: PeerStatus[];
   pairingUntil: number;
+  thisDeviceRevoked: boolean;
   networkError: string | null;
   keyWarning: string | null;
 }
@@ -49,7 +50,9 @@ function describe(e: CoreEvent): string {
     case "sync_finished":
       return `sync with ${e.name} finished`;
     case "revoked":
-      return `${e.name} was revoked and removed`;
+      return e.this_device
+        ? "this device has been revoked by another device"
+        : `${e.name} was revoked and is now refused`;
     case "info":
       return e.message;
     case "error":
@@ -80,6 +83,7 @@ function reset() {
     events: data.events(today),
     peers: data.peers(Date.now()),
     pairingUntil: 0,
+    thisDeviceRevoked: false,
     networkError: null,
     keyWarning: null,
   };
@@ -87,7 +91,7 @@ function reset() {
   log = [
     { time: 0, message: "private key: OS keystore; data key: OS keystore", error: false },
     ago(3_600_000, "listening on UDP port 47600"),
-    ago(900_000, "Lost phone was revoked and removed"),
+    ago(900_000, "Lost phone was revoked and is now refused"),
     ago(300_000, "connected to School laptop via Tailnet (100.64.0.7:47600)"),
     ago(60_000, "error: cannot reach Old tablet: 192.168.1.40:47600: timed out", true),
     ago(12_000, "sync with Pixel phone finished"),
@@ -259,11 +263,18 @@ function addPeer(name: string): PeerStatus {
     last_sync: Date.now(),
     addresses: [{ addr: "192.168.1.50:47600", tailnet: false }],
     manual_addresses: [],
+    revoked: null,
   };
   state.peers.push(peer);
   emit({ type: "paired", peer_id: peer.id, name });
   peersChanged();
   return peer;
+}
+
+function revoke(peer: PeerStatus, by: string) {
+  Object.assign(peer, data.revokedPeer(peer.id, peer.name, Date.now(), by));
+  emit({ type: "revoked", peer_id: peer.id, name: peer.name, this_device: false });
+  peersChanged();
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -305,6 +316,7 @@ const handlers = {
       events: eventItems(day),
       peers: state.networkError ? [] : state.peers,
       pairing_active: Date.now() < state.pairingUntil,
+      this_device_revoked: state.thisDeviceRevoked,
       network_error: state.networkError,
       key_warning: state.keyWarning,
     };
@@ -478,18 +490,19 @@ const handlers = {
     return null;
   },
   async removePeer(peerId: string) {
-    state.peers = state.peers.filter((p) => p.id !== peerId);
+    state.peers = state.peers.filter((p) => p.id !== peerId || p.revoked);
     peersChanged();
     return null;
   },
   async revokePeer(peerId: string) {
-    const peer = state.peers.find((p) => p.id === peerId);
+    const peer = state.peers.find((p) => p.id === peerId && !p.revoked);
     if (!peer) throw `no paired peer with id ${peerId}`;
-    state.peers = state.peers.filter((p) => p !== peer);
-    emit({ type: "revoked", peer_id: peer.id, name: peer.name });
-    peersChanged();
+    revoke(peer, "mockdevice000000");
     changed();
     return null;
+  },
+  async revokedDevices(): Promise<RevokedDevice[]> {
+    return state.peers.flatMap((p) => p.revoked ?? []);
   },
   async refresh() {},
 } satisfies Commands;
@@ -523,7 +536,9 @@ export const mockBackend: Backend = {
 // --- console controls ------------------------------------------------------
 
 function peerCalled(name: string): PeerStatus {
-  const peer = state.peers.find((p) => p.name.toLowerCase().includes(name.toLowerCase()));
+  const peer = state.peers.find(
+    (p) => !p.revoked && p.name.toLowerCase().includes(name.toLowerCase()),
+  );
   if (!peer) throw new Error(`no peer called ${name}: ${state.peers.map((p) => p.name).join(", ")}`);
   return peer;
 }
@@ -534,6 +549,7 @@ export const controls = {
       [
         'mock.peerOffline("pixel")        mock.peerOnline("tablet", "lan" | "tailnet" | "manual")',
         'mock.newerFormat("laptop")       mock.revoke("tablet")   // as if done on another device',
+        "mock.revokeThisDevice()",
         'mock.remoteTask("title")         mock.remoteEvent("title")',
         "mock.pairingUsed()               // someone enters the code this device shows",
         'mock.error("text")               mock.networkError("text" | null)    mock.keyWarning(true)',
@@ -567,9 +583,11 @@ export const controls = {
     emit({ type: "error", message: `not syncing with ${peer.name}: it uses data format 5, this app understands 4. Update this app.` });
   },
   revoke(name: string) {
-    const peer = peerCalled(name);
-    state.peers = state.peers.filter((p) => p !== peer);
-    emit({ type: "revoked", peer_id: peer.id, name: peer.name });
+    revoke(peerCalled(name), "laptop000000000b");
+  },
+  revokeThisDevice() {
+    state.thisDeviceRevoked = true;
+    emit({ type: "revoked", peer_id: "mockdevice000000", name: state.name, this_device: true });
     peersChanged();
   },
   remoteTask(title = "Added on another device") {

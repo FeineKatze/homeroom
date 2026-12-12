@@ -12,6 +12,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::identity::{Fingerprint, Identity, device_id_of_cert};
 
+/// A device that is refused everywhere.
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RevokedDevice {
+    /// The device ID, or the certificate fingerprint if the ID is not known.
+    pub id: String,
+    pub name: Option<String>,
+    /// Unix milliseconds.
+    pub revoked_at: Option<u64>,
+    /// ID of the device that revoked it.
+    pub revoked_by: Option<String>,
+    pub this_device: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Revocation {
     /// Certificate fingerprint of the revoked device, hex.
@@ -21,6 +35,12 @@ pub struct Revocation {
     /// The revoker's certificate, hex DER.
     signer_cert: String,
     signature: String,
+    /// The revoked device's ID and name, so that devices which never met it
+    /// can show something. Not signed: for display only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 fn message(target: Fingerprint, signer: Fingerprint, revoked_at: u64) -> Vec<u8> {
@@ -39,6 +59,8 @@ impl Revocation {
             revoked_at,
             signer_cert: HEX.encode(&signer.cert()),
             signature: HEX.encode(&signature),
+            id: None,
+            name: None,
         })
     }
 

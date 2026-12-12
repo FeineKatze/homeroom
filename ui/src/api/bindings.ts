@@ -37,6 +37,7 @@ export const commands = {
 	removeAddress: (peerId: string, address: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_address", { peerId, address }, options),
 	removePeer: (peerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_peer", { peerId }, options),
 	revokePeer: (peerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("revoke_peer", { peerId }, options),
+	revokedDevices: (options?: InvokeOptions) => __TAURI_INVOKE<RevokedDevice_Serialize[]>("revoked_devices", undefined, options),
 	/** Retry unreachable peers now. */
 	refresh: (options?: InvokeOptions) => __TAURI_INVOKE<void>("refresh", undefined, options),
 	formatLocale: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("format_locale", undefined, options),
@@ -103,8 +104,10 @@ export type DiscoveryMode =
 export type Event = { type: "listening"; port: number } | 
 /**  A paired peer showed up in discovery. */
 { type: "peer_found"; peer_id: string; name: string; addr: string; via: string } | { type: "paired"; peer_id: string; name: string } | { type: "connected"; peer_id: string; name: string; path: ConnPath; addr: string } | { type: "disconnected"; peer_id: string; name: string; reason: string } | { type: "sync_started"; peer_id: string; name: string } | { type: "sync_finished"; peer_id: string; name: string } | 
-/**  A paired device was revoked, here or elsewhere, and is now refused. */
-{ type: "revoked"; peer_id: string; name: string } | 
+/**  A device was revoked, here or elsewhere, and is now refused. */
+{ type: "revoked"; peer_id: string; name: string; 
+/**  It is this device: the others will no longer talk to it. */
+this_device: boolean } | 
 /**  The task list changed (locally or by sync). */
 { type: "tasks_changed" } | 
 /**  The set of paired peers or their addresses changed. */
@@ -178,6 +181,8 @@ export type PeerStatus_Deserialize = {
 	last_sync?: number | null,
 	addresses: StoredAddr[],
 	manual_addresses: string[],
+	/**  Set for a revoked device: it is never connected to again. */
+	revoked?: RevokedDevice_Deserialize | null,
 };
 
 /**  A paired peer as a UI wants to show it. */
@@ -197,6 +202,35 @@ export type PeerStatus_Serialize = {
 	last_sync: number | null,
 	addresses: StoredAddr[],
 	manual_addresses: string[],
+	/**  Set for a revoked device: it is never connected to again. */
+	revoked: RevokedDevice_Serialize | null,
+};
+
+/**  A device that is refused everywhere. */
+export type RevokedDevice = RevokedDevice_Serialize | RevokedDevice_Deserialize;
+
+/**  A device that is refused everywhere. */
+export type RevokedDevice_Deserialize = {
+	/**  The device ID, or the certificate fingerprint if the ID is not known. */
+	id: string,
+	name?: string | null,
+	/**  Unix milliseconds. */
+	revoked_at?: number | null,
+	/**  ID of the device that revoked it. */
+	revoked_by?: string | null,
+	this_device: boolean,
+};
+
+/**  A device that is refused everywhere. */
+export type RevokedDevice_Serialize = {
+	/**  The device ID, or the certificate fingerprint if the ID is not known. */
+	id: string,
+	name: string | null,
+	/**  Unix milliseconds. */
+	revoked_at: number | null,
+	/**  ID of the device that revoked it. */
+	revoked_by: string | null,
+	this_device: boolean,
 };
 
 export type Snapshot = Snapshot_Serialize | Snapshot_Deserialize;
@@ -210,6 +244,8 @@ export type Snapshot_Deserialize = {
 	events: Item_Deserialize[],
 	peers: PeerStatus_Deserialize[],
 	pairing_active: boolean,
+	/**  Another device revoked this one: nothing will sync with it again. */
+	this_device_revoked: boolean,
 	network_error?: string | null,
 	key_warning?: string | null,
 };
@@ -223,6 +259,8 @@ export type Snapshot_Serialize = {
 	events: Item_Serialize[],
 	peers: PeerStatus_Serialize[],
 	pairing_active: boolean,
+	/**  Another device revoked this one: nothing will sync with it again. */
+	this_device_revoked: boolean,
 	network_error: string | null,
 	key_warning: string | null,
 };

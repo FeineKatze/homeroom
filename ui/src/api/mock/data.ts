@@ -132,6 +132,22 @@ export function events(today: Date): CalendarEvent[] {
   ];
 }
 
+export function revokedPeer(id: string, name: string, at: number, by: string): PeerStatus {
+  return {
+    id,
+    name,
+    online: false,
+    path: null,
+    addr: null,
+    synced: false,
+    newer_format: false,
+    last_sync: null,
+    addresses: [],
+    manual_addresses: [],
+    revoked: { id, name, revoked_at: at, revoked_by: by, this_device: false },
+  };
+}
+
 export function peers(now: number): PeerStatus[] {
   return [
     {
@@ -148,6 +164,7 @@ export function peers(now: number): PeerStatus[] {
         { addr: "100.64.0.23:47600", tailnet: true },
       ],
       manual_addresses: [],
+      revoked: null,
     },
     {
       id: "laptop000000000b",
@@ -160,6 +177,7 @@ export function peers(now: number): PeerStatus[] {
       last_sync: now - 4 * 60_000,
       addresses: [{ addr: "100.64.0.7:47600", tailnet: true }],
       manual_addresses: [],
+      revoked: null,
     },
     {
       id: "tablet000000000c",
@@ -172,6 +190,8 @@ export function peers(now: number): PeerStatus[] {
       last_sync: now - 3 * 86_400_000,
       addresses: [{ addr: "192.168.1.40:47600", tailnet: false }],
       manual_addresses: ["tablet.home.lan"],
+      revoked: null,
     },
+    revokedPeer("lostphone000000d", "Lost phone", now - 6 * 86_400_000, "phone0000000000a"),
   ];
 }

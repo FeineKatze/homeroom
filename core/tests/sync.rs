@@ -303,7 +303,17 @@ async fn a_revoked_device_is_rejected() {
     pair(&node_a, &node_b).await;
     wait_until("connection", || online(&node_a) && online(&node_b)).await;
 
+    let mut events = a.device.subscribe();
     a.device.revoke_peer(b.device.id()).unwrap();
+    let listed = a.device.revoked_devices();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, b.device.id());
+    assert_eq!(listed[0].revoked_by.as_deref(), Some(a.device.id()));
+    assert!(listed[0].name.is_some() && !listed[0].this_device);
+    let announced = std::iter::from_fn(|| events.try_recv().ok()).any(|e| {
+        matches!(e, Event::Revoked { peer_id, this_device: false, .. } if peer_id == b.device.id())
+    });
+    assert!(announced);
     a.device.add_task(task("after revocation")).unwrap();
 
     assert!(a.device.peers().is_empty());
@@ -360,6 +370,10 @@ async fn revocation_travels_through_a_third_device() {
 
     wait_until("C drops T", || c.device.peer(t.device.id()).is_none()).await;
     assert!(b.device.is_revoked(t.device.identity.fingerprint));
+    // B hears of it with enough to show, and lists it as a revoked peer.
+    let listed = b.device.revoked_devices();
+    assert_eq!(listed[0].id, t.device.id());
+    assert_eq!(listed[0].revoked_by.as_deref(), Some(a.device.id()));
     let c_addr: SocketAddr = c.loopback().parse().unwrap();
     assert!(raw_connect(&t.device, &c.device, c_addr).await.is_err());
     // The others are unaffected.
