@@ -329,7 +329,15 @@ for (const prefix of ["event-start", "event-end"]) {
   $(`${prefix}-hm`).hidden = isAndroid;
   const hour = field(`${prefix}-hour`);
   const minute = field(`${prefix}-minute`);
+  // Refuse a keystroke that would make an impossible number.
+  const limit = (input: HTMLInputElement, max: number) => {
+    let digits = input.value.replace(/\D/g, "").slice(0, 2);
+    if (Number(digits) > max) digits = digits.slice(0, -1);
+    input.value = digits;
+  };
+  minute.oninput = () => limit(minute, 59);
   hour.oninput = () => {
+    limit(hour, 23);
     if (hour.value.length === 2) minute.focus();
   };
   minute.onkeydown = (e) => {

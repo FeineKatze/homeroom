@@ -68,6 +68,7 @@ export function scanner(
       video.hidden = false;
       video.srcObject = opened;
       await video.play();
+      video.scrollIntoView({ behavior: "smooth", block: "center" });
       status("Point the camera at the code on the other device.");
       scanFrame();
     } catch (error) {
