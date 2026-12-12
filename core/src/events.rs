@@ -5,6 +5,7 @@ use serde::Serialize;
 use crate::addr::ConnPath;
 
 /// Everything the core reports to a UI or log.
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {

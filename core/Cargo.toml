@@ -3,7 +3,12 @@ name = "schoolsync-core"
 version.workspace = true
 edition.workspace = true
 
+[features]
+# Lets the app export TypeScript types for the values it sends to its UI.
+specta = ["dep:specta"]
+
 [dependencies]
+specta = { version = "=2.0.0-rc.29", features = ["derive"], optional = true }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true

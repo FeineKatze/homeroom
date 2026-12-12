@@ -16,8 +16,45 @@ use schoolsync_core::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
 
+/// Every command, listed once for the app and for the type export.
+macro_rules! commands {
+    ($($with:tt)+) => {
+        $($with)+![
+            snapshot,
+            log_lines,
+            add_task,
+            add_event,
+            delete_event,
+            set_task_done,
+            set_occurrence_done,
+            skip_occurrence,
+            delete_task,
+            start_pairing,
+            cancel_pairing,
+            pair,
+            set_discovery,
+            set_name,
+            add_address,
+            remove_address,
+            remove_peer,
+            revoke_peer,
+            refresh,
+            format_locale,
+        ]
+    };
+}
+
+#[cfg(feature = "typegen")]
+#[cfg_attr(not(test), allow(dead_code))]
+mod bindings;
+
 const LOG_LINES: usize = 300;
 
+/// Event channels to the web view. Exported to the UI's types.
+const CORE_EVENT: &str = "core-event";
+const LOG_EVENT: &str = "log";
+
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
 #[derive(Clone, Serialize)]
 struct LogLine {
     /// Unix milliseconds.
@@ -40,6 +77,7 @@ impl AppState {
     }
 }
 
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
 #[derive(Serialize)]
 struct Snapshot {
     device_id: String,
@@ -54,6 +92,7 @@ struct Snapshot {
     key_warning: Option<&'static str>,
 }
 
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
 #[derive(Serialize)]
 struct PairingOffer {
     code: String,
@@ -307,9 +346,9 @@ fn forward_events(app: AppHandle, device: &Device, log: Arc<Mutex<VecDeque<LogLi
                     }
                     log.push_back(line.clone());
                 }
-                let _ = app.emit("log", line);
+                let _ = app.emit(LOG_EVENT, line);
             }
-            let _ = app.emit("core-event", event);
+            let _ = app.emit(CORE_EVENT, event);
         }
     });
 }
@@ -384,28 +423,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .setup(|app| Ok(setup(app)?))
-        .invoke_handler(tauri::generate_handler![
-            snapshot,
-            log_lines,
-            add_task,
-            add_event,
-            delete_event,
-            set_task_done,
-            set_occurrence_done,
-            skip_occurrence,
-            delete_task,
-            start_pairing,
-            cancel_pairing,
-            pair,
-            set_discovery,
-            set_name,
-            add_address,
-            remove_address,
-            remove_peer,
-            revoke_peer,
-            refresh,
-            format_locale,
-        ])
+        .invoke_handler(commands!(tauri::generate_handler))
         .run(tauri::generate_context!())
         .expect("error while running the app");
 }

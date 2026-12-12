@@ -34,6 +34,7 @@ pub struct Exception {
 }
 
 /// One line of the agenda: a one-off record, or one occurrence of a series.
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Item {
     pub id: String,

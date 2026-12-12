@@ -48,6 +48,7 @@ impl Default for Settings {
 }
 
 /// An address a peer reported for itself.
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredAddr {
     pub addr: SocketAddr,

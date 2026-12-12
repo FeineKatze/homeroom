@@ -4,6 +4,18 @@ The contract between a frontend and the Tauri shell
 (`app/src-tauri/src/lib.rs`). Everything a UI can ask or be told is here.
 **⚠ n** marks something unclear or inconsistent; see [the list](#open-points).
 
+The TypeScript types are generated from the Rust code into
+`ui/src/api/bindings.ts`; a UI imports `api` from `ui/src/api` and nothing else.
+The `When`, `Item`, `PeerStatus` and `Snapshot` there match the ones below.
+After changing a command or one of these types, run
+
+```sh
+UPDATE_BINDINGS=1 cargo test -p school-app --features typegen bindings
+```
+
+and commit the result; CI fails otherwise. Rust types are annotated behind the
+`specta` feature of `core`, which only this export turns on.
+
 This describes the code as it is. It does not promise behaviour the code does not
 have.
 

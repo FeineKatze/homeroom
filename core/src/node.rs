@@ -84,6 +84,7 @@ impl Default for NodeOptions {
 }
 
 /// A paired peer as a UI wants to show it.
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[derive(Clone, Debug, Serialize)]
 pub struct PeerStatus {
     pub id: String,

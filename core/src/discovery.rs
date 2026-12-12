@@ -21,6 +21,7 @@ use crate::{ConnPath, addr::is_tailnet, store::TrustedPeer};
 pub const SERVICE_TYPE: &str = "_schoolsync._udp.local.";
 
 /// Which locators are used.
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DiscoveryMode {
