@@ -2,7 +2,7 @@
 
 The question was whether paired devices can sync directly, with no server, on a
 LAN and over Tailscale. **They can**: Linux desktop and an Android phone synced
-in all three scenarios.
+in all three scenarios, and Windows was later confirmed working too.
 
 ## Tests on real devices (Linux desktop + Android phone)
 
@@ -14,6 +14,15 @@ in all three scenarios.
 
 After scenario 3, reconnecting was made faster (commit `cb48624`), and the
 result was reported as good. The new switch-over time was not measured.
+
+### Network note from the Windows test
+
+The laptop was on the router and the phone on a hotspot shared by the PC, which
+is wired to that router. They did not connect until the laptop joined the
+hotspot too. A hotspot is normally its own network behind NAT, so mDNS does not
+cross it. This is not an app fault, but school and home networks can be split
+the same way. Tailscale, or adding the laptop's address by hand on the phone,
+should get across it (neither was tried in that setup).
 
 ## Automated tests (`cargo test`, 24 passing)
 
@@ -40,7 +49,8 @@ mocked backend.
 
 ## Not tested
 
-- **Windows:** cross-compiles, never run.
+- **Windows:** confirmed working on a laptop; the three scenarios were not run
+  one by one there.
 - **GitHub Actions:** linted, never run.
 - **Three or more devices**, including changes passing through a middle device.
 - **Large documents** or long histories.
