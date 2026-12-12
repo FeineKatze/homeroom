@@ -279,8 +279,7 @@ code. `qr_svg` is an SVG document on desktop and `""` on Android.
 Errors: `network_unavailable`.
 
 The window closes when a device pairs, after 5 wrong attempts, after 5 minutes,
-or on `cancel_pairing`. Expiry and cancelling send **no event** (**⚠ 6**): read
-`pairing_active` from a snapshot.
+or on `cancel_pairing`. Each sends `pairing_ended`.
 
 #### `cancel_pairing() → void`
 
@@ -337,11 +336,12 @@ revocation. Revocations made before schema version 5 may have no name. No errors
 #### `set_discovery({ mode: DiscoveryMode }) → void`
 
 `lan`: only what LAN discovery finds. `auto`: known addresses after a few seconds
-without a connection. `known`: both at once. All platforms. No event (**⚠ 10**).
+without a connection. `known`: both at once. All platforms. Sends
+`discovery_changed`.
 
 #### `set_name({ name: string }) → void`
 
-Error: `empty_name` (after trimming). No event (**⚠ 10**). Peers
+Error: `empty_name` (after trimming). Sends `name_changed`. Peers
 learn the new name within about 5 seconds.
 
 #### `refresh() → void`
@@ -393,10 +393,14 @@ Payload: an object tagged by `type`.
 | `peer_found` | `peer_id`, `name`, `addr`, `via` | A paired peer appeared in LAN discovery, or its addresses changed. `addr` may be several, joined by `", "` (**⚠ 11**). `via` is `"mDNS"`. |
 | `paired` | `peer_id`, `name` | Pairing succeeded, on both sides. |
 | `connected` | `peer_id`, `name`, `path`, `addr` | |
-| `disconnected` | `peer_id`, `name`, `reason` | **Not** followed by `peers_changed` (**⚠ 12**). |
+| `disconnected` | `peer_id`, `name`, `reason` | Followed by `peers_changed`. |
 | `sync_started` | `peer_id`, `name` | Exchange began, or the two fell out of step again. |
 | `sync_finished` | `peer_id`, `name` | Both have the same data. |
 | `revoked` | `peer_id`, `name`, `this_device` | A device was revoked, here or elsewhere. `this_device`: it is this one. Followed by `peers_changed`. |
+| `pairing_ended` | `reason` | The code this device showed stopped working: `used`, `expired`, `cancelled` or `too_many_attempts`. Not sent when a new code replaces it. |
+| `peer_renamed` | `peer_id`, `name`, `old_name` | A paired device reports a new name. |
+| `name_changed` | `name` | This device's name changed, here or by the CLI. |
+| `discovery_changed` | `mode` | The discovery mode changed, here or by the CLI. |
 | `tasks_changed` | | The data changed: tasks **or events**, locally, by sync, or by the CLI (**⚠ 13**). |
 | `peers_changed` | | Peers or their addresses changed. |
 | `info` | `message` | Declared but never sent (**⚠ 14**). |
@@ -434,9 +438,9 @@ Events say **that** something changed; they do not carry the new data. On any
 
 Also fetch one:
 
-- after every command that changes something (several send no event);
-- about every 3 seconds, for what has no event: pairing expiry, `synced`,
-  relative times, and the change of `today` at midnight;
+- after every command that changes something;
+- now and then (the old UI uses 3 seconds) for what has no event: relative
+  times, and the change of `today` at midnight;
 - when the app returns to the foreground, after calling `refresh()`.
 
 Events can be dropped without notice if they arrive faster than they are
@@ -461,11 +465,8 @@ These use web platform features directly.
 | 3 | Task order is by creation, not due date. |
 | 4 | All finished tasks and past events are returned every time. |
 | 5 | The recurrence rule of an existing series cannot be changed. |
-| 6 | Pairing expiry and cancellation are not announced. |
 | 7 | `pair` cannot be cancelled or report progress. |
-| 10 | `set_name` and `set_discovery` send no event, so a change made elsewhere (CLI) is only seen by polling. |
 | 11 | `peer_found.addr` is a joined string rather than a list. |
-| 12 | `disconnected` does not send `peers_changed`, though `connected` does. |
 | 13 | `tasks_changed` also covers events and revocations. |
 | 14 | The `info` event is never emitted. |
 | 15 | No way for the UI to show a startup failure such as a locked keyring. |

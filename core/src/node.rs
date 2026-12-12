@@ -21,7 +21,7 @@ use tokio::{
 };
 
 use crate::{
-    Device, Event, RevokedDevice,
+    Device, Event, PairingEnd, RevokedDevice,
     addr::{ConnPath, is_tailnet, local_ips},
     discovery::{
         Candidate, DiscoveryMode, KnownAddressLocator, MdnsLocator, PeerLocator, parse_host_port,
@@ -66,6 +66,8 @@ pub struct NodeOptions {
     pub client_only: bool,
     /// The data format announced to peers. Only tests change it.
     pub schema_version: u32,
+    /// How long a pairing code stays valid.
+    pub pairing_ttl: Duration,
     /// Additional discovery methods.
     pub extra_locators: Vec<Arc<dyn PeerLocator>>,
 }
@@ -79,6 +81,7 @@ impl Default for NodeOptions {
             fallback_delay: Duration::from_secs(5),
             client_only: false,
             schema_version: SCHEMA_VERSION,
+            pairing_ttl: Duration::from_secs(5 * 60),
             extra_locators: Vec::new(),
         }
     }
@@ -288,9 +291,10 @@ impl Node {
     }
 
     /// Open a pairing window and return the code to show to the other device.
-    /// The code works once and expires after five minutes.
+    /// The code works once and expires after [`NodeOptions::pairing_ttl`].
     pub fn pairing_code(&self) -> Result<String> {
-        let secret = self.inner.device.start_pairing_window()?;
+        let ttl = self.inner.options.pairing_ttl;
+        let secret = self.inner.device.start_pairing_window(ttl)?;
         Ok(PairingCode {
             fingerprint: self.inner.device.identity.fingerprint,
             secret,
@@ -532,6 +536,9 @@ impl Inner {
                     _ => bail!("pairing code was already used"),
                 }
             }
+            self.device.emit(Event::PairingEnded {
+                reason: PairingEnd::Used,
+            });
             self.device
                 .trust_peer(new_peer(peer_id.clone(), peer_fingerprint, info))
         };
@@ -569,6 +576,11 @@ impl Inner {
                     p.failures += 1;
                     let keep = (p.failures < MAX_PAIRING_FAILURES).then_some(&p);
                     self.device.store.set_pending_pairing(keep)?;
+                    if keep.is_none() {
+                        self.device.emit(Event::PairingEnded {
+                            reason: PairingEnd::TooManyAttempts,
+                        });
+                    }
                 }
                 bail!("pairing failed: wrong secret")
             }
@@ -701,6 +713,7 @@ impl Inner {
         let mut tick = tokio::time::interval(Duration::from_millis(500));
         let mut announced: HashMap<String, Vec<SocketAddr>> = HashMap::new();
         let mut mdns_open = true;
+        let mut pairing_expiry: Option<u64> = None;
         loop {
             tokio::select! {
                 _ = tick.tick() => {}
@@ -713,6 +726,16 @@ impl Inner {
             if let Err(e) = self.device.reload_if_changed() {
                 self.error(code_of(&e), format!("reloading tasks: {e:#}"));
             }
+            self.device.announce_settings();
+            // Used and cancelled are reported where they happen; running
+            // out of time happens nowhere.
+            let open = self.device.pairing_expiry();
+            if open.is_none() && pairing_expiry.is_some_and(|at| crate::now_ms() >= at) {
+                self.device.emit(Event::PairingEnded {
+                    reason: PairingEnd::Expired,
+                });
+            }
+            pairing_expiry = open;
             self.dial_missing_peers();
         }
     }
@@ -919,6 +942,7 @@ impl Inner {
                 Message::Hello(self.my_info()).write(&mut send).await?;
             }
             // Remember where the peer says it can be reached.
+            self.announce_rename(&peer_id, &hello.name);
             self.device.update_peer(&peer_id, |p| {
                 p.name = hello.name.clone();
                 p.update_addresses(&hello.addresses, hello.port);
@@ -970,8 +994,20 @@ impl Inner {
                 name,
                 reason,
             });
+            self.device.emit(Event::PeersChanged);
         }
         Ok(())
+    }
+
+    /// Call before storing a name a peer reports.
+    fn announce_rename(&self, peer_id: &str, name: &str) {
+        if let Some(old) = self.device.peer(peer_id).filter(|p| p.name != name) {
+            self.device.emit(Event::PeerRenamed {
+                peer_id: peer_id.into(),
+                name: name.into(),
+                old_name: old.name,
+            });
+        }
     }
 
     /// Store what a connected peer says about itself.
@@ -982,6 +1018,7 @@ impl Inner {
         let mut new = old.clone();
         new.name = info.name.clone();
         new.update_addresses(&info.addresses, info.port);
+        self.announce_rename(peer_id, &new.name);
         if new.name != old.name || new.addresses != old.addresses {
             self.device.update_peer(peer_id, |p| {
                 p.name = new.name;

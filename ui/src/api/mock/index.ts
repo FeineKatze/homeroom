@@ -3,12 +3,11 @@
 // is saved. Control it from the browser console through `mock`.
 
 import { createEvents, type Backend, type CoreEvent, type Commands } from "../backend";
-import type { AppError, ErrorCode, DiscoveryMode, Item, LogLine, PeerStatus, RevokedDevice, Snapshot, StoredItem, When } from "..";
+import type { AppError, ErrorCode, DiscoveryMode, Item, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StoredItem, When } from "..";
 import * as data from "./data";
 import { addDays, appError, dateKey, occurrenceDays, parseWhen, when } from "./time";
 
 const CHANNELS = { core: "core-event", log: "log" };
-const PAIRING_MS = 5 * 60_000;
 
 const listeners = new Map<string, Set<(payload: unknown) => void>>();
 let log: LogLine[] = [];
@@ -26,6 +25,8 @@ interface State {
 }
 let state: State;
 let latency = 80;
+let pairingMs = 5 * 60_000;
+let expiry: ReturnType<typeof setTimeout> | undefined;
 const failures = new Map<keyof Commands, AppError>();
 
 function send(channel: string, payload: unknown) {
@@ -53,6 +54,14 @@ function describe(e: CoreEvent): string {
       return e.this_device
         ? "this device has been revoked by another device"
         : `${e.name} was revoked and is now refused`;
+    case "pairing_ended":
+      return `pairing code ${e.reason.replaceAll("_", " ")}`;
+    case "peer_renamed":
+      return `${e.old_name} is now called ${e.name}`;
+    case "name_changed":
+      return `this device is now called ${e.name}`;
+    case "discovery_changed":
+      return `discovery set to ${e.mode}`;
     case "info":
       return e.message;
     case "error":
@@ -71,10 +80,19 @@ function emit(event: CoreEvent) {
   send(CHANNELS.core, event);
 }
 
+/** Close the pairing window, if it is open. */
+function endPairing(reason: PairingEnd) {
+  if (!state.pairingUntil) return;
+  state.pairingUntil = 0;
+  clearTimeout(expiry);
+  emit({ type: "pairing_ended", reason });
+}
+
 const changed = () => emit({ type: "tasks_changed" });
 const peersChanged = () => emit({ type: "peers_changed" });
 
 function reset() {
+  clearTimeout(expiry);
   const today = new Date();
   state = {
     name: "Study PC",
@@ -458,21 +476,29 @@ const handlers = {
   },
   async startPairing() {
     offline();
-    state.pairingUntil = Date.now() + PAIRING_MS;
+    state.pairingUntil = Date.now() + pairingMs;
+    clearTimeout(expiry);
+    expiry = setTimeout(() => endPairing("expired"), pairingMs);
     return { code: "SS1MOCKCODEPASTEANYSS1TEXTONTHEOTHERSIDE234567", qr_svg: fakeQr() };
   },
   async cancelPairing() {
-    state.pairingUntil = 0;
+    endPairing("cancelled");
     return null;
   },
   pair,
   async setDiscovery(mode: DiscoveryMode) {
-    state.discovery = mode;
+    if (mode !== state.discovery) {
+      state.discovery = mode;
+      emit({ type: "discovery_changed", mode });
+    }
     return null;
   },
   async setName(name: string) {
     if (!name.trim()) throw appError("empty_name", "the name cannot be empty");
-    state.name = name.trim();
+    if (name.trim() !== state.name) {
+      state.name = name.trim();
+      emit({ type: "name_changed", name: state.name });
+    }
     return null;
   },
   async addAddress(peerId: string, address: string) {
@@ -556,6 +582,7 @@ export const controls = {
         "mock.revokeThisDevice()",
         'mock.remoteTask("title")         mock.remoteEvent("title")',
         "mock.pairingUsed()               // someone enters the code this device shows",
+        'mock.pairingTime(5000)           mock.renamePeer("pixel", "New phone")',
         'mock.error("text")               mock.networkError("text" | null)    mock.keyWarning(true)',
         'mock.failNext("addTask", "storage") mock.latency(2000)',
         "mock.empty()                     mock.reset()",
@@ -566,8 +593,8 @@ export const controls = {
   peerOffline(name: string) {
     const peer = peerCalled(name);
     Object.assign(peer, { online: false, path: null, addr: null, synced: false });
-    // No peers_changed here: the real shell does not send one either.
     emit({ type: "disconnected", peer_id: peer.id, name: peer.name, reason: "timed out" });
+    peersChanged();
   },
   peerOnline(name: string, path: "lan" | "tailnet" | "manual" = "lan") {
     const peer = peerCalled(name);
@@ -604,8 +631,18 @@ export const controls = {
   },
   pairingUsed(name = "New device") {
     if (Date.now() >= state.pairingUntil) throw new Error("no code is being shown");
-    state.pairingUntil = 0;
+    endPairing("used");
     addPeer(name);
+  },
+  renamePeer(name: string, to: string) {
+    const peer = peerCalled(name);
+    emit({ type: "peer_renamed", peer_id: peer.id, name: to, old_name: peer.name });
+    peer.name = to;
+    peersChanged();
+  },
+  /** How long pairing codes shown from now on last. */
+  pairingTime(ms: number) {
+    pairingMs = ms;
   },
   error(message = "something went wrong in the background", code: ErrorCode = "internal") {
     emit({ type: "error", code, message });

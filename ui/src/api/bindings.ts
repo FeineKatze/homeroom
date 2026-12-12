@@ -120,6 +120,12 @@ export type Event = { type: "listening"; port: number } |
 { type: "revoked"; peer_id: string; name: string; 
 /**  It is this device: the others will no longer talk to it. */
 this_device: boolean } | 
+/**  A pairing code this device was showing stopped working. */
+{ type: "pairing_ended"; reason: PairingEnd } | 
+/**  A paired device changed its name. */
+{ type: "peer_renamed"; peer_id: string; name: string; old_name: string } | 
+/**  This device's name changed. */
+{ type: "name_changed"; name: string } | { type: "discovery_changed"; mode: DiscoveryMode } | 
 /**  The task list changed (locally or by sync). */
 { type: "tasks_changed" } | 
 /**  The set of paired peers or their addresses changed. */
@@ -166,6 +172,11 @@ export type LogLine = {
 	message: string,
 	error: boolean,
 };
+
+/**  Why a pairing code stopped working. */
+export type PairingEnd = 
+/**  A device paired with it. */
+"used" | "expired" | "cancelled" | "too_many_attempts";
 
 export type PairingOffer = {
 	code: string,

@@ -28,6 +28,7 @@ export type {
   Item_Serialize as Item,
   Kind,
   LogLine,
+  PairingEnd,
   PairingOffer,
   PeerStatus_Serialize as PeerStatus,
   RevokedDevice_Serialize as RevokedDevice,

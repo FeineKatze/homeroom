@@ -8,7 +8,8 @@ use std::{
 };
 
 use schoolsync_core::{
-    ConnPath, Device, DiscoveryMode, Event, NewEvent, NewTask, Node, NodeOptions, When, tls,
+    ConnPath, Device, DiscoveryMode, Event, NewEvent, NewTask, Node, NodeOptions, PairingEnd, When,
+    tls,
 };
 use tempfile::TempDir;
 
@@ -648,5 +649,108 @@ async fn wrong_secret_over_network_is_rejected_and_limited() {
     assert!(node_b.pair(&code.encode()).await.is_err());
 
     node_a.shutdown().await;
+    node_b.shutdown().await;
+}
+
+fn drain(events: &mut tokio::sync::broadcast::Receiver<Event>) -> Vec<Event> {
+    std::iter::from_fn(|| events.try_recv().ok()).collect()
+}
+
+fn endings(events: &[Event]) -> Vec<PairingEnd> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::PairingEnded { reason } => Some(*reason),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pairing_code_announces_how_it_ended() {
+    let a = TestDevice::new("alpha", DiscoveryMode::Lan);
+    let b = TestDevice::new("beta", DiscoveryMode::Lan);
+    let node_a = Node::start(
+        a.device.clone(),
+        NodeOptions {
+            mdns: false,
+            tailscale_cli: None,
+            include_loopback: true,
+            pairing_ttl: Duration::from_secs(2),
+            ..NodeOptions::default()
+        },
+    )
+    .await
+    .unwrap();
+    let node_b = b.start(false).await;
+    let mut events = a.device.subscribe();
+    let mut seen = Vec::new();
+    let mut wait_for = async |wanted: PairingEnd| {
+        wait_until("the end of pairing", || {
+            seen.extend(drain(&mut events));
+            endings(&seen).contains(&wanted)
+        })
+        .await;
+        assert_eq!(endings(&seen), [wanted]);
+        seen.clear();
+    };
+
+    node_a.pairing_code().unwrap();
+    wait_for(PairingEnd::Expired).await;
+    node_a.pairing_code().unwrap();
+    a.device.cancel_pairing().unwrap();
+    wait_for(PairingEnd::Cancelled).await;
+    pair(&node_a, &node_b).await;
+    wait_for(PairingEnd::Used).await;
+
+    node_a.shutdown().await;
+    node_b.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn renames_settings_and_disconnects_are_announced() {
+    let a = TestDevice::new("alpha", DiscoveryMode::Lan);
+    let b = TestDevice::new("beta", DiscoveryMode::Lan);
+    let node_a = a.start(true).await;
+    let node_b = b.start(true).await;
+    pair(&node_a, &node_b).await;
+    wait_until("connection", || online(&node_a) && online(&node_b)).await;
+    let mut on_a = a.device.subscribe();
+    let mut on_b = b.device.subscribe();
+
+    a.device.set_name("renamed").unwrap();
+    a.device.set_discovery_mode(DiscoveryMode::Known).unwrap();
+    let own = drain(&mut on_a);
+    assert!(
+        own.iter()
+            .any(|e| matches!(e, Event::NameChanged { name } if name == "renamed"))
+    );
+    assert!(own.iter().any(|e| matches!(
+        e,
+        Event::DiscoveryChanged {
+            mode: DiscoveryMode::Known
+        }
+    )));
+
+    let mut seen = Vec::new();
+    wait_until("the rename", || {
+        seen.extend(drain(&mut on_b));
+        seen.iter().any(|e| {
+            matches!(e, Event::PeerRenamed { name, old_name, .. }
+                if name == "renamed" && old_name == "alpha")
+        })
+    })
+    .await;
+
+    node_a.shutdown().await;
+    let mut seen = Vec::new();
+    wait_until("disconnect, then peers changed", || {
+        seen.extend(drain(&mut on_b));
+        let at = seen
+            .iter()
+            .position(|e| matches!(e, Event::Disconnected { .. }));
+        at.is_some_and(|at| seen[at..].iter().any(|e| matches!(e, Event::PeersChanged)))
+    })
+    .await;
     node_b.shutdown().await;
 }

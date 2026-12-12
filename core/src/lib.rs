@@ -38,7 +38,7 @@ pub use discovery::{Candidate, DiscoveryMode, PeerLocator};
 pub use doc::{CalendarEvent, Kind, NewEvent, NewTask, StoredItem, Task};
 pub use edit::Change;
 pub use error::{AppError, ErrorCode, code_of};
-pub use events::Event;
+pub use events::{Event, PairingEnd};
 pub use node::{Node, NodeOptions, PeerStatus};
 pub use recur::{Agenda, Exception, Item};
 pub use revoke::RevokedDevice;

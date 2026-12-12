@@ -4,14 +4,14 @@ use std::{
     collections::HashSet,
     path::Path,
     sync::{Arc, Mutex, MutexGuard},
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
 use anyhow::{Context, Result, anyhow};
 use tokio::sync::{broadcast, watch};
 
 use crate::{
-    Event,
+    Event, PairingEnd,
     discovery::DiscoveryMode,
     doc::{CalendarEvent, NewEvent, NewTask, StoredItem, Task, TaskDoc},
     edit::Change,
@@ -23,9 +23,6 @@ use crate::{
     store::{DOC_FILE, PendingPairing, Settings, Store, TrustedPeer},
     vault::{Vault, is_encrypted},
 };
-
-/// How long a pairing code stays valid.
-const PAIRING_TTL_MS: u64 = 5 * 60 * 1000;
 
 type FileStamp = Option<(SystemTime, u64)>;
 
@@ -46,6 +43,8 @@ pub struct Device {
     /// Bumped on every document change; sync sessions watch it.
     changed: watch::Sender<u64>,
     revoked: Mutex<HashSet<Fingerprint>>,
+    /// The name and discovery mode last reported in events.
+    announced: Mutex<(String, DiscoveryMode)>,
 }
 
 impl Device {
@@ -113,6 +112,7 @@ impl Device {
             .iter()
             .map(|hex| Fingerprint::from_hex(hex))
             .collect::<Result<_>>()?;
+        let settings = store.settings()?.unwrap_or_default();
         let device = Self {
             identity,
             key_location,
@@ -122,6 +122,7 @@ impl Device {
             events: broadcast::channel(256).0,
             changed: watch::channel(0).0,
             revoked: Mutex::new(revoked),
+            announced: Mutex::new((settings.name, settings.discovery)),
         };
         device.apply_revocations();
         Ok(device)
@@ -183,10 +184,32 @@ impl Device {
     }
 
     pub fn update_settings(&self, f: impl FnOnce(&mut Settings)) -> Result<()> {
-        let _lock = self.store.lock()?;
-        let mut settings = self.store.settings()?.unwrap_or_default();
-        f(&mut settings);
-        self.store.save_settings(&settings)
+        {
+            let _lock = self.store.lock()?;
+            let mut settings = self.store.settings()?.unwrap_or_default();
+            f(&mut settings);
+            self.store.save_settings(&settings)?;
+        }
+        self.announce_settings();
+        Ok(())
+    }
+
+    /// Report a new name or discovery mode once, whoever saved it.
+    pub(crate) fn announce_settings(&self) {
+        let settings = self.settings();
+        let (name, mode) = {
+            let mut known = self.announced.lock().unwrap_or_else(|e| e.into_inner());
+            let name = (known.0 != settings.name).then(|| settings.name.clone());
+            let mode = (known.1 != settings.discovery).then_some(settings.discovery);
+            *known = (settings.name, settings.discovery);
+            (name, mode)
+        };
+        if let Some(name) = name {
+            self.emit(Event::NameChanged { name });
+        }
+        if let Some(mode) = mode {
+            self.emit(Event::DiscoveryChanged { mode });
+        }
     }
 
     /// Change the name paired devices see.
@@ -601,13 +624,13 @@ impl Device {
     // --- pairing window ---------------------------------------------------
 
     /// Open a pairing window and return its one-time secret.
-    pub(crate) fn start_pairing_window(&self) -> Result<[u8; 16]> {
+    pub(crate) fn start_pairing_window(&self, ttl: Duration) -> Result<[u8; 16]> {
         let mut secret = [0u8; 16];
         getrandom::fill(&mut secret).map_err(|e| anyhow!("random: {e}"))?;
         let _lock = self.store.lock()?;
         self.store.set_pending_pairing(Some(&PendingPairing {
             secret,
-            expires_at: crate::now_ms() + PAIRING_TTL_MS,
+            expires_at: crate::now_ms() + ttl.as_millis() as u64,
             failures: 0,
         }))?;
         Ok(secret)
@@ -618,9 +641,25 @@ impl Device {
         matches!(self.store.pending_pairing(), Ok(Some(_)))
     }
 
+    /// When the open pairing window closes by itself, in Unix milliseconds.
+    pub(crate) fn pairing_expiry(&self) -> Option<u64> {
+        let pending = self.store.pending_pairing().ok().flatten();
+        pending.map(|p| p.expires_at)
+    }
+
     pub fn cancel_pairing(&self) -> Result<()> {
-        let _lock = self.store.lock()?;
-        self.store.set_pending_pairing(None)
+        let open = {
+            let _lock = self.store.lock()?;
+            let open = self.store.pending_pairing()?.is_some();
+            self.store.set_pending_pairing(None)?;
+            open
+        };
+        if open {
+            self.emit(Event::PairingEnded {
+                reason: PairingEnd::Cancelled,
+            });
+        }
+        Ok(())
     }
 }
 
