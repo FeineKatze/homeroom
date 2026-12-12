@@ -407,6 +407,16 @@ impl Device {
         Ok(())
     }
 
+    /// Forget every address stored for a peer, both reported and typed in.
+    pub fn clear_addresses(&self, peer_id: &str) -> Result<()> {
+        self.update_peer(peer_id, |p| {
+            p.addresses.clear();
+            p.manual_addresses.clear();
+        })?;
+        self.emit(Event::PeersChanged);
+        Ok(())
+    }
+
     // --- pairing window ---------------------------------------------------
 
     /// Open a pairing window and return its one-time secret.

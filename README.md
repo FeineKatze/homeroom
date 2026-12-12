@@ -42,6 +42,7 @@ without a network.
 | `peers` | Paired devices, their addresses and last sync. |
 | `add-task <title> [--due D]`, `list`, `done <id> [--undo]`, `delete <id>` | Tasks. These work while `run` is active; it picks the change up. |
 | `add-address <peer> <host[:port]>`, `remove-peer <peer>` | An ID prefix is enough. |
+| `probe-tailscale <peer>` | Try reaching a running peer using only `tailscale status`, ignoring stored addresses. |
 | `revoke <peer>` | Shut a lost device out of every paired device, permanently. |
 | `run` | Sync until Ctrl-C, logging events. `RUST_LOG=schoolsync_core=debug` for more. |
 
@@ -75,7 +76,8 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
   - Known addresses: tailnet addresses (100.64.0.0/10, fd7a:115c:a1e0::/48)
     the peer reported on an earlier connection, plus ones you typed in. This is
     plain IP dialing and does not need Tailscale.
-  - `tailscale status --json`, desktop only, if the CLI exists.
+  - `tailscale status --json`, desktop only, if the CLI exists. A node is
+    recognised by IP or name; if neither fits, every online node is tried.
 - **Discovery mode.** *LAN only*: mDNS only. *Auto* (default): known addresses
   too, if a peer is still unconnected 5 s after startup, or at once after a
   connection drops (LAN addresses are tried slightly first). *Always try known

@@ -34,6 +34,9 @@ use crate::{
     wire::{DeviceInfo, Message},
 };
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use crate::discovery::TailscaleLocator;
+
 const SERVER_NAME: &str = "schoolsync.local";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// How often a session checks whether our name or addresses changed.
@@ -48,8 +51,9 @@ const CLOSE_REMOVED: u32 = 2;
 pub struct NodeOptions {
     /// Advertise and browse with mDNS.
     pub mdns: bool,
-    /// Ask the `tailscale` CLI for peer addresses (ignored on mobile).
-    pub tailscale_cli: bool,
+    /// Command that runs the Tailscale CLI, to ask it for peer addresses.
+    /// `None` turns this off; ignored on mobile.
+    pub tailscale_cli: Option<Vec<String>>,
     /// Treat loopback as a usable network, to test two instances on one
     /// machine.
     pub include_loopback: bool,
@@ -68,7 +72,7 @@ impl Default for NodeOptions {
     fn default() -> Self {
         Self {
             mdns: true,
-            tailscale_cli: true,
+            tailscale_cli: Some(vec!["tailscale".into()]),
             include_loopback: false,
             fallback_delay: Duration::from_secs(5),
             client_only: false,
@@ -239,8 +243,8 @@ impl Node {
             }
             locators.push(Arc::new(KnownAddressLocator));
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            if options.tailscale_cli {
-                locators.push(crate::discovery::TailscaleLocator::start());
+            if let Some(command) = &options.tailscale_cli {
+                locators.push(TailscaleLocator::start(command.clone()));
             }
             locators.extend(options.extra_locators.iter().cloned());
         }
@@ -313,6 +317,43 @@ impl Node {
                 }
             })
             .collect()
+    }
+
+    /// Check that a paired peer can be reached using only what
+    /// `tailscale status` says, ignoring every stored address. Nothing is
+    /// changed or synced.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub async fn probe_tailscale(&self, peer_id: &str) -> Result<String> {
+        let command = self
+            .inner
+            .options
+            .tailscale_cli
+            .as_deref()
+            .ok_or_else(|| anyhow!("Tailscale discovery is turned off"))?;
+        let mut peer = self
+            .inner
+            .device
+            .peer(peer_id)
+            .ok_or_else(|| anyhow!("no paired peer with id {peer_id}"))?;
+        peer.addresses.clear();
+        peer.manual_addresses.clear();
+        let candidates = TailscaleLocator::query_now(command).await?.locate(&peer);
+        if candidates.is_empty() {
+            bail!("tailscale status lists no online node to try");
+        }
+        let fingerprint = Fingerprint::from_hex(&peer.fingerprint)?;
+        let (conn, _, remote) = self
+            .inner
+            .connect(candidates, fingerprint, tls::ALPN_SYNC)
+            .await
+            .context("no node found by tailscale status is that peer")?;
+        // A rejection of our certificate arrives just after the handshake.
+        let rejected = timeout(Duration::from_secs(1), conn.closed()).await;
+        conn.close(CLOSE_NORMAL.into(), b"probe");
+        if let Ok(reason) = rejected {
+            bail!("{remote} refused the connection: {reason}");
+        }
+        Ok(remote.to_string())
     }
 
     /// Retry unreachable peers now, e.g. after the app returns to the

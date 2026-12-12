@@ -303,7 +303,16 @@ mod tailscale {
         dns_name: String,
         #[serde(rename = "TailscaleIPs", default)]
         ips: Option<Vec<IpAddr>>,
+        #[serde(rename = "Online", default = "yes")]
+        online: bool,
     }
+
+    fn yes() -> bool {
+        true
+    }
+
+    /// Limit on nodes tried when none can be identified.
+    const MAX_GUESSES: usize = 20;
 
     impl TsPeer {
         /// Is this tailnet node the paired peer? Matched by a shared IP, or by
@@ -326,18 +335,23 @@ mod tailscale {
 
     /// Reads `tailscale status --json` if the CLI exists. Does nothing
     /// otherwise.
+    ///
+    /// A node is recognised by a shared IP address or by its name. If no node
+    /// is, every online one is a candidate: device names rarely match (a phone
+    /// may be "Android device" here), and TLS only accepts the real peer.
     pub struct TailscaleLocator {
         peers: Arc<Mutex<Vec<TsPeer>>>,
     }
 
     impl TailscaleLocator {
-        /// Must be called within a tokio runtime.
-        pub fn start() -> Arc<Self> {
+        /// `command` is the program and any leading arguments, normally just
+        /// `tailscale`. Must be called within a tokio runtime.
+        pub fn start(command: Vec<String>) -> Arc<Self> {
             let peers: Arc<Mutex<Vec<TsPeer>>> = Default::default();
             let weak: Weak<Mutex<Vec<TsPeer>>> = Arc::downgrade(&peers);
             tokio::spawn(async move {
                 loop {
-                    let result = query().await;
+                    let result = query(&command).await;
                     let Some(peers) = weak.upgrade() else { return };
                     match result {
                         Ok(found) => *lock(&peers) = found,
@@ -356,6 +370,17 @@ mod tailscale {
             });
             Arc::new(Self { peers })
         }
+
+        /// Ask once and wait for the answer, for diagnostics.
+        pub async fn query_now(command: &[String]) -> Result<Self> {
+            match query(command).await {
+                Ok(peers) => Ok(Self {
+                    peers: Arc::new(Mutex::new(peers)),
+                }),
+                Err(Unavailable::NotInstalled) => bail!("the tailscale CLI is not installed"),
+                Err(Unavailable::Failed(e)) => bail!("tailscale status failed: {e}"),
+            }
+        }
     }
 
     enum Unavailable {
@@ -363,9 +388,13 @@ mod tailscale {
         Failed(String),
     }
 
-    async fn query() -> Result<Vec<TsPeer>, Unavailable> {
-        let mut command = tokio::process::Command::new("tailscale");
-        command.args(["status", "--json"]).kill_on_drop(true);
+    async fn query(program: &[String]) -> Result<Vec<TsPeer>, Unavailable> {
+        let (name, leading) = program.split_first().ok_or(Unavailable::NotInstalled)?;
+        let mut command = tokio::process::Command::new(name);
+        command
+            .args(leading)
+            .args(["status", "--json"])
+            .kill_on_drop(true);
         // Don't flash a console window from the GUI app.
         #[cfg(windows)]
         command.creation_flags(0x0800_0000);
@@ -394,13 +423,23 @@ mod tailscale {
         }
 
         fn locate(&self, peer: &TrustedPeer) -> Vec<Candidate> {
-            lock(&self.peers)
-                .iter()
-                .filter(|ts| ts.matches(peer))
+            let nodes = lock(&self.peers);
+            let mut found: Vec<&TsPeer> = nodes.iter().filter(|n| n.matches(peer)).collect();
+            let identified = !found.is_empty();
+            if !identified {
+                found = nodes
+                    .iter()
+                    .filter(|n| n.online)
+                    .take(MAX_GUESSES)
+                    .collect();
+            }
+            found
+                .into_iter()
                 .flat_map(|ts| {
                     let ips = ts.ips.iter().flatten().map(|ip| ip.to_string());
+                    // When guessing, addresses alone keep the list short.
                     let name = Some(ts.dns_name.trim_end_matches('.').to_string())
-                        .filter(|n| !n.is_empty());
+                        .filter(|n| identified && !n.is_empty());
                     ips.chain(name)
                 })
                 .map(|host| Candidate {
@@ -436,8 +475,17 @@ mod tailscale {
             };
             let hosts: Vec<_> = locator.locate(&peer).into_iter().map(|c| c.host).collect();
             assert_eq!(hosts, ["100.101.1.2", "phone.tail1234.ts.net"]);
+            // Unrecognised: guess among online nodes, by IP only.
             peer.name = "other".into();
-            assert!(locator.locate(&peer).is_empty());
+            let hosts: Vec<_> = locator.locate(&peer).into_iter().map(|c| c.host).collect();
+            assert_eq!(hosts, ["100.101.1.2"]);
+        }
+
+        #[test]
+        fn does_not_guess_offline_nodes() {
+            let json = br#"{"Peer":{"k":{"HostName":"tv","TailscaleIPs":["100.101.9.9"],"Online":false}}}"#;
+            let nodes = parse(json).unwrap();
+            assert!(!nodes[0].online);
         }
 
         #[test]

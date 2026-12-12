@@ -47,7 +47,7 @@ impl TestDevice {
             self.device.clone(),
             NodeOptions {
                 mdns,
-                tailscale_cli: false,
+                tailscale_cli: None,
                 include_loopback: true,
                 fallback_delay,
                 ..NodeOptions::default()
@@ -238,7 +238,7 @@ async fn a_newer_peer_is_not_synced() {
     let node_a = Node::start(
         a.device.clone(),
         NodeOptions {
-            tailscale_cli: false,
+            tailscale_cli: None,
             include_loopback: true,
             schema_version: schoolsync_core::doc::SCHEMA_VERSION + 1,
             ..NodeOptions::default()
@@ -379,6 +379,55 @@ async fn changes_pass_through_a_middle_device() {
     assert_eq!(c.device.peers().len(), 1);
     node_b.shutdown().await;
     node_c.shutdown().await;
+}
+
+/// Nothing is left to dial except what a stand-in `tailscale status` reports.
+/// Its node has an unrelated name, as a phone would.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn tailscale_status_alone_finds_a_peer() {
+    let a = TestDevice::new("Android device", DiscoveryMode::Known);
+    let b = TestDevice::new("beta", DiscoveryMode::Known);
+    let node_a = a.start(false).await;
+    let node_b = b.start(false).await;
+    pair(&node_a, &node_b).await;
+    node_b.shutdown().await;
+
+    b.device.clear_addresses(a.device.id()).unwrap();
+    assert!(b.device.peers()[0].addresses.is_empty());
+    assert!(b.device.peers()[0].manual_addresses.is_empty());
+    a.device
+        .add_task("found by tailscale status", None)
+        .unwrap();
+
+    let script = b.dir.path().join("fake-tailscale.sh");
+    std::fs::write(
+        &script,
+        r#"echo '{"Peer":{"k":{"HostName":"a54","TailscaleIPs":["127.0.0.1"],"Online":true}}}'"#,
+    )
+    .unwrap();
+    let command = vec!["sh".to_string(), script.display().to_string()];
+    let node_b = Node::start(
+        b.device.clone(),
+        NodeOptions {
+            mdns: false,
+            tailscale_cli: Some(command),
+            include_loopback: true,
+            ..NodeOptions::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        node_b.probe_tailscale(a.device.id()).await.unwrap(),
+        a.loopback()
+    );
+    wait_until("sync", || b.titles() == ["found by tailscale status"]).await;
+    assert_eq!(node_b.peers()[0].path, Some(ConnPath::Tailnet));
+
+    node_a.shutdown().await;
+    node_b.shutdown().await;
 }
 
 /// Both sides edit while apart, restart from disk, and reconnect.

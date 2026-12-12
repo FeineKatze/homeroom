@@ -76,6 +76,9 @@ enum Command {
     RemovePeer { peer: String },
     /// Permanently shut a device out, on every paired device.
     Revoke { peer: String },
+    /// Check that `tailscale status` alone is enough to reach a peer. Stored
+    /// addresses are ignored, not deleted. The peer must be running.
+    ProbeTailscale { peer: String },
     /// Sync until interrupted, logging what happens.
     Run,
 }
@@ -208,6 +211,20 @@ async fn main() -> Result<()> {
             let peer = resolve(&peer, device.peers().into_iter().map(|p| p.id))?;
             device.revoke_peer(&peer)?;
             println!("Revoked. The others learn of it when they next sync with this device.");
+        }
+        Command::ProbeTailscale { peer } => {
+            let peer = resolve(&peer, device.peers().into_iter().map(|p| p.id))?;
+            let node = Node::start(
+                device,
+                NodeOptions {
+                    client_only: true,
+                    ..options
+                },
+            )
+            .await?;
+            let found = node.probe_tailscale(&peer).await;
+            node.shutdown().await;
+            println!("Reached through tailscale status alone at {}", found?);
         }
         Command::Run => {
             eprintln!("device {} ({})", device.settings().name, device.id());
