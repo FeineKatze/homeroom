@@ -4,7 +4,7 @@
 use std::{
     collections::VecDeque,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, RwLock},
 };
 
 mod locale;
@@ -48,6 +48,8 @@ macro_rules! commands {
             revoked_devices,
             refresh,
             format_locale,
+            startup_status,
+            retry_startup,
         ]
     };
 }
@@ -71,18 +73,65 @@ struct LogLine {
     error: bool,
 }
 
-struct AppState {
+/// The opened data and, unless it could not start, networking.
+struct Running {
     device: Arc<Device>,
     /// `Err` if networking could not start, e.g. the port is taken. Tasks
     /// still work then.
     node: Result<Node, AppError>,
+}
+
+impl Running {
+    fn node(&self) -> Result<&Node, AppError> {
+        self.node.as_ref().map_err(Clone::clone)
+    }
+}
+
+struct AppState {
+    /// `Err` if the data could not be opened: every command that needs it then
+    /// fails with the reason, until `retry_startup` succeeds.
+    running: RwLock<Result<Arc<Running>, AppError>>,
+    /// One retry at a time.
+    retrying: async_runtime::Mutex<()>,
     log: Arc<Mutex<VecDeque<LogLine>>>,
 }
 
 impl AppState {
-    fn node(&self) -> Result<&Node, AppError> {
-        self.node.as_ref().map_err(Clone::clone)
+    fn running(&self) -> Result<Arc<Running>, AppError> {
+        self.running
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
+
+    fn set_running(&self, running: Result<Arc<Running>, AppError>) {
+        *self.running.write().unwrap_or_else(|e| e.into_inner()) = running;
+    }
+
+    fn status(&self) -> StartupStatus {
+        match self.running() {
+            Ok(r) => StartupStatus {
+                ready: true,
+                error: None,
+                network_error: r.node.as_ref().err().cloned(),
+            },
+            Err(e) => StartupStatus {
+                ready: false,
+                error: Some(e),
+                network_error: None,
+            },
+        }
+    }
+}
+
+#[cfg_attr(feature = "typegen", derive(specta::Type))]
+#[derive(Serialize)]
+struct StartupStatus {
+    /// The data is open. If not, `error` says why.
+    ready: bool,
+    error: Option<AppError>,
+    /// Set if the data is open but networking is off.
+    network_error: Option<AppError>,
 }
 
 #[cfg_attr(feature = "typegen", derive(specta::Type))]
@@ -121,20 +170,21 @@ fn format_locale() -> Option<String> {
 
 #[tauri::command]
 fn snapshot(state: State<'_, AppState>, today: String) -> Result<Snapshot, AppError> {
-    let settings = state.device.settings();
-    let agenda = state.device.agenda(&today).map_err(text)?;
+    let running = state.running()?;
+    let settings = running.device.settings();
+    let agenda = running.device.agenda(&today).map_err(text)?;
     Ok(Snapshot {
-        device_id: state.device.id().to_string(),
+        device_id: running.device.id().to_string(),
         name: settings.name,
         port: settings.port,
         discovery: settings.discovery,
         tasks: agenda.tasks,
         events: agenda.events,
-        peers: state.node.as_ref().map(Node::peers).unwrap_or_default(),
-        pairing_active: state.device.pairing_window_open(),
-        this_device_revoked: state.device.this_device_revoked(),
-        key_warning: state.device.data_key_warning(),
-        network_error: state.node.as_ref().err().cloned(),
+        peers: running.node.as_ref().map(Node::peers).unwrap_or_default(),
+        pairing_active: running.device.pairing_window_open(),
+        this_device_revoked: running.device.this_device_revoked(),
+        key_warning: running.device.data_key_warning(),
+        network_error: running.node.as_ref().err().cloned(),
     })
 }
 
@@ -156,6 +206,7 @@ fn add_task(
     rrule: Option<String>,
     tz: String,
 ) -> Result<(), AppError> {
+    let running = state.running()?;
     let title = title.trim();
     if title.is_empty() {
         return Err(AppError::new(ErrorCode::EmptyTitle, "a task needs a title"));
@@ -165,7 +216,7 @@ fn add_task(
         .map(|d| When::parse(&d, Some(&tz)))
         .transpose()
         .map_err(text)?;
-    state
+    running
         .device
         .add_task(NewTask {
             title,
@@ -185,6 +236,7 @@ fn add_event(
     rrule: Option<String>,
     tz: String,
 ) -> Result<(), AppError> {
+    let running = state.running()?;
     let title = title.trim();
     if title.is_empty() {
         return Err(AppError::new(
@@ -194,7 +246,7 @@ fn add_event(
     }
     let parse = |s: &str| When::parse(s, Some(&tz)).map_err(text);
     let end = end.filter(|e| !e.is_empty());
-    state
+    running
         .device
         .add_event(NewEvent {
             title,
@@ -208,7 +260,8 @@ fn add_event(
 
 #[tauri::command]
 fn delete_event(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
-    state.device.delete_event(&id).map_err(text)
+    let running = state.running()?;
+    running.device.delete_event(&id).map_err(text)
 }
 
 #[tauri::command]
@@ -218,7 +271,8 @@ fn set_occurrence_done(
     date: String,
     done: bool,
 ) -> Result<(), AppError> {
-    state
+    let running = state.running()?;
+    running
         .device
         .set_occurrence_done(&id, &date, done)
         .map_err(text)
@@ -227,7 +281,8 @@ fn set_occurrence_done(
 /// Leave out one date of a repeating task or event.
 #[tauri::command]
 fn skip_occurrence(state: State<'_, AppState>, id: String, date: String) -> Result<(), AppError> {
-    state.device.cancel_occurrence(&id, &date).map_err(text)
+    let running = state.running()?;
+    running.device.cancel_occurrence(&id, &date).map_err(text)
 }
 
 /// Bring a skipped date back.
@@ -237,7 +292,8 @@ fn restore_occurrence(
     id: String,
     date: String,
 ) -> Result<(), AppError> {
-    state.device.restore_occurrence(&id, &date).map_err(text)
+    let running = state.running()?;
+    running.device.restore_occurrence(&id, &date).map_err(text)
 }
 
 /// Move or rename one date. `null` leaves a field alone.
@@ -251,13 +307,14 @@ fn edit_occurrence(
     end: Option<String>,
     tz: Option<String>,
 ) -> Result<(), AppError> {
+    let running = state.running()?;
     let change = Change {
         title: title.as_deref(),
         start: start.as_deref(),
         end: end.as_deref(),
         tz: tz.as_deref(),
     };
-    state
+    running
         .device
         .edit_occurrence(&id, &date, &change)
         .map_err(text)
@@ -266,18 +323,21 @@ fn edit_occurrence(
 /// Make one date follow its series again.
 #[tauri::command]
 fn reset_occurrence(state: State<'_, AppState>, id: String, date: String) -> Result<(), AppError> {
-    state.device.reset_occurrence(&id, &date).map_err(text)
+    let running = state.running()?;
+    running.device.reset_occurrence(&id, &date).map_err(text)
 }
 
 #[tauri::command]
 fn cancelled_occurrences(state: State<'_, AppState>, id: String) -> Result<Vec<Item>, AppError> {
-    state.device.cancelled_occurrences(&id).map_err(text)
+    let running = state.running()?;
+    running.device.cancelled_occurrences(&id).map_err(text)
 }
 
 /// A task or event as stored, to fill an edit form.
 #[tauri::command]
 fn get_item(state: State<'_, AppState>, id: String) -> Result<StoredItem, AppError> {
-    state.device.item(&id).map_err(text)
+    let running = state.running()?;
+    running.device.item(&id).map_err(text)
 }
 
 #[tauri::command]
@@ -288,13 +348,14 @@ fn update_task(
     due: Option<String>,
     tz: Option<String>,
 ) -> Result<(), AppError> {
+    let running = state.running()?;
     let change = Change {
         title: title.as_deref(),
         start: due.as_deref(),
         end: None,
         tz: tz.as_deref(),
     };
-    state.device.update_task(&id, &change).map_err(text)
+    running.device.update_task(&id, &change).map_err(text)
 }
 
 #[tauri::command]
@@ -306,28 +367,32 @@ fn update_event(
     end: Option<String>,
     tz: Option<String>,
 ) -> Result<(), AppError> {
+    let running = state.running()?;
     let change = Change {
         title: title.as_deref(),
         start: start.as_deref(),
         end: end.as_deref(),
         tz: tz.as_deref(),
     };
-    state.device.update_event(&id, &change).map_err(text)
+    running.device.update_event(&id, &change).map_err(text)
 }
 
 #[tauri::command]
 fn set_task_done(state: State<'_, AppState>, id: String, done: bool) -> Result<(), AppError> {
-    state.device.set_task_done(&id, done).map_err(text)
+    let running = state.running()?;
+    running.device.set_task_done(&id, done).map_err(text)
 }
 
 #[tauri::command]
 fn delete_task(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
-    state.device.delete_task(&id).map_err(text)
+    let running = state.running()?;
+    running.device.delete_task(&id).map_err(text)
 }
 
 #[tauri::command]
 fn start_pairing(state: State<'_, AppState>) -> Result<PairingOffer, AppError> {
-    let code = state.node()?.pairing_code().map_err(text)?;
+    let running = state.running()?;
+    let code = running.node()?.pairing_code().map_err(text)?;
     let qr_svg = if cfg!(mobile) {
         String::new()
     } else {
@@ -342,25 +407,29 @@ fn start_pairing(state: State<'_, AppState>) -> Result<PairingOffer, AppError> {
 
 #[tauri::command]
 fn cancel_pairing(state: State<'_, AppState>) -> Result<(), AppError> {
-    state.device.cancel_pairing().map_err(text)
+    let running = state.running()?;
+    running.device.cancel_pairing().map_err(text)
 }
 
 #[tauri::command]
 async fn pair(state: State<'_, AppState>, code: String) -> Result<String, AppError> {
-    let peer = state.node()?.pair(&code).await.map_err(text)?;
+    let running = state.running()?;
+    let peer = running.node()?.pair(&code).await.map_err(text)?;
     Ok(peer.name)
 }
 
 #[tauri::command]
 fn set_discovery(state: State<'_, AppState>, mode: DiscoveryMode) -> Result<(), AppError> {
-    state.device.set_discovery_mode(mode).map_err(text)?;
+    let running = state.running()?;
+    running.device.set_discovery_mode(mode).map_err(text)?;
     refresh(state);
     Ok(())
 }
 
 #[tauri::command]
 fn set_name(state: State<'_, AppState>, name: String) -> Result<(), AppError> {
-    state.device.set_name(&name).map_err(text)
+    let running = state.running()?;
+    running.device.set_name(&name).map_err(text)
 }
 
 #[tauri::command]
@@ -369,7 +438,8 @@ fn add_address(
     peer_id: String,
     address: String,
 ) -> Result<(), AppError> {
-    state
+    let running = state.running()?;
+    running
         .device
         .add_manual_address(&peer_id, &address)
         .map_err(text)?;
@@ -383,7 +453,8 @@ fn remove_address(
     peer_id: String,
     address: String,
 ) -> Result<(), AppError> {
-    state
+    let running = state.running()?;
+    running
         .device
         .remove_manual_address(&peer_id, &address)
         .map_err(text)
@@ -391,23 +462,60 @@ fn remove_address(
 
 #[tauri::command]
 fn remove_peer(state: State<'_, AppState>, peer_id: String) -> Result<(), AppError> {
-    state.device.remove_peer(&peer_id).map_err(text)
+    let running = state.running()?;
+    running.device.remove_peer(&peer_id).map_err(text)
 }
 
 #[tauri::command]
 fn revoke_peer(state: State<'_, AppState>, peer_id: String) -> Result<(), AppError> {
-    state.device.revoke_peer(&peer_id).map_err(text)
+    let running = state.running()?;
+    running.device.revoke_peer(&peer_id).map_err(text)
 }
 
 #[tauri::command]
-fn revoked_devices(state: State<'_, AppState>) -> Vec<RevokedDevice> {
-    state.device.revoked_devices()
+fn revoked_devices(state: State<'_, AppState>) -> Result<Vec<RevokedDevice>, AppError> {
+    let running = state.running()?;
+    Ok(running.device.revoked_devices())
+}
+
+/// Whether the app could open its data, and why not.
+#[tauri::command]
+fn startup_status(state: State<'_, AppState>) -> StartupStatus {
+    state.status()
+}
+
+/// Try again what failed at startup: opening the data, or networking.
+#[tauri::command]
+async fn retry_startup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<StartupStatus, AppError> {
+    let _one = state.retrying.lock().await;
+    let device = match state.running() {
+        Ok(r) if r.node.is_ok() => return Ok(state.status()),
+        Ok(r) => Ok(r.device.clone()),
+        Err(_) => {
+            let log = state.log.clone();
+            // Unlocking a keystore can wait for the user.
+            async_runtime::spawn_blocking(move || open_device(&app, log))
+                .await
+                .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?
+        }
+    };
+    let running = match device {
+        Ok(device) => Ok(start(device, &state.log).await),
+        Err(e) => Err(e),
+    };
+    state.set_running(running);
+    Ok(state.status())
 }
 
 /// Retry unreachable peers now.
 #[tauri::command]
 fn refresh(state: State<'_, AppState>) {
-    if let Ok(node) = &state.node {
+    if let Ok(running) = state.running()
+        && let Ok(node) = &running.node
+    {
         // `refresh` only touches in-memory timers.
         node.refresh();
     }
@@ -459,51 +567,79 @@ fn default_name() -> String {
         .unwrap_or_else(|| "Desktop".into())
 }
 
-fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
-    // The environment variables allow a second instance on one machine.
-    let data_dir = match std::env::var_os("SCHOOLAPP_DATA_DIR") {
-        Some(dir) => PathBuf::from(dir),
-        None => app.path().app_data_dir()?,
-    };
-    let device = Arc::new(Device::open_with(
-        &data_dir,
-        &default_name(),
-        secrets::os_store(),
-    )?);
-    if let Some(port) = std::env::var("SCHOOLAPP_PORT")
-        .ok()
-        .and_then(|p| p.parse().ok())
-    {
-        device.update_settings(|s| s.port = port)?;
-    }
-
-    let log: Arc<Mutex<VecDeque<LogLine>>> = Default::default();
-    forward_events(app.handle().clone(), &device, log.clone());
+fn add_log(log: &Mutex<VecDeque<LogLine>>, message: String, error: bool) {
     if let Ok(mut log) = log.lock() {
+        // Time 0: written during startup.
         log.push_back(LogLine {
             time: 0,
-            message: format!(
+            message,
+            error,
+        });
+    }
+}
+
+/// Open the data directory and start forwarding its events.
+fn open_device(
+    app: &AppHandle,
+    log: Arc<Mutex<VecDeque<LogLine>>>,
+) -> Result<Arc<Device>, AppError> {
+    let open = || -> anyhow::Result<Arc<Device>> {
+        // The environment variables allow a second instance on one machine.
+        let data_dir = match std::env::var_os("SCHOOLAPP_DATA_DIR") {
+            Some(dir) => PathBuf::from(dir),
+            None => app.path().app_data_dir()?,
+        };
+        let device = Arc::new(Device::open_with(
+            &data_dir,
+            &default_name(),
+            secrets::os_store(),
+        )?);
+        if let Some(port) = std::env::var("SCHOOLAPP_PORT")
+            .ok()
+            .and_then(|p| p.parse().ok())
+        {
+            device.update_settings(|s| s.port = port)?;
+        }
+        Ok(device)
+    };
+    match open() {
+        Ok(device) => {
+            forward_events(app.clone(), &device, log.clone());
+            let keys = format!(
                 "private key: {}; data key: {}",
                 device.key_location(),
                 device.data_key_location()
-            ),
-            error: false,
-        });
+            );
+            add_log(&log, keys, false);
+            Ok(device)
+        }
+        Err(e) => {
+            add_log(&log, format!("cannot open the data: {e:#}"), true);
+            Err(e.into())
+        }
     }
+}
 
-    let node = async_runtime::block_on(Node::start(device.clone(), NodeOptions::default()))
+async fn start(device: Arc<Device>, log: &Mutex<VecDeque<LogLine>>) -> Arc<Running> {
+    let node = Node::start(device.clone(), NodeOptions::default())
+        .await
         .map_err(|e| AppError::new(ErrorCode::NetworkUnavailable, format!("{e:#}")));
-    if let Err(e) = &node
-        && let Ok(mut log) = log.lock()
-    {
-        log.push_back(LogLine {
-            time: 0,
-            message: format!("networking disabled: {e}"),
-            error: true,
-        });
+    if let Err(e) = &node {
+        add_log(log, format!("networking disabled: {e}"), true);
     }
-    app.manage(AppState { device, node, log });
-    Ok(())
+    Arc::new(Running { device, node })
+}
+
+/// Never fails: the UI has to load to say what is wrong.
+fn setup(app: &mut tauri::App) {
+    let log: Arc<Mutex<VecDeque<LogLine>>> = Default::default();
+    let running = open_device(app.handle(), log.clone())
+        .map(|device| async_runtime::block_on(start(device, &log)));
+    app.manage(AppState {
+        running: RwLock::new(running),
+        retrying: Default::default(),
+        log,
+    });
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -516,7 +652,10 @@ pub fn run() {
         .try_init();
 
     tauri::Builder::default()
-        .setup(|app| Ok(setup(app)?))
+        .setup(|app| {
+            setup(app);
+            Ok(())
+        })
         .invoke_handler(commands!(tauri::generate_handler))
         .run(tauri::generate_context!())
         .expect("error while running the app");

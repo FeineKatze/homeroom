@@ -6,15 +6,28 @@
 
   let snapshot = $state<Snapshot>();
   let error = $state("");
+  /** The data could not be opened at all. */
+  let startupFailed = $state(false);
 
   async function load() {
     try {
+      const status = await api.commands.startupStatus();
+      startupFailed = !status.ready;
+      if (status.error) {
+        error = `${status.error.code}: ${status.error.message}`;
+        return;
+      }
       const today = new Date().toLocaleDateString("sv"); // YYYY-MM-DD, local
       snapshot = await api.commands.snapshot(today);
       error = "";
     } catch (e) {
       error = toAppError(e).message;
     }
+  }
+
+  async function retry() {
+    await api.commands.retryStartup();
+    await load();
   }
 
   onMount(() => {
@@ -28,6 +41,9 @@
   <h1>Homeroom</h1>
   {#if error}
     <p role="alert">{error}</p>
+    {#if startupFailed}
+      <button onclick={retry}>Try again</button>
+    {/if}
   {:else if snapshot}
     <p>
       Placeholder. {backendKind} backend: {snapshot.name}, {snapshot.tasks.length} tasks,

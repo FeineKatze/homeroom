@@ -552,6 +552,17 @@ document.addEventListener("visibilitychange", () => {
 });
 
 async function start() {
+  const status = await invoke<{ ready: boolean; error: AppError | null }>("startup_status");
+  if (!status.ready) {
+    const retry = el("button", { textContent: "Try again" });
+    retry.onclick = async () => {
+      await invoke("retry_startup");
+      location.reload();
+    };
+    $("banner").replaceChildren(`${errorText(status.error)} `, retry);
+    $("banner").hidden = false;
+    return;
+  }
   const locale = await invoke<string | null>("format_locale");
   // An unusual system setting must not break every date.
   try {

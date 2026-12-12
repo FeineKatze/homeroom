@@ -33,6 +33,7 @@ export type {
   PeerStatus_Serialize as PeerStatus,
   RevokedDevice_Serialize as RevokedDevice,
   Snapshot_Serialize as Snapshot,
+  StartupStatus_Serialize as StartupStatus,
   StoredItem_Serialize as StoredItem,
   StoredAddr,
   When_Serialize as When,

@@ -9,6 +9,10 @@ const events = async () => (await commands.snapshot(today)).events;
 
 beforeAll(() => controls.latency(0));
 
+test("startup is ready unless asked to fail", async () => {
+  expect((await commands.startupStatus()).ready).toBe(true);
+});
+
 test("one date can be moved, cancelled, restored and reset", async () => {
   const lesson = (await events()).find((e) => e.title.startsWith("Sport"))!;
   const find = async () => (await events()).find((e) => e.id === lesson.id && e.date === lesson.date);

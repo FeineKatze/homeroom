@@ -41,6 +41,10 @@ export const commands = {
 	/** Retry unreachable peers now. */
 	refresh: (options?: InvokeOptions) => __TAURI_INVOKE<void>("refresh", undefined, options),
 	formatLocale: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("format_locale", undefined, options),
+	/** Whether the app could open its data, and why not. */
+	startupStatus: (options?: InvokeOptions) => __TAURI_INVOKE<StartupStatus_Serialize>("startup_status", undefined, options),
+	/** Try again what failed at startup: opening the data, or networking. */
+	retryStartup: (options?: InvokeOptions) => __TAURI_INVOKE<StartupStatus_Serialize>("retry_startup", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -286,6 +290,24 @@ export type Snapshot_Serialize = {
 	this_device_revoked: boolean,
 	network_error: AppError | null,
 	key_warning: string | null,
+};
+
+export type StartupStatus = StartupStatus_Serialize | StartupStatus_Deserialize;
+
+export type StartupStatus_Deserialize = {
+	/**  The data is open. If not, `error` says why. */
+	ready: boolean,
+	error?: AppError | null,
+	/**  Set if the data is open but networking is off. */
+	network_error?: AppError | null,
+};
+
+export type StartupStatus_Serialize = {
+	/**  The data is open. If not, `error` says why. */
+	ready: boolean,
+	error: AppError | null,
+	/**  Set if the data is open but networking is off. */
+	network_error: AppError | null,
 };
 
 /**  An address a peer reported for itself. */

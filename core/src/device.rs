@@ -739,6 +739,8 @@ mod tests {
             *store.locked.lock().unwrap() = Some(suffix.into());
             let error = format!("{:#}", open(dir.path(), &store).err().unwrap());
             assert!(error.contains("unlock the test keystore"), "{error}");
+            let code = code_of(&open(dir.path(), &store).err().unwrap());
+            assert_eq!(code, ErrorCode::KeystoreUnavailable);
             assert_eq!(doc_bytes(dir.path()), before);
             assert!(!dir.path().join("data.key").exists());
         }
@@ -757,7 +759,8 @@ mod tests {
         let mut damaged = good.clone();
         *damaged.last_mut().unwrap() ^= 1;
         std::fs::write(dir.path().join(DOC_FILE), &damaged).unwrap();
-        assert!(open(dir.path(), &store).is_err());
+        let code = code_of(&open(dir.path(), &store).err().unwrap());
+        assert_eq!(code, ErrorCode::DataDamaged);
         assert_eq!(doc_bytes(dir.path()), damaged);
 
         std::fs::write(dir.path().join(DOC_FILE), &good).unwrap();
@@ -766,7 +769,8 @@ mod tests {
             .lock()
             .unwrap()
             .retain(|account, _| !account.ends_with(".data"));
-        assert!(open(dir.path(), &store).is_err());
+        let code = code_of(&open(dir.path(), &store).err().unwrap());
+        assert_eq!(code, ErrorCode::KeyMissing);
         assert_eq!(doc_bytes(dir.path()), good);
     }
 

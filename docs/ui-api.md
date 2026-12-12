@@ -415,14 +415,36 @@ trying is reported once per ten minutes, not on every attempt.
 ## Startup
 
 1. The shell opens the data directory, reading or creating the identity and data
-   key. **If this fails** (locked keystore, lost key, damaged file), the app
-   does not start and the UI is never loaded (**⚠ 15**).
+   key. **If this fails** (locked keystore, lost key, damaged file) the app
+   still starts, without data: `startup_status` says why, and every command that
+   needs the data rejects with the same error.
 2. It starts networking. If that fails (for example the port is taken), the app
-   runs anyway and `snapshot.network_error` says why.
+   runs anyway; `startup_status` and `snapshot` have `network_error`.
 3. The web view loads. Events sent before this are gone.
+
+#### `startup_status() → StartupStatus`
+
+```ts
+interface StartupStatus {
+  ready: boolean;                  // the data is open
+  error: AppError | null;          // why not
+  network_error: AppError | null;  // open, but networking is off
+}
+```
+
+Never fails. Ask first; if not `ready`, show an error screen with `error`. Codes
+to expect: `keystore_unavailable` (offer to retry after unlocking),
+`key_missing`, `data_damaged`, `storage`, `internal`.
+
+#### `retry_startup() → StartupStatus`
+
+Try again whatever failed, the data or only networking. May take as long as the
+user needs to unlock a keystore. Does nothing if all is well. `log_lines`,
+`format_locale` and `refresh` work even when startup failed.
 
 The UI should then:
 
+0. `startup_status()`, and stop at an error screen if not `ready`.
 1. `listen("log")` and `listen("core-event")`, holding back log lines.
 2. `log_lines()`, then add the held lines not already in it, matching on
    `time` and `message` (**⚠ 16**).
@@ -469,6 +491,5 @@ These use web platform features directly.
 | 11 | `peer_found.addr` is a joined string rather than a list. |
 | 13 | `tasks_changed` also covers events and revocations. |
 | 14 | The `info` event is never emitted. |
-| 15 | No way for the UI to show a startup failure such as a locked keyring. |
 | 16 | Log lines have no ID; two identical lines in one millisecond look the same. |
 | 17 | The shell skips events it lags behind on, without telling the UI. |

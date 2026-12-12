@@ -3,7 +3,7 @@
 // is saved. Control it from the browser console through `mock`.
 
 import { createEvents, type Backend, type CoreEvent, type Commands } from "../backend";
-import type { AppError, ErrorCode, DiscoveryMode, Item, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StoredItem, When } from "..";
+import type { AppError, ErrorCode, DiscoveryMode, Item, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, When } from "..";
 import * as data from "./data";
 import { addDays, appError, dateKey, occurrenceDays, parseWhen, when } from "./time";
 
@@ -28,6 +28,14 @@ let latency = 80;
 let pairingMs = 5 * 60_000;
 let expiry: ReturnType<typeof setTimeout> | undefined;
 const failures = new Map<keyof Commands, AppError>();
+
+// `?fail=keystore_unavailable` (or another code) starts as if the data could
+// not be opened. `retryStartup` then succeeds.
+const failParam = new URLSearchParams(globalThis.location?.search ?? "").get("fail");
+let startupError: AppError | null = failParam
+  ? appError(failParam as ErrorCode, "cannot read the data key; unlock the OS keystore: locked")
+  : null;
+const ALWAYS_WORK: (keyof Commands)[] = ["startupStatus", "retryStartup", "logLines", "formatLocale"];
 
 function send(channel: string, payload: unknown) {
   for (const handler of listeners.get(channel) ?? []) handler(structuredClone(payload));
@@ -322,7 +330,21 @@ function fakeQr(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 25" width="220" height="220"><path d="${cells}"/></svg>`;
 }
 
+const startupStatus = (): StartupStatus => ({
+  ready: startupError === null,
+  error: startupError,
+  network_error: startupError ? null : state.networkError,
+});
+
 const handlers = {
+  async startupStatus() {
+    return startupStatus();
+  },
+  async retryStartup() {
+    startupError = null;
+    state.networkError = null;
+    return startupStatus();
+  },
   async snapshot(today: string): Promise<Snapshot> {
     const day = new Date(parseWhen(today).utc_ms);
     return {
@@ -543,6 +565,7 @@ const commands = Object.fromEntries(
     name,
     async (...args: unknown[]) => {
       await sleep(latency);
+      if (startupError && !ALWAYS_WORK.includes(name as keyof Commands)) throw startupError;
       const failure = failures.get(name as keyof Commands);
       if (failure !== undefined) {
         failures.delete(name as keyof Commands);
