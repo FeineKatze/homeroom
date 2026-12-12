@@ -1,0 +1,51 @@
+/*
+ * Theme variables. The values are neutral placeholders to be replaced; the
+ * names are a starting point. Light and dark follow the system setting.
+ */
+:root {
+  color-scheme: light dark;
+
+  --color-bg: #ffffff;
+  --color-surface: #f2f2f2;
+  --color-text: #111111;
+  --color-muted: #666666;
+  --color-border: #cccccc;
+  --color-accent: #333333;
+  --color-on-accent: #ffffff;
+  --color-danger: #b00020;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  --radius-1: 4px;
+  --radius-2: 8px;
+  --radius-round: 999px;
+
+  --font-body: system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+  --font-size: 1rem;
+  --line-height: 1.5;
+
+  /* Space taken by notches, status and navigation bars. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #121212;
+    --color-surface: #1e1e1e;
+    --color-text: #eeeeee;
+    --color-muted: #999999;
+    --color-border: #444444;
+    --color-accent: #dddddd;
+    --color-on-accent: #111111;
+    --color-danger: #ff6b6b;
+  }
+}

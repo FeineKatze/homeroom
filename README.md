@@ -9,7 +9,7 @@ are in [docs/prototype/](docs/prototype/). Device checks: [docs/testing-homeroom
 | `core/` | All logic: identity, pairing, discovery, transport, sync, storage. No UI dependencies. |
 | `cli/` | `homeroom-cli`, a headless front end for testing. |
 | `app/` | The Tauri 2 shell (desktop + Android). |
-| `ui/` | The new frontend, being built. A placeholder for now. |
+| `ui/` | The new frontend (Svelte, TypeScript). A placeholder for now. |
 | `legacy-ui/` | The old plain HTML/TypeScript frontend, kept for reference. `UI=legacy scripts/build-all.sh` builds the app with it. |
 
 ## Quick start: two instances on one machine
@@ -106,6 +106,26 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
 `scripts/build-all.sh` builds Linux, Windows and the Android APK into `out/`
 (or name one: `scripts/build-all.sh android`), once the tools below are
 installed. See `docs/prototype/testing-walkthrough.md` for testing on real devices.
+
+### Working on the UI
+
+No Rust or device is needed for design work: in a plain browser the UI runs
+against fake data.
+
+```sh
+cd ui && npm install
+npm run dev            # http://localhost:1420, with hot reload
+```
+
+Type `mock.help()` in the browser console to fire live events and error cases.
+`?backend=mock` or `?backend=real` overrides the choice, as does `VITE_BACKEND`;
+`npm run dev:mock` sets it, for example to use fake data inside Tauri:
+`cd app && npm run tauri dev -- --config '{"build":{"beforeDevCommand":"npm --prefix ../ui run dev:mock"}}'`.
+
+`npm run lint`, `npm test` and `npm run build` check the UI. It reaches the
+backend only through `ui/src/api` ([docs/ui-api.md](docs/ui-api.md)) and the
+platform through `ui/src/platform`. See also
+[docs/ui-port-notes.md](docs/ui-port-notes.md).
 
 ### Linux (Arch)
 

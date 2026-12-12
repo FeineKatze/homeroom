@@ -37,7 +37,8 @@ frontend() {
 build_test() {
     cargo test --locked || return
     # Fails if ui/src/api/bindings.ts no longer matches the Rust types.
-    cargo test --locked -p school-app --features typegen
+    cargo test --locked -p school-app --features typegen || return
+    frontend && (cd ui && npm run lint && npm test)
 }
 
 build_linux() {

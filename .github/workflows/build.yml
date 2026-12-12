@@ -36,6 +36,10 @@ jobs:
           npm run tauri build -- --bundles deb,appimage
       - name: Check that the UI's generated types are current
         run: cargo test --locked -p school-app --features typegen
+      - name: Lint and test the UI
+        run: |
+          npm run lint --prefix ../ui
+          npm test --prefix ../ui
       - uses: actions/upload-artifact@v7
         with:
           name: linux
