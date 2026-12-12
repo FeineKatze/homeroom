@@ -1,4 +1,4 @@
-//! Where the identity's private key lives.
+//! Where the identity's private key and the data key live.
 //!
 //! Linux uses the Secret Service (GNOME Keyring, KWallet, KeePassXC), Windows
 //! the Credential Manager, Android a Keystore-encrypted preference file.
@@ -103,6 +103,23 @@ fn platform() -> Result<Arc<keyring_core::CredentialStore>> {
 pub(crate) struct MemoryStore {
     pub secrets: std::sync::Mutex<std::collections::HashMap<String, Vec<u8>>>,
     pub broken: std::sync::atomic::AtomicBool,
+    /// Only accounts ending in this are locked.
+    pub locked: std::sync::Mutex<Option<String>>,
+}
+
+#[cfg(test)]
+impl MemoryStore {
+    fn check(&self, account: &str) -> Result<()> {
+        let locked = self.locked.lock().unwrap();
+        if self.broken.load(std::sync::atomic::Ordering::Relaxed)
+            || locked
+                .as_ref()
+                .is_some_and(|s| account.ends_with(s.as_str()))
+        {
+            return Err(anyhow!("locked"));
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -112,16 +129,12 @@ impl SecretStore for MemoryStore {
     }
 
     fn get(&self, account: &str) -> Result<Option<Vec<u8>>> {
-        if self.broken.load(std::sync::atomic::Ordering::Relaxed) {
-            return Err(anyhow!("locked"));
-        }
+        self.check(account)?;
         Ok(self.secrets.lock().unwrap().get(account).cloned())
     }
 
     fn set(&self, account: &str, secret: &[u8]) -> Result<()> {
-        if self.broken.load(std::sync::atomic::Ordering::Relaxed) {
-            return Err(anyhow!("locked"));
-        }
+        self.check(account)?;
         self.secrets
             .lock()
             .unwrap()

@@ -24,6 +24,7 @@ pub mod secrets;
 mod store;
 pub mod time;
 pub mod tls;
+mod vault;
 mod wire;
 
 pub use addr::ConnPath;

@@ -51,6 +51,7 @@ interface Snapshot {
   peers: Peer[];
   pairing_active: boolean;
   network_error: string | null;
+  key_warning: string | null;
 }
 
 interface LogLine {
@@ -253,6 +254,9 @@ async function render() {
     $("banner").textContent = `Networking is off: ${s.network_error}`;
     $("banner").hidden = false;
   }
+
+  $("key-warning").hidden = !s.key_warning;
+  $("key-warning").textContent = s.key_warning;
 
   // Rebuild lists only when they change, so focus and clicks are not lost.
   const tasks = JSON.stringify(s.tasks);

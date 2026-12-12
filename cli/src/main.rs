@@ -155,6 +155,9 @@ async fn main() -> Result<()> {
         ..NodeOptions::default()
     };
 
+    if let Some(warning) = device.data_key_warning() {
+        eprintln!("warning: {warning}");
+    }
     match args.command {
         Command::Init { name } => {
             if let Some(name) = name {
@@ -166,6 +169,7 @@ async fn main() -> Result<()> {
             println!("Port:        {}", settings.port);
             println!("Data dir:    {}", data_dir.display());
             println!("Private key: {}", device.key_location());
+            println!("Data key:    {}", device.data_key_location());
         }
         Command::PairCode => pair_code(device, options).await?,
         Command::Pair { code } => {
@@ -301,6 +305,7 @@ async fn main() -> Result<()> {
         Command::Run => {
             eprintln!("device {} ({})", device.settings().name, device.id());
             eprintln!("private key: {}", device.key_location());
+            eprintln!("data key: {}", device.data_key_location());
             let node = Node::start(device, options).await?;
             interrupted().await?;
             node.shutdown().await;

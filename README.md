@@ -87,6 +87,10 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
 - **Data.** Records are root keys, `task:<id>` and `event:<id>`. Times are a UTC
   instant plus an IANA zone, with an all-day flag for plain dates. Recurrence is
   stored as an RRULE string and shown, but not expanded into occurrences.
+- **At rest.** The document file is encrypted (ChaCha20-Poly1305) with a random
+  per-device key kept in the OS keystore. With a locked keystore the app does not
+  start, and leaves the data alone. Without any keystore the key is a file next
+  to the data, and the app warns that this protects little.
 - **Sync.** One Automerge document. Each connection runs Automerge's sync
   protocol, and later changes are pushed live.
 
@@ -268,7 +272,8 @@ pairings survive a rename. Internal names in `core/` still say `schoolsync`.
   revoke your others.
 - Anyone who sees a pairing code can use it first, within its 5 minutes.
 - mDNS announces the device ID and certificate fingerprint to the local network.
-- Tasks are stored unencrypted in the app data directory.
+- Only the document is encrypted. Settings, paired devices and their addresses
+  are plain files.
 - The document keeps its full history, so it only grows.
 - QR scanning is Android only, and only desktop shows a QR code, so two phones
   pair by pasting.

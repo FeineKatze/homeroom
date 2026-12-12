@@ -18,6 +18,7 @@ use crate::{
     revoke::Revocation,
     secrets::SecretStore,
     store::{DOC_FILE, PendingPairing, Settings, Store, TrustedPeer},
+    vault::{Vault, is_encrypted},
 };
 
 /// How long a pairing code stays valid.
@@ -34,6 +35,8 @@ struct DocState {
 pub struct Device {
     pub identity: Identity,
     key_location: String,
+    /// Encrypts the document file.
+    vault: Vault,
     pub(crate) store: Store,
     doc: Mutex<DocState>,
     events: broadcast::Sender<Event>,
@@ -59,7 +62,7 @@ impl Device {
         secrets: Option<Arc<dyn SecretStore>>,
     ) -> Result<Self> {
         let store = Store::open(data_dir)?;
-        let (identity, key_location, doc) = {
+        let (identity, key_location, vault, doc) = {
             let _lock = store.lock()?;
             let (identity, key_location) =
                 Identity::load_or_create(store.dir(), secrets.as_deref())?;
@@ -70,13 +73,36 @@ impl Device {
                 })?;
             }
             let path = store.path(DOC_FILE);
-            let doc = if path.exists() {
-                TaskDoc::load(&std::fs::read(&path)?).context("loading task document")?
+            let bytes = if path.exists() {
+                Some(std::fs::read(&path)?)
             } else {
-                TaskDoc::new()
+                None
+            };
+            let encrypted = bytes.as_deref().is_some_and(is_encrypted);
+            let vault = Vault::open(
+                store.dir(),
+                &identity.device_id,
+                secrets.as_deref(),
+                encrypted,
+            )?;
+            let doc = match bytes {
+                Some(bytes) => {
+                    let plain = if encrypted {
+                        vault.open_sealed(&bytes)?
+                    } else {
+                        bytes
+                    };
+                    let mut doc = TaskDoc::load(&plain).context("loading task document")?;
+                    if !encrypted {
+                        // Written before encryption: rewrite it at once.
+                        crate::store::write_private(&path, &vault.seal(&doc.save())?)?;
+                    }
+                    doc
+                }
+                None => TaskDoc::new(),
             };
             let stamp = stamp(&path);
-            (identity, key_location, DocState { doc, stamp })
+            (identity, key_location, vault, DocState { doc, stamp })
         };
         let revoked = store
             .revoked()?
@@ -86,6 +112,7 @@ impl Device {
         let device = Self {
             identity,
             key_location,
+            vault,
             store,
             doc: Mutex::new(doc),
             events: broadcast::channel(256).0,
@@ -103,6 +130,19 @@ impl Device {
     /// Where the private key is kept, for display.
     pub fn key_location(&self) -> &str {
         &self.key_location
+    }
+
+    /// Where the key that encrypts the data is kept, for display.
+    pub fn data_key_location(&self) -> &str {
+        &self.vault.location
+    }
+
+    /// Set when the data key is only in a file.
+    pub fn data_key_warning(&self) -> Option<&'static str> {
+        self.vault.in_file.then_some(
+            "The key to your data is stored next to it, so encryption protects little on this \
+             device. Set up or unlock a keystore.",
+        )
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
@@ -227,15 +267,18 @@ impl Device {
         self.emit(Event::TasksChanged);
     }
 
+    fn read_doc(&self, path: &Path) -> Result<TaskDoc> {
+        TaskDoc::load(&self.vault.open_sealed(&std::fs::read(path)?)?)
+    }
+
     /// Write the document, first merging whatever another process wrote.
     fn persist(&self, state: &mut DocState) -> Result<()> {
         let _lock = self.store.lock()?;
         let path = self.store.path(DOC_FILE);
         if stamp(&path) != state.stamp && path.exists() {
-            let mut on_disk = TaskDoc::load(&std::fs::read(&path)?)?;
-            state.doc.merge(&mut on_disk)?;
+            state.doc.merge(&mut self.read_doc(&path)?)?;
         }
-        crate::store::write_private(&path, &state.doc.save())?;
+        crate::store::write_private(&path, &self.vault.seal(&state.doc.save())?)?;
         state.stamp = stamp(&path);
         Ok(())
     }
@@ -250,7 +293,7 @@ impl Device {
                 return Ok(());
             }
             let _lock = self.store.lock()?;
-            let mut on_disk = TaskDoc::load(&std::fs::read(&path)?)?;
+            let mut on_disk = self.read_doc(&path)?;
             state.stamp = stamp(&path);
             state.doc.merge(&mut on_disk)?
         };
@@ -463,6 +506,122 @@ fn stamp(path: &Path) -> FileStamp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::secrets::MemoryStore;
+
+    const SECRET: &str = "very secret homework";
+
+    fn open(dir: &Path, store: &Arc<MemoryStore>) -> Result<Device> {
+        Device::open_with(dir, "x", Some(store.clone()))
+    }
+
+    fn add_secret(device: &Device) {
+        device
+            .add_task(NewTask {
+                title: SECRET,
+                ..NewTask::default()
+            })
+            .unwrap();
+    }
+
+    fn doc_bytes(dir: &Path) -> Vec<u8> {
+        std::fs::read(dir.join(DOC_FILE)).unwrap()
+    }
+
+    fn contains_secret(bytes: &[u8]) -> bool {
+        bytes.windows(SECRET.len()).any(|w| w == SECRET.as_bytes())
+    }
+
+    #[test]
+    fn the_document_is_encrypted_at_rest() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let store = Arc::new(MemoryStore::default());
+        let device = open(dir.path(), &store).unwrap();
+        add_secret(&device);
+        assert_eq!(device.data_key_location(), "test keystore");
+        assert!(device.data_key_warning().is_none());
+        let bytes = doc_bytes(dir.path());
+        assert!(is_encrypted(&bytes) && !contains_secret(&bytes));
+        assert!(!dir.path().join("data.key").exists());
+        drop(device);
+        assert_eq!(open(dir.path(), &store).unwrap().tasks()[0].title, SECRET);
+    }
+
+    #[test]
+    fn a_locked_keystore_leaves_the_data_alone() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let store = Arc::new(MemoryStore::default());
+        add_secret(&open(dir.path(), &store).unwrap());
+        let before = doc_bytes(dir.path());
+
+        // The whole keystore, and then only the data key.
+        for suffix in ["", ".data"] {
+            *store.locked.lock().unwrap() = Some(suffix.into());
+            let error = format!("{:#}", open(dir.path(), &store).err().unwrap());
+            assert!(error.contains("unlock the test keystore"), "{error}");
+            assert_eq!(doc_bytes(dir.path()), before);
+            assert!(!dir.path().join("data.key").exists());
+        }
+
+        *store.locked.lock().unwrap() = None;
+        assert_eq!(open(dir.path(), &store).unwrap().tasks()[0].title, SECRET);
+    }
+
+    #[test]
+    fn a_lost_key_or_damaged_file_is_not_overwritten() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let store = Arc::new(MemoryStore::default());
+        add_secret(&open(dir.path(), &store).unwrap());
+        let good = doc_bytes(dir.path());
+
+        let mut damaged = good.clone();
+        *damaged.last_mut().unwrap() ^= 1;
+        std::fs::write(dir.path().join(DOC_FILE), &damaged).unwrap();
+        assert!(open(dir.path(), &store).is_err());
+        assert_eq!(doc_bytes(dir.path()), damaged);
+
+        std::fs::write(dir.path().join(DOC_FILE), &good).unwrap();
+        store
+            .secrets
+            .lock()
+            .unwrap()
+            .retain(|account, _| !account.ends_with(".data"));
+        assert!(open(dir.path(), &store).is_err());
+        assert_eq!(doc_bytes(dir.path()), good);
+    }
+
+    #[test]
+    fn without_a_keystore_the_key_is_a_file_until_there_is_one() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let device = Device::open(dir.path(), "x").unwrap();
+        add_secret(&device);
+        assert!(device.data_key_warning().is_some());
+        assert!(dir.path().join("data.key").exists());
+        assert!(!contains_secret(&doc_bytes(dir.path())));
+        drop(device);
+
+        let store = Arc::new(MemoryStore::default());
+        let device = open(dir.path(), &store).unwrap();
+        assert!(device.data_key_warning().is_none());
+        assert!(!dir.path().join("data.key").exists());
+        assert_eq!(device.tasks()[0].title, SECRET);
+    }
+
+    #[test]
+    fn an_unencrypted_document_is_encrypted_on_opening() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut old = TaskDoc::new();
+        old.add(NewTask {
+            title: SECRET,
+            ..NewTask::default()
+        })
+        .unwrap();
+        std::fs::write(dir.path().join(DOC_FILE), old.save()).unwrap();
+
+        let device = Device::open(dir.path(), "x").unwrap();
+
+        assert_eq!(device.tasks()[0].title, SECRET);
+        assert!(!contains_secret(&doc_bytes(dir.path())));
+    }
 
     #[test]
     fn newer_data_is_read_only() {

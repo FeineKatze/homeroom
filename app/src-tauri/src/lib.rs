@@ -51,6 +51,7 @@ struct Snapshot {
     peers: Vec<PeerStatus>,
     pairing_active: bool,
     network_error: Option<String>,
+    key_warning: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -81,6 +82,7 @@ fn snapshot(state: State<'_, AppState>) -> Snapshot {
         events: state.device.events(),
         peers: state.node.as_ref().map(Node::peers).unwrap_or_default(),
         pairing_active: state.device.pairing_window_open(),
+        key_warning: state.device.data_key_warning(),
         network_error: state.node.as_ref().err().cloned(),
     }
 }
@@ -319,7 +321,11 @@ fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
     if let Ok(mut log) = log.lock() {
         log.push_back(LogLine {
             time: 0,
-            message: format!("private key: {}", device.key_location()),
+            message: format!(
+                "private key: {}; data key: {}",
+                device.key_location(),
+                device.data_key_location()
+            ),
             error: false,
         });
     }
