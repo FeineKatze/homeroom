@@ -5,11 +5,26 @@ import "./style.css";
 // Mirrors the structs serialized by the core.
 type Path = "lan" | "tailnet" | "manual";
 
+interface When {
+  utc_ms: number;
+  tz: string;
+  all_day: boolean;
+}
+
 interface Task {
   id: string;
   title: string;
   done: boolean;
-  due: string | null;
+  due: When | null;
+  rrule: string | null;
+}
+
+interface CalendarEvent {
+  id: string;
+  title: string;
+  start: When;
+  end: When | null;
+  rrule: string | null;
 }
 
 interface Peer {
@@ -31,6 +46,7 @@ interface Snapshot {
   port: number;
   discovery: "lan" | "auto" | "known";
   tasks: Task[];
+  events: CalendarEvent[];
   peers: Peer[];
   pairing_active: boolean;
   network_error: string | null;
@@ -86,6 +102,30 @@ function ago(ms: number): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
+/** The zone that the date and time inputs are meant in. */
+const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** A timed value is shown in this device's zone. A date stays the same date. */
+function formatWhen(when: When): string {
+  return when.all_day
+    ? new Date(when.utc_ms).toLocaleDateString(undefined, { timeZone: when.tz })
+    : new Date(when.utc_ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+function eventItem(event: CalendarEvent) {
+  const remove = el("button", { textContent: "✕", ariaLabel: `Delete ${event.title}` });
+  remove.onclick = () => run("delete_event", { id: event.id });
+  const end = event.end ? ` – ${formatWhen(event.end)}` : "";
+  const repeats = event.rrule ? ` · repeats (${event.rrule})` : "";
+  return el(
+    "li",
+    { className: "task" },
+    el("span", { className: "title", textContent: event.title }),
+    el("span", { className: "muted", textContent: formatWhen(event.start) + end + repeats }),
+    remove,
+  );
+}
+
 function taskItem(task: Task) {
   const box = el("input", { type: "checkbox", checked: task.done, ariaLabel: "Done" });
   box.onchange = () => run("set_task_done", { id: task.id, done: box.checked });
@@ -96,7 +136,7 @@ function taskItem(task: Task) {
     { className: task.done ? "task done" : "task" },
     box,
     el("span", { className: "title", textContent: task.title }),
-    el("span", { className: "muted", textContent: task.due ?? "" }),
+    el("span", { className: "muted", textContent: task.due ? formatWhen(task.due) : "" }),
     remove,
   );
 }
@@ -181,6 +221,7 @@ function peerItem(peer: Peer) {
 let pairingShown = false;
 let shownTasks = "";
 let shownPeers = "";
+let shownEvents = "";
 
 async function render() {
   const s = await invoke<Snapshot>("snapshot");
@@ -196,6 +237,11 @@ async function render() {
   if (tasks !== shownTasks) {
     shownTasks = tasks;
     $("tasks").replaceChildren(...s.tasks.map(taskItem));
+  }
+  const events = JSON.stringify(s.events);
+  if (events !== shownEvents) {
+    shownEvents = events;
+    $("events").replaceChildren(...s.events.map(eventItem));
   }
   // The timestamp bucket refreshes "5s ago" labels.
   const peers = JSON.stringify([s.peers, Math.floor(Date.now() / 10000)]);
@@ -233,10 +279,24 @@ $("add-task").onsubmit = async (e) => {
   e.preventDefault();
   const title = $<HTMLInputElement>("task-title");
   const due = $<HTMLInputElement>("task-due");
-  if (await run("add_task", { title: title.value, due: due.value || null })) {
+  if (await run("add_task", { title: title.value, due: due.value || null, tz: localZone() })) {
     title.value = "";
     due.value = "";
   }
+};
+
+$("add-event").onsubmit = async (e) => {
+  e.preventDefault();
+  const form = $<HTMLFormElement>("add-event");
+  const value = (id: string) => $<HTMLInputElement>(id).value;
+  const added = await run("add_event", {
+    title: value("event-title"),
+    start: value("event-start"),
+    end: value("event-end") || null,
+    rrule: value("event-repeat") || null,
+    tz: localZone(),
+  });
+  if (added) form.reset();
 };
 
 $("show-code").onclick = async () => {

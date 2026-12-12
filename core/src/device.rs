@@ -13,7 +13,7 @@ use tokio::sync::{broadcast, watch};
 use crate::{
     Event,
     discovery::DiscoveryMode,
-    doc::{Task, TaskDoc},
+    doc::{CalendarEvent, NewEvent, NewTask, Task, TaskDoc},
     identity::{Fingerprint, Identity},
     revoke::Revocation,
     secrets::SecretStore,
@@ -160,8 +160,20 @@ impl Device {
         self.doc().doc.tasks()
     }
 
-    pub fn add_task(&self, title: &str, due: Option<&str>) -> Result<Task> {
-        self.edit(|doc| doc.add(title, due))
+    pub fn add_task(&self, new: NewTask<'_>) -> Result<Task> {
+        self.edit(|doc| doc.add(new))
+    }
+
+    pub fn events(&self) -> Vec<CalendarEvent> {
+        self.doc().doc.events()
+    }
+
+    pub fn add_event(&self, new: NewEvent<'_>) -> Result<CalendarEvent> {
+        self.edit(|doc| doc.add_event(new))
+    }
+
+    pub fn delete_event(&self, id: &str) -> Result<()> {
+        self.edit(|doc| doc.delete_event(id))
     }
 
     pub fn set_task_done(&self, id: &str, done: bool) -> Result<()> {
@@ -456,7 +468,12 @@ mod tests {
     fn newer_data_is_read_only() {
         let dir = tempfile::TempDir::new().unwrap();
         let device = Device::open(dir.path(), "x").unwrap();
-        let task = device.add_task("written by us", None).unwrap();
+        let task = device
+            .add_task(NewTask {
+                title: "written by us",
+                ..NewTask::default()
+            })
+            .unwrap();
         device
             .with_doc_for_sync(|d| {
                 d.set_schema_version(crate::doc::SCHEMA_VERSION + 1);
@@ -464,7 +481,7 @@ mod tests {
             })
             .unwrap();
 
-        assert!(device.add_task("no", None).is_err());
+        assert!(device.add_task(NewTask::default()).is_err());
         assert!(device.set_task_done(&task.id, true).is_err());
         assert!(device.delete_task(&task.id).is_err());
         assert_eq!(device.tasks().len(), 1);

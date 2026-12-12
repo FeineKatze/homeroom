@@ -40,7 +40,9 @@ without a network.
 | `pair-code` | Show a one-time code and wait. Also works while `run` is active. |
 | `pair <code>` | Join using another device's code. |
 | `peers` | Paired devices, their addresses and last sync. |
-| `add-task <title> [--due D]`, `list`, `done <id> [--undo]`, `delete <id>` | Tasks. These work while `run` is active; it picks the change up. |
+| `add-task <title> [--due D] [--tz Z] [--repeat R]`, `done <id> [--undo]` | Tasks. |
+| `add-event <title> --start D [--end D] [--tz Z] [--repeat R]` | Calendar events. |
+| `list`, `delete <id>` | Both. All of these work while `run` is active; it picks the change up. |
 | `add-address <peer> <host[:port]>`, `remove-peer <peer>` | An ID prefix is enough. |
 | `probe-tailscale <peer>` | Try reaching a running peer using only `tailscale status`, ignoring stored addresses. |
 | `revoke <peer>` | Shut a lost device out of every paired device, permanently. |
@@ -82,6 +84,9 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
   too, if a peer is still unconnected 5 s after startup, or at once after a
   connection drops (LAN addresses are tried slightly first). *Always try known
   addresses*: both immediately.
+- **Data.** Records are root keys, `task:<id>` and `event:<id>`. Times are a UTC
+  instant plus an IANA zone, with an all-day flag for plain dates. Recurrence is
+  stored as an RRULE string and shown, but not expanded into occurrences.
 - **Sync.** One Automerge document. Each connection runs Automerge's sync
   protocol, and later changes are pushed live.
 

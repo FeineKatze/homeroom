@@ -7,8 +7,17 @@ use std::{
     time::{Duration, Instant},
 };
 
-use schoolsync_core::{ConnPath, Device, DiscoveryMode, Event, Node, NodeOptions, tls};
+use schoolsync_core::{
+    ConnPath, Device, DiscoveryMode, Event, NewEvent, NewTask, Node, NodeOptions, When, tls,
+};
 use tempfile::TempDir;
+
+fn task(title: &str) -> NewTask<'_> {
+    NewTask {
+        title,
+        ..NewTask::default()
+    }
+}
 
 fn free_port() -> u16 {
     UdpSocket::bind("[::]:0")
@@ -92,8 +101,8 @@ async fn pair(a: &Node, b: &Node) {
 async fn lan_discovery_pairs_and_syncs_live() {
     let a = TestDevice::new("alpha", DiscoveryMode::Lan);
     let b = TestDevice::new("beta", DiscoveryMode::Lan);
-    a.device.add_task("made before pairing on a", None).unwrap();
-    b.device.add_task("made before pairing on b", None).unwrap();
+    a.device.add_task(task("made before pairing on a")).unwrap();
+    b.device.add_task(task("made before pairing on b")).unwrap();
     let node_a = a.start(true).await;
     let node_b = b.start(true).await;
     let mut events = b.device.subscribe();
@@ -106,7 +115,14 @@ async fn lan_discovery_pairs_and_syncs_live() {
     assert_eq!(a.titles(), b.titles());
 
     // Changes made while connected are pushed.
-    let task = a.device.add_task("added live", Some("2027-03-01")).unwrap();
+    let task = a
+        .device
+        .add_task(NewTask {
+            title: "added live",
+            due: Some(When::parse("2027-03-01", Some("Europe/Berlin")).unwrap()),
+            rrule: None,
+        })
+        .unwrap();
     wait_until("live add", || b.titles().len() == 3).await;
     b.device.set_task_done(&task.id, true).unwrap();
     wait_until("live toggle", || {
@@ -115,6 +131,15 @@ async fn lan_discovery_pairs_and_syncs_live() {
     .await;
     a.device.delete_task(&task.id).unwrap();
     wait_until("live delete", || b.titles().len() == 2).await;
+    a.device
+        .add_event(NewEvent {
+            title: "exam",
+            start: When::parse("2027-02-01T08:00", Some("Europe/Berlin")).unwrap(),
+            end: None,
+            rrule: None,
+        })
+        .unwrap();
+    wait_until("live event", || b.device.events() == a.device.events()).await;
 
     wait_until("synced status", || {
         node_b.peers()[0].synced && node_b.peers()[0].last_sync.is_some()
@@ -150,7 +175,7 @@ async fn known_address_works_without_mdns() {
     b.device
         .add_manual_address(a.device.id(), &a.loopback())
         .unwrap();
-    a.device.add_task("over a known address", None).unwrap();
+    a.device.add_task(task("over a known address")).unwrap();
 
     // LAN-only mode must not dial known addresses.
     tokio::time::sleep(Duration::from_secs(3)).await;
@@ -234,7 +259,7 @@ async fn changes_reach_a_connected_peer() {
 async fn a_newer_peer_is_not_synced() {
     let a = TestDevice::new("alpha", DiscoveryMode::Lan);
     let b = TestDevice::new("beta", DiscoveryMode::Lan);
-    a.device.add_task("from the future", None).unwrap();
+    a.device.add_task(task("from the future")).unwrap();
     let node_a = Node::start(
         a.device.clone(),
         NodeOptions {
@@ -279,7 +304,7 @@ async fn a_revoked_device_is_rejected() {
     wait_until("connection", || online(&node_a) && online(&node_b)).await;
 
     a.device.revoke_peer(b.device.id()).unwrap();
-    a.device.add_task("after revocation", None).unwrap();
+    a.device.add_task(task("after revocation")).unwrap();
 
     assert!(a.device.peers().is_empty());
     wait_until("disconnect", || !online(&node_b)).await;
@@ -359,7 +384,7 @@ async fn changes_pass_through_a_middle_device() {
     assert!(c.device.peer(a.device.id()).is_none());
 
     // Live, in both directions.
-    let from_a = a.device.add_task("from a", None).unwrap();
+    let from_a = a.device.add_task(task("from a")).unwrap();
     wait_until("a to c", || c.titles() == ["from a"]).await;
     c.device.set_task_done(&from_a.id, true).unwrap();
     wait_until("c to a", || a.device.tasks()[0].done).await;
@@ -368,7 +393,7 @@ async fn changes_pass_through_a_middle_device() {
 
     // Store and forward: A and C are never running at the same time.
     node_c.shutdown().await;
-    a.device.add_task("while c was away", None).unwrap();
+    a.device.add_task(task("while c was away")).unwrap();
     wait_until("b has it", || b.titles() == ["while c was away"]).await;
     node_a.shutdown().await;
     let node_c = c.start(true).await;
@@ -397,7 +422,7 @@ async fn tailscale_status_alone_finds_a_peer() {
     assert!(b.device.peers()[0].addresses.is_empty());
     assert!(b.device.peers()[0].manual_addresses.is_empty());
     a.device
-        .add_task("found by tailscale status", None)
+        .add_task(task("found by tailscale status"))
         .unwrap();
 
     let script = b.dir.path().join("fake-tailscale.sh");
@@ -441,19 +466,19 @@ async fn offline_edits_merge_on_reconnect() {
     b.device
         .add_manual_address(a.device.id(), &a.loopback())
         .unwrap();
-    let shared = a.device.add_task("shared", None).unwrap();
-    let doomed = a.device.add_task("doomed", None).unwrap();
+    let shared = a.device.add_task(task("shared")).unwrap();
+    let doomed = a.device.add_task(task("doomed")).unwrap();
     wait_until("first sync", || b.titles().len() == 2).await;
     node_a.shutdown().await;
     node_b.shutdown().await;
 
     a.device.set_task_done(&shared.id, true).unwrap();
-    a.device.add_task("offline on a", None).unwrap();
+    a.device.add_task(task("offline on a")).unwrap();
     b.device
         .set_task_title(&shared.id, "shared, renamed")
         .unwrap();
     b.device.delete_task(&doomed.id).unwrap();
-    b.device.add_task("offline on b", None).unwrap();
+    b.device.add_task(task("offline on b")).unwrap();
 
     // Reopen from disk, as after an app restart.
     let reopen = |d: &TestDevice| TestDevice {
@@ -491,7 +516,7 @@ async fn external_writes_are_synced() {
 
     let other_process = Device::open(a.dir.path(), "unused").unwrap();
     other_process
-        .add_task("from another process", None)
+        .add_task(task("from another process"))
         .unwrap();
 
     wait_until("sync", || b.titles() == ["from another process"]).await;

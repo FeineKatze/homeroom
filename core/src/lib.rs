@@ -21,16 +21,18 @@ pub mod pairing;
 pub mod revoke;
 pub mod secrets;
 mod store;
+pub mod time;
 pub mod tls;
 mod wire;
 
 pub use addr::ConnPath;
 pub use device::Device;
 pub use discovery::{Candidate, DiscoveryMode, PeerLocator};
-pub use doc::Task;
+pub use doc::{CalendarEvent, NewEvent, NewTask, Task};
 pub use events::Event;
 pub use node::{Node, NodeOptions, PeerStatus};
 pub use store::{Settings, StoredAddr, TrustedPeer};
+pub use time::When;
 
 /// Default UDP port for the QUIC endpoint.
 pub const DEFAULT_PORT: u16 = 47600;

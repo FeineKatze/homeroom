@@ -22,6 +22,22 @@
           <button>Add</button>
         </form>
         <ul id="tasks"></ul>
+
+        <h2>Events</h2>
+        <form id="add-event" class="row">
+          <input id="event-title" placeholder="New event" aria-label="Event title" required />
+          <label>From <input id="event-start" type="datetime-local" required /></label>
+          <label>to <input id="event-end" type="datetime-local" /></label>
+          <select id="event-repeat" aria-label="Repeat">
+            <option value="">Once</option>
+            <option value="FREQ=DAILY">Daily</option>
+            <option value="FREQ=WEEKLY">Weekly</option>
+            <option value="FREQ=MONTHLY">Monthly</option>
+            <option value="FREQ=YEARLY">Yearly</option>
+          </select>
+          <button>Add</button>
+        </form>
+        <ul id="events"></ul>
       </section>
 
       <section>

@@ -4,7 +4,9 @@ use std::{io::IsTerminal, path::PathBuf, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
-use schoolsync_core::{Device, DiscoveryMode, Event, Node, NodeOptions, secrets};
+use schoolsync_core::{
+    Device, DiscoveryMode, Event, NewEvent, NewTask, Node, NodeOptions, When, secrets,
+};
 
 #[derive(Parser)]
 #[command(name = "schoolsync", about = "Peer-to-peer task sync (prototype)")]
@@ -55,11 +57,32 @@ enum Command {
     /// Add a task.
     AddTask {
         title: String,
-        /// Due date, YYYY-MM-DD.
+        /// Due, as YYYY-MM-DD or YYYY-MM-DDTHH:MM.
         #[arg(long)]
         due: Option<String>,
+        /// IANA time zone of --due (default: this device's).
+        #[arg(long)]
+        tz: Option<String>,
+        /// Recurrence rule, e.g. FREQ=WEEKLY.
+        #[arg(long)]
+        repeat: Option<String>,
     },
-    /// List tasks.
+    /// Add a calendar event.
+    AddEvent {
+        title: String,
+        /// YYYY-MM-DDTHH:MM, or YYYY-MM-DD for all day.
+        #[arg(long)]
+        start: String,
+        #[arg(long)]
+        end: Option<String>,
+        /// IANA time zone (default: this device's).
+        #[arg(long)]
+        tz: Option<String>,
+        /// Recurrence rule, e.g. FREQ=WEEKLY;BYDAY=MO.
+        #[arg(long)]
+        repeat: Option<String>,
+    },
+    /// List tasks and events.
     List,
     /// Mark a task done (an unambiguous ID prefix is enough).
     Done {
@@ -68,7 +91,7 @@ enum Command {
         #[arg(long)]
         undo: bool,
     },
-    /// Delete a task.
+    /// Delete a task or event.
     Delete { id: String },
     /// Add an address to try for a peer, as host or host:port.
     AddAddress { peer: String, address: String },
@@ -180,15 +203,58 @@ async fn main() -> Result<()> {
                 }
             }
         }
-        Command::AddTask { title, due } => {
-            let task = device.add_task(&title, due.as_deref())?;
+        Command::AddTask {
+            title,
+            due,
+            tz,
+            repeat,
+        } => {
+            let due = due.map(|d| When::parse(&d, tz.as_deref())).transpose()?;
+            let task = device.add_task(NewTask {
+                title: &title,
+                due,
+                rrule: repeat.as_deref(),
+            })?;
             println!("Added {}", task.id);
         }
+        Command::AddEvent {
+            title,
+            start,
+            end,
+            tz,
+            repeat,
+        } => {
+            let parse = |s: &str| When::parse(s, tz.as_deref());
+            let event = device.add_event(NewEvent {
+                title: &title,
+                start: parse(&start)?,
+                end: end.as_deref().map(parse).transpose()?,
+                rrule: repeat.as_deref(),
+            })?;
+            println!("Added {}", event.id);
+        }
         Command::List => {
+            let repeats = |r: Option<String>| r.map(|r| format!("  [{r}]")).unwrap_or_default();
             for t in device.tasks() {
                 let mark = if t.done { "x" } else { " " };
-                let due = t.due.map(|d| format!("  (due {d})")).unwrap_or_default();
-                println!("[{mark}] {}  {}{due}", t.id, t.title);
+                let due = t
+                    .due
+                    .map(|d| format!("  (due {})", d.display()))
+                    .unwrap_or_default();
+                println!("[{mark}] {}  {}{due}{}", t.id, t.title, repeats(t.rrule));
+            }
+            for e in device.events() {
+                let end = e
+                    .end
+                    .map(|end| format!(" to {}", end.display()))
+                    .unwrap_or_default();
+                println!(
+                    "  @ {}  {}  {}{end}{}",
+                    e.id,
+                    e.title,
+                    e.start.display(),
+                    repeats(e.rrule)
+                );
             }
         }
         Command::Done { id, undo } => {
@@ -196,8 +262,14 @@ async fn main() -> Result<()> {
             device.set_task_done(&id, !undo)?;
         }
         Command::Delete { id } => {
-            let id = resolve(&id, device.tasks().into_iter().map(|t| t.id))?;
-            device.delete_task(&id)?;
+            let tasks = device.tasks().into_iter().map(|t| t.id);
+            let events: Vec<String> = device.events().into_iter().map(|e| e.id).collect();
+            let id = resolve(&id, tasks.chain(events.iter().cloned()))?;
+            if events.contains(&id) {
+                device.delete_event(&id)?;
+            } else {
+                device.delete_task(&id)?;
+            }
         }
         Command::AddAddress { peer, address } => {
             let peer = resolve(&peer, device.peers().into_iter().map(|p| p.id))?;

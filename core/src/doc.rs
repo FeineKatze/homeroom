@@ -14,9 +14,14 @@ use automerge::{
 use data_encoding::HEXLOWER;
 use serde::{Deserialize, Serialize};
 
-use crate::{now_ms, revoke::Revocation};
+use crate::{
+    now_ms,
+    revoke::Revocation,
+    time::{When, check_rrule},
+};
 
 const TASK_PREFIX: &str = "task:";
+const EVENT_PREFIX: &str = "event:";
 const REVOKE_PREFIX: &str = "revoke:";
 const SCHEMA_KEY: &str = "schema_version";
 
@@ -25,17 +30,53 @@ const SCHEMA_KEY: &str = "schema_version";
 /// without the field is version 1.
 ///
 /// * 2: signed revocations, which older builds would not enforce.
-pub const SCHEMA_VERSION: u32 = 2;
+/// * 3: due dates with time zones, recurrence and calendar events.
+pub const SCHEMA_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Task {
     pub id: String,
     pub title: String,
     pub done: bool,
-    /// Free-form date, normally `YYYY-MM-DD`.
-    pub due: Option<String>,
+    pub due: Option<When>,
+    /// RFC 5545 recurrence rule, without the `RRULE:` prefix.
+    pub rrule: Option<String>,
     pub created_at: u64,
     pub updated_at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarEvent {
+    pub id: String,
+    pub title: String,
+    pub start: When,
+    pub end: Option<When>,
+    pub rrule: Option<String>,
+    pub created_at: u64,
+    pub updated_at: u64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct NewTask<'a> {
+    pub title: &'a str,
+    pub due: Option<When>,
+    pub rrule: Option<&'a str>,
+}
+
+#[derive(Clone, Debug)]
+pub struct NewEvent<'a> {
+    pub title: &'a str,
+    pub start: When,
+    pub end: Option<When>,
+    pub rrule: Option<&'a str>,
+}
+
+/// When an event happens. Stored as one value, so that concurrent edits cannot
+/// pair one device's start with another's end.
+#[derive(Serialize, Deserialize)]
+struct Span {
+    start: When,
+    end: Option<When>,
 }
 
 #[derive(Default)]
@@ -140,40 +181,102 @@ impl TaskDoc {
             .collect()
     }
 
-    pub fn add(&mut self, title: &str, due: Option<&str>) -> Result<Task> {
+    /// Create `<prefix><id>` with the fields every record has.
+    fn create(&mut self, prefix: &str, title: &str) -> Result<(String, ObjId, u64)> {
         let mut random = [0u8; 8];
         getrandom::fill(&mut random).map_err(|e| anyhow!("random: {e}"))?;
         let id = HEXLOWER.encode(&random);
         let now = now_ms();
-
         let obj = self
             .doc
-            .put_object(ROOT, format!("{TASK_PREFIX}{id}"), ObjType::Map)?;
+            .put_object(ROOT, format!("{prefix}{id}"), ObjType::Map)?;
         self.doc.put(&obj, "title", title)?;
-        self.doc.put(&obj, "done", false)?;
-        if let Some(due) = due {
-            self.doc.put(&obj, "due", due)?;
-        }
         self.doc.put(&obj, "created_at", now as i64)?;
         self.doc.put(&obj, "updated_at", now as i64)?;
+        Ok((id, obj, now))
+    }
+
+    pub fn add(&mut self, new: NewTask<'_>) -> Result<Task> {
+        // Validate first: a failure must not leave half a task behind.
+        if let Some(due) = &new.due {
+            due.validate()?;
+        }
+        if let Some(rule) = new.rrule {
+            check_rrule(rule)?;
+        }
+        let (id, obj, now) = self.create(TASK_PREFIX, new.title)?;
+        self.doc.put(&obj, "done", false)?;
+        if let Some(due) = &new.due {
+            self.doc.put(&obj, "due_at", serde_json::to_string(due)?)?;
+        }
+        if let Some(rule) = new.rrule {
+            self.doc.put(&obj, "rrule", rule)?;
+        }
         self.stamp_schema()?;
         self.doc.commit();
 
         Ok(Task {
             id,
-            title: title.into(),
+            title: new.title.into(),
             done: false,
-            due: due.map(Into::into),
+            due: new.due,
+            rrule: new.rrule.map(Into::into),
             created_at: now,
             updated_at: now,
         })
     }
 
-    fn task_obj(&self, id: &str) -> Result<ObjId> {
-        match self.doc.get(ROOT, format!("{TASK_PREFIX}{id}"))? {
-            Some((Value::Object(ObjType::Map), obj)) => Ok(obj),
-            _ => Err(anyhow!("no task with id {id}")),
+    pub fn add_event(&mut self, new: NewEvent<'_>) -> Result<CalendarEvent> {
+        new.start.validate()?;
+        if let Some(end) = &new.end {
+            end.validate()?;
+            if end.utc_ms < new.start.utc_ms {
+                return Err(anyhow!("an event cannot end before it starts"));
+            }
         }
+        if let Some(rule) = new.rrule {
+            check_rrule(rule)?;
+        }
+        let (id, obj, now) = self.create(EVENT_PREFIX, new.title)?;
+        let span = Span {
+            start: new.start,
+            end: new.end,
+        };
+        self.doc.put(&obj, "time", serde_json::to_string(&span)?)?;
+        if let Some(rule) = new.rrule {
+            self.doc.put(&obj, "rrule", rule)?;
+        }
+        self.stamp_schema()?;
+        self.doc.commit();
+
+        Ok(CalendarEvent {
+            id,
+            title: new.title.into(),
+            start: span.start,
+            end: span.end,
+            rrule: new.rrule.map(Into::into),
+            created_at: now,
+            updated_at: now,
+        })
+    }
+
+    fn record(&self, prefix: &str, id: &str) -> Result<ObjId> {
+        match self.doc.get(ROOT, format!("{prefix}{id}"))? {
+            Some((Value::Object(ObjType::Map), obj)) => Ok(obj),
+            _ => Err(anyhow!("nothing with id {id}")),
+        }
+    }
+
+    fn task_obj(&self, id: &str) -> Result<ObjId> {
+        self.record(TASK_PREFIX, id)
+    }
+
+    fn remove(&mut self, prefix: &str, id: &str) -> Result<()> {
+        self.record(prefix, id)?;
+        self.doc.delete(ROOT, format!("{prefix}{id}"))?;
+        self.stamp_schema()?;
+        self.doc.commit();
+        Ok(())
     }
 
     pub fn set_done(&mut self, id: &str, done: bool) -> Result<()> {
@@ -196,11 +299,43 @@ impl TaskDoc {
 
     /// Deleting wins over a concurrent edit of the same task.
     pub fn delete(&mut self, id: &str) -> Result<()> {
-        self.task_obj(id)?;
-        self.doc.delete(ROOT, format!("{TASK_PREFIX}{id}"))?;
-        self.stamp_schema()?;
-        self.doc.commit();
-        Ok(())
+        self.remove(TASK_PREFIX, id)
+    }
+
+    pub fn delete_event(&mut self, id: &str) -> Result<()> {
+        self.remove(EVENT_PREFIX, id)
+    }
+
+    /// All events, earliest first. Entries without a readable time are skipped.
+    pub fn events(&self) -> Vec<CalendarEvent> {
+        let mut events: Vec<CalendarEvent> = self
+            .doc
+            .keys(ROOT)
+            .filter_map(|key| {
+                let id = key.strip_prefix(EVENT_PREFIX)?;
+                let obj = self.record(EVENT_PREFIX, id).ok()?;
+                let span: Span = serde_json::from_str(&self.string(&obj, "time")?).ok()?;
+                Some(CalendarEvent {
+                    id: id.to_string(),
+                    title: self.string(&obj, "title").unwrap_or_default(),
+                    start: span.start,
+                    end: span.end,
+                    rrule: self.string(&obj, "rrule"),
+                    created_at: self.timestamp(&obj, "created_at"),
+                    updated_at: self.timestamp(&obj, "updated_at"),
+                })
+            })
+            .collect();
+        events.sort_by(|a, b| (a.start.utc_ms, &a.id).cmp(&(b.start.utc_ms, &b.id)));
+        events
+    }
+
+    fn due(&self, obj: &ObjId) -> Option<When> {
+        match self.string(obj, "due_at") {
+            Some(json) => serde_json::from_str(&json).ok(),
+            // Written before version 3, as a plain date.
+            None => When::parse(&self.string(obj, "due")?, None).ok(),
+        }
     }
 
     /// All tasks, oldest first.
@@ -215,7 +350,8 @@ impl TaskDoc {
                     id: id.to_string(),
                     title: self.string(&obj, "title").unwrap_or_default(),
                     done: matches!(self.scalar(&obj, "done"), Some(ScalarValue::Boolean(true))),
-                    due: self.string(&obj, "due"),
+                    due: self.due(&obj),
+                    rrule: self.string(&obj, "rrule"),
                     created_at: self.timestamp(&obj, "created_at"),
                     updated_at: self.timestamp(&obj, "updated_at"),
                 })
@@ -267,6 +403,17 @@ impl TaskDoc {
 mod tests {
     use super::*;
 
+    fn task(title: &str) -> NewTask<'_> {
+        NewTask {
+            title,
+            ..NewTask::default()
+        }
+    }
+
+    fn day(date: &str) -> Option<When> {
+        Some(When::parse(date, Some("Europe/Berlin")).unwrap())
+    }
+
     fn by_title<'a>(tasks: &'a [Task], title: &str) -> &'a Task {
         tasks
             .iter()
@@ -297,34 +444,35 @@ mod tests {
     fn independent_documents_keep_all_tasks() {
         let mut a = TaskDoc::new();
         let mut b = TaskDoc::new();
-        a.add("from a", None).unwrap();
-        b.add("from b", Some("2027-01-31")).unwrap();
+        a.add(task("from a")).unwrap();
+        b.add(NewTask {
+            due: day("2027-01-31"),
+            ..task("from b")
+        })
+        .unwrap();
 
         sync(&mut a, &mut b);
 
         assert_eq!(a.tasks(), b.tasks());
         assert_eq!(a.tasks().len(), 2);
-        assert_eq!(
-            by_title(&a.tasks(), "from b").due.as_deref(),
-            Some("2027-01-31")
-        );
+        assert_eq!(by_title(&a.tasks(), "from b").due, day("2027-01-31"));
     }
 
     #[test]
     fn concurrent_offline_edits_merge() {
         let mut a = TaskDoc::new();
-        let milk = a.add("milk", None).unwrap();
-        let essay = a.add("essay", None).unwrap();
-        let old = a.add("old", None).unwrap();
+        let milk = a.add(task("milk")).unwrap();
+        let essay = a.add(task("essay")).unwrap();
+        let old = a.add(task("old")).unwrap();
         let mut b = a.fork();
 
         // Offline edits on both sides, including two fields of the same task.
         a.set_done(&milk.id, true).unwrap();
-        a.add("new on a", None).unwrap();
+        a.add(task("new on a")).unwrap();
         a.delete(&old.id).unwrap();
         b.set_title(&milk.id, "oat milk").unwrap();
         b.set_done(&essay.id, true).unwrap();
-        b.add("new on b", None).unwrap();
+        b.add(task("new on b")).unwrap();
 
         sync(&mut a, &mut b);
 
@@ -340,7 +488,7 @@ mod tests {
     #[test]
     fn same_field_conflict_converges() {
         let mut a = TaskDoc::new();
-        let t = a.add("draft", None).unwrap();
+        let t = a.add(task("draft")).unwrap();
         let mut b = a.fork();
         a.set_title(&t.id, "title from a").unwrap();
         b.set_title(&t.id, "title from b").unwrap();
@@ -354,7 +502,7 @@ mod tests {
     #[test]
     fn delete_beats_concurrent_edit() {
         let mut a = TaskDoc::new();
-        let t = a.add("x", None).unwrap();
+        let t = a.add(task("x")).unwrap();
         let mut b = a.fork();
         a.delete(&t.id).unwrap();
         b.set_done(&t.id, true).unwrap();
@@ -369,7 +517,7 @@ mod tests {
     fn schema_version_is_recorded_and_the_newest_wins() {
         let mut a = TaskDoc::new();
         assert_eq!(a.schema_version(), 1);
-        a.add("x", None).unwrap();
+        a.add(task("x")).unwrap();
         let mut b = TaskDoc::new();
         b.set_schema_version(SCHEMA_VERSION + 1);
 
@@ -382,9 +530,63 @@ mod tests {
     }
 
     #[test]
+    fn events_sync_and_reject_nonsense() {
+        let mut a = TaskDoc::new();
+        let mut b = TaskDoc::new();
+        let start = When::parse("2027-03-01T09:00", Some("Europe/Berlin")).unwrap();
+        let end = When::parse("2027-03-01T10:30", Some("Europe/Berlin")).unwrap();
+        let lecture = NewEvent {
+            title: "lecture",
+            start: start.clone(),
+            end: Some(end.clone()),
+            rrule: Some("FREQ=WEEKLY;BYDAY=MO"),
+        };
+        a.add_event(lecture.clone()).unwrap();
+        let backwards = NewEvent {
+            start: end,
+            end: Some(start.clone()),
+            ..lecture.clone()
+        };
+        assert!(a.add_event(backwards).is_err());
+        let bad_rule = NewEvent {
+            rrule: Some("weekly"),
+            ..lecture
+        };
+        assert!(a.add_event(bad_rule).is_err());
+
+        sync(&mut a, &mut b);
+
+        assert_eq!(b.events(), a.events());
+        assert_eq!(b.events().len(), 1);
+        assert_eq!(b.events()[0].start, start);
+        assert!(b.tasks().is_empty());
+        let id = b.events()[0].id.clone();
+        b.delete_event(&id).unwrap();
+        sync(&mut a, &mut b);
+        assert!(a.events().is_empty());
+    }
+
+    #[test]
+    fn old_plain_due_dates_are_still_read() {
+        let mut a = TaskDoc::new();
+        let t = a.add(task("old")).unwrap();
+        let obj = a.task_obj(&t.id).unwrap();
+        a.doc.put(&obj, "due", "2027-01-15").unwrap();
+        a.doc.commit();
+        let due = a.tasks()[0].due.clone().unwrap();
+        assert!(due.all_day);
+        assert_eq!(due.display(), "2027-01-15");
+    }
+
+    #[test]
     fn save_and_load_round_trip() {
         let mut a = TaskDoc::new();
-        a.add("persist me", Some("2027-02-01")).unwrap();
+        a.add(NewTask {
+            due: day("2027-02-01"),
+            rrule: Some("FREQ=WEEKLY"),
+            ..task("persist me")
+        })
+        .unwrap();
         let loaded = TaskDoc::load(&a.save()).unwrap();
         assert_eq!(a.tasks(), loaded.tasks());
     }

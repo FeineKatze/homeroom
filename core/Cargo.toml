@@ -31,6 +31,9 @@ if-addrs = "0.16"
 # sync
 automerge = "0.12"
 
+# IANA time zones. The database is bundled, so every platform agrees.
+jiff = { version = "1", features = ["tzdb-bundle-always"] }
+
 # private key storage
 keyring-core = "1"
 

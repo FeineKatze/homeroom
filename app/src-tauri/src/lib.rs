@@ -7,7 +7,10 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use schoolsync_core::{Device, DiscoveryMode, Event, Node, NodeOptions, PeerStatus, Task, secrets};
+use schoolsync_core::{
+    CalendarEvent, Device, DiscoveryMode, Event, NewEvent, NewTask, Node, NodeOptions, PeerStatus,
+    Task, When, secrets,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
 
@@ -42,6 +45,7 @@ struct Snapshot {
     port: u16,
     discovery: DiscoveryMode,
     tasks: Vec<Task>,
+    events: Vec<CalendarEvent>,
     peers: Vec<PeerStatus>,
     pairing_active: bool,
     network_error: Option<String>,
@@ -67,6 +71,7 @@ fn snapshot(state: State<'_, AppState>) -> Snapshot {
         port: settings.port,
         discovery: settings.discovery,
         tasks: state.device.tasks(),
+        events: state.device.events(),
         peers: state.node.as_ref().map(Node::peers).unwrap_or_default(),
         pairing_active: state.device.pairing_window_open(),
         network_error: state.node.as_ref().err().cloned(),
@@ -82,18 +87,64 @@ fn log_lines(state: State<'_, AppState>) -> Vec<LogLine> {
         .unwrap_or_default()
 }
 
+/// `due` is wall-clock time in zone `tz`, as the date and time inputs give it.
 #[tauri::command]
-fn add_task(state: State<'_, AppState>, title: String, due: Option<String>) -> Result<(), String> {
+fn add_task(
+    state: State<'_, AppState>,
+    title: String,
+    due: Option<String>,
+    tz: String,
+) -> Result<(), String> {
     let title = title.trim();
     if title.is_empty() {
         return Err("a task needs a title".into());
     }
-    let due = due.filter(|d| !d.is_empty());
+    let due = due
+        .filter(|d| !d.is_empty())
+        .map(|d| When::parse(&d, Some(&tz)))
+        .transpose()
+        .map_err(text)?;
     state
         .device
-        .add_task(title, due.as_deref())
+        .add_task(NewTask {
+            title,
+            due,
+            rrule: None,
+        })
         .map(drop)
         .map_err(text)
+}
+
+#[tauri::command]
+fn add_event(
+    state: State<'_, AppState>,
+    title: String,
+    start: String,
+    end: Option<String>,
+    rrule: Option<String>,
+    tz: String,
+) -> Result<(), String> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err("an event needs a title".into());
+    }
+    let parse = |s: &str| When::parse(s, Some(&tz)).map_err(text);
+    let end = end.filter(|e| !e.is_empty());
+    state
+        .device
+        .add_event(NewEvent {
+            title,
+            start: parse(&start)?,
+            end: end.as_deref().map(parse).transpose()?,
+            rrule: rrule.as_deref().filter(|r| !r.is_empty()),
+        })
+        .map(drop)
+        .map_err(text)
+}
+
+#[tauri::command]
+fn delete_event(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.device.delete_event(&id).map_err(text)
 }
 
 #[tauri::command]
@@ -296,6 +347,8 @@ pub fn run() {
             snapshot,
             log_lines,
             add_task,
+            add_event,
+            delete_event,
             set_task_done,
             delete_task,
             start_pairing,
