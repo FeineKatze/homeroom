@@ -1,162 +1,213 @@
 # Testing the API update
 
-Covers every feature on Linux, Windows and Android, the command line and the
-mock backend. Write `ok` or what you saw in **Result**. **L W A** = Linux,
-Windows, Android.
+Do the parts in order. Every command is run on the Linux PC, in the project
+folder `~/Projects/apps/multi-school-app`, unless it says Windows. Write `ok` or
+what you saw in **Result**.
 
-## Before you start
+| Part | Tests | Where | What runs |
+|---|---|---|---|
+| A | The app with buttons | Linux, Windows, Android | The built apps (old UI) |
+| B | Editing and other things with no button yet | Linux, checked on the phone | Development app, console |
+| C | Startup errors | Linux | The built app |
+| D | Command line | Linux, Windows | The built command-line tool |
+| E | Fake backend | Linux browser | No app |
 
-- **Update every device.** The data format is now version 5; an older build
-  asks to be updated instead of syncing.
-- Stop `tauri dev` / `tauri android dev`, then
-  `scripts/build-all.sh test linux windows android` and install. The new files in
-  `out/` are called `homeroom*`; `schoolsync*` files there are the old prototype.
-- Do not run two things on one machine on port 47600 unless a step says so.
+## Part A: the apps
 
-The new UI is still a placeholder, so most steps use one of two other ways in:
+### A0. Build (once)
 
-- **Old UI** (buttons): `UI=legacy scripts/build-all.sh ...`, or while
-  developing `cd app && npm run tauri dev -- --config ../legacy-ui/tauri.legacy.conf.json`.
-- **Console** (everything): `cd app && npm run tauri dev`, right-click →
-  Inspect. On Android `npm run tauri android dev`, then `chrome://inspect` in a
-  Chromium browser on the PC. Start with:
+Stop `tauri dev` and `tauri android dev` if running, then:
 
-```js
-const c = api.commands, tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const today = new Date().toLocaleDateString("sv");
-const tasks = async () => (await c.listTasks(today, null, null, "all", 0, 100)).items;
-await api.events.onCoreEvent((e) => console.log("EVENT", e.type, e));
+```sh
+UI=legacy scripts/build-all.sh test linux windows android
 ```
 
-`api` exists only in development builds.
+It must end with `ok` for `test`, `linux`, `windows` and `android`. `UI=legacy`
+puts the old UI, which has buttons, into the apps.
 
-## 1. Basics (old UI)
+### A1. Install
+
+Update all three: the data format changed, and an older build will not sync.
+
+**Linux**
+
+```sh
+out/linux/homeroom
+```
+
+**Android** (phone plugged in, USB debugging on)
+
+```sh
+adb install -r out/android/homeroom-debug.apk
+```
+
+Then open Homeroom on the phone.
+
+**Windows**
+
+1. Quit Homeroom on the laptop.
+2. Copy the whole `out/windows` folder to the laptop.
+3. Double-click `homeroom.exe`. If the firewall asks, allow it.
+
+### A2. Test
 
 | # | On | Do | Expect | Result |
 |---|---|---|---|---|
-| 1.1 | L W A | Install and open | Starts without errors; data from before is there | |
-| 1.2 | L W A | Debug log, first lines | Private key and data key in the OS keystore, no red warning | |
-| 1.3 | A | Pair by scanning a QR code | Pairs | |
-| 1.4 | L W | Pair by pasting a code | Pairs | |
-| 1.5 | L W A | Restart each | Data kept, peers reconnect | |
-| 1.6 | L W A | Add, tick, delete a task; add a weekly event, skip a date, delete the series | Same on all devices | |
-| 1.7 | A | Put the app in the background for a minute, return | Catches up | |
-| 1.8 | L A | Block mDNS or use another network, with Tailscale or a typed address | Still syncs | |
+| A1 | all | Open the app | Starts without errors; old data is there | |
+| A2 | all | Read the first lines of **Debug log** | Both keys in the OS keystore; no red warning | |
+| A3 | PC, phone | If not yet paired: **Pair: show code** on PC, **Pair: enter code** → **Scan QR code** on phone | Paired | |
+| A4 | PC, laptop | Same, pasting the code and pressing **Pair** | Paired | |
+| A5 | all | Add a task, tick it, delete it (✕ twice) | Same on all | |
+| A6 | all | Add a weekly event, press **skip** on one date, then delete the series | Same on all | |
+| A7 | all | Close and reopen each | Data kept; devices reconnect | |
+| A8 | phone | Leave the app for a minute, return | Catches up | |
+| A9 | PC | **Pair: show code**, wait 5 minutes | The panel closes or the code stops working | |
+| A10 | PC, phone | Show a code on PC, then quit the PC app. Enter the code on the phone, press **Pair**, then **Cancel** | Stops at once; nothing new paired | |
+| A11 | PC, phone | Click **rename** on the PC | Phone shows the new name | |
 
-## 2. Editing (console; check the result on another device)
+Leave revoking until Part D, so your real devices stay paired.
+
+## Part B: console (Linux)
+
+The new UI has no buttons yet, so you type commands. This uses the same data as
+the app from Part A.
+
+1. **Quit the Linux app** from Part A. Keep the phone app open.
+2. Run:
+
+```sh
+npm --prefix ui install
+cd app && npm run tauri dev
+```
+
+3. In the window that opens: right-click → **Inspect Element** → **Console**.
+4. Paste this once:
 
 ```js
+const c = api.commands, tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const day = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("sv");
+const today = day(0), next = day(7);
+await api.events.onCoreEvent((e) => console.log("EVENT", e.type, e));
 await c.addTask("Essay", today + "T18:00", null, tz);
 await c.addEvent("Lecture", today + "T09:00", today + "T10:30", "FREQ=WEEKLY", tz);
-const essay = (await tasks()).find((t) => t.title === "Essay").id;
-const next = new Date(Date.now() + 7 * 864e5).toLocaleDateString("sv");
+const essay = (await c.listTasks(today, null, null, "all", 0, 100)).items.find((t) => t.title === "Essay").id;
 const events = async () => (await c.listEvents(today, next, 0, 50)).items;
 const lecture = (await events()).find((e) => e.title === "Lecture").id;
 ```
 
-| # | On | Do | Expect | Result |
-|---|---|---|---|---|
-| 2.1 | L W A | `await c.updateTask(essay, "Essay draft", today + "T20:00", tz)` | New title and time everywhere | |
-| 2.2 | L | `await c.updateTask(essay, null, "", null)` | Due date gone, title kept | |
-| 2.3 | L | `await c.updateEvent(lecture, null, today + "T11:00", null, null)` | Every date moves to 11:00, still 90 minutes long | |
-| 2.4 | L | `await c.updateEvent(lecture, null, null, null, "Asia/Tokyo")` | 11:00 Tokyo time. Put it back with your `tz` | |
-| 2.5 | L W A | `await c.editOccurrence(lecture, today, "Guest", today + "T14:00", null, null)` | Only today changes | |
-| 2.6 | L | `await c.resetOccurrence(lecture, today)` | Today is like the series again | |
-| 2.7 | L W A | `await c.skipOccurrence(lecture, next)`, then `await c.cancelledOccurrences(lecture)` | Date gone everywhere; listed | |
-| 2.8 | L | `await c.restoreOccurrence(lecture, next)` | Date back | |
-| 2.9 | two | Both offline: one moves today's lecture, the other renames it. Reconnect | Both changes on both | |
-| 2.10 | two | Both offline: each moves the same date to a different time. Reconnect | Both show the same one of the two | |
+5. Paste the lines below one at a time. "Phone" means: look at the phone.
 
-## 3. Lists
+| # | Paste | Expect | Result |
+|---|---|---|---|
+| B1 | `await c.updateTask(essay, "Essay draft", today + "T20:00", tz)` | Phone: new title and time | |
+| B2 | `await c.updateTask(essay, null, "", null)` | Phone: no due date, title kept | |
+| B3 | `await c.updateEvent(lecture, null, today + "T11:00", null, null)` | Phone: every date at 11:00, 90 minutes long | |
+| B4 | `await c.editOccurrence(lecture, today, "Guest", today + "T14:00", null, null)` | Phone: only today changes | |
+| B5 | `await c.resetOccurrence(lecture, today)` | Phone: today like the others | |
+| B6 | `await c.skipOccurrence(lecture, next); await c.cancelledOccurrences(lecture)` | Console lists the date; phone drops it | |
+| B7 | `await c.restoreOccurrence(lecture, next)` | Phone: date is back | |
+| B8 | `await events()` | A list containing Lecture | |
+| B9 | `await c.listEvents(next, today, 0, 10).catch((e) => e)` | `invalid_range` | |
+| B10 | `await c.addTask("", null, null, tz).catch((e) => e)` | `empty_title` | |
+| B11 | `await c.getItem("nothing").catch((e) => e)` | `not_found` | |
+| B12 | `await c.setDiscovery("lan"); await c.setDiscovery("auto")` | Console: `discovery_changed` | |
 
-| # | On | Do | Expect | Result |
-|---|---|---|---|---|
-| 3.1 | L A | `await c.listEvents(today, next, 0, 1)` | One item; `total` counts all | |
-| 3.2 | L | Add an event from yesterday to tomorrow, then `await c.listEvents(today, today, 0, 50)` | It is included | |
-| 3.3 | L | `await c.listTasks(today, today, next, "open", 0, 100)` | Only unfinished tasks due this week | |
-| 3.4 | L | `await c.listEvents(next, today, 0, 10)` | Rejects, `invalid_range` | |
+**B13, edits on both sides.** Turn off the phone's Wi-Fi and mobile data.
+On the phone press **skip** on next week's Lecture. In the console:
+`await c.editOccurrence(lecture, today, "Room 2", null, null, null)`.
+Turn the network on. Expect both changes on both. Result:
 
-## 4. Devices and pairing
+**B14, networking off.** Quit the app (Ctrl-C in the terminal). In a second
+terminal run `out/linux/homeroom-cli --data-dir /tmp/hr-port run` and leave it.
+Run `npm run tauri dev` again (still in `app`), open the console and run
+`await api.commands.startupStatus()`: `network_error` is filled in. Stop the
+second terminal with Ctrl-C, then run `await api.commands.retryStartup()`:
+`network_error` is `null`. Result:
 
-| # | On | Do | Expect | Result |
-|---|---|---|---|---|
-| 4.1 | L W A | Show a code, wait 5 minutes | `pairing_ended`, reason `expired` | |
-| 4.2 | L | Show a code, close the dialog | reason `cancelled` | |
-| 4.3 | two | Pair successfully | reason `used` on the side showing the code | |
-| 4.4 | L A | Show a code on A, then quit A. Join on B and press Cancel (old UI) | Stops at once; nothing paired | |
-| 4.5 | L | Same in the console: `const p = c.pair(code).catch((e) => e); await c.cancelPair(); await p` | `pairing_cancelled` | |
-| 4.6 | two | `await c.setName("Desk")` on one | The other logs `peer_renamed` | |
-| 4.7 | L | `await c.setDiscovery("lan")` | `discovery_changed` | |
-| 4.8 | two | Quit one | The other logs `disconnected`, `peers_changed` | |
-| 4.9 | three | Revoke C on A | A and B log `revoked`; `await c.revokedDevices()` lists C; C says it was revoked | |
-| 4.10 | three | Restart A and B | C still listed as revoked; it cannot sync or pair again | |
+Quit the app and `cd ..` when done.
 
-## 5. Errors and startup
+## Part C: startup errors (Linux)
 
-Use a throwaway folder so that your data is not touched. On Linux:
+These use a throwaway folder, `/tmp/hr-test`. Your data is not touched. Quit
+every other Homeroom first.
 
-```sh
-export SCHOOLAPP_DATA_DIR=$(mktemp -d) SCHOOLSYNC_KEYSTORE=file
-cd app && npm run tauri dev -- --config ../legacy-ui/tauri.legacy.conf.json
-```
+| # | Run | Expect | Result |
+|---|---|---|---|
+| C1 | `env SCHOOLAPP_DATA_DIR=/tmp/hr-test SCHOOLSYNC_KEYSTORE=file out/linux/homeroom` | Starts empty (with a key warning). Close it | |
+| C2 | `rm /tmp/hr-test/data.key`, then the C1 command | Error with **Try again**, saying the data key is missing. Close it | |
+| C3 | `rm -r /tmp/hr-test`, the C1 command, close, `echo junk > /tmp/hr-test/tasks.automerge`, the C1 command | Error saying the data is damaged. Close it | |
+| C4 | Lock the login keyring (app "Passwords and Keys" → right-click **Login** → Lock), run `out/linux/homeroom`, dismiss the unlock prompt | Error with **Try again** | |
+| C5 | Press **Try again** and unlock | Opens with all your data | |
 
-| # | On | Do | Expect | Result |
-|---|---|---|---|---|
-| 5.1 | L | Run once and quit. `rm $SCHOOLAPP_DATA_DIR/data.key`, run again | Window opens with an error and **Try again**; code `key_missing` | |
-| 5.2 | L | New folder, run once, quit, `echo junk > $SCHOOLAPP_DATA_DIR/tasks.automerge`, run | Same, `data_damaged`; the file is left as it is | |
-| 5.3 | L | New shell without the two variables. Lock the login keyring, start the app, refuse the unlock prompt | Error screen, `keystore_unavailable` | |
-| 5.4 | L | Unlock, press **Try again** | Opens with all data | |
-| 5.5 | L | Run `homeroom-cli --data-dir /tmp/ss-port run` first, then start the app | Tasks work; banner says networking is off | |
-| 5.6 | L | Quit the CLI, `await c.retryStartup()` (new UI) | `network_error` is `null`, peers connect | |
-| 5.7 | L W A | `await c.addTask("", null, null, tz).catch((e) => e)` | `{code: "empty_title", message: ...}` | |
-| 5.8 | L | `await c.getItem("nothing").catch((e) => e)` | `not_found` | |
+Skip C4 and C5 if you do not have "Passwords and Keys".
 
-## 6. Command line
+## Part D: command line
 
-Two devices on one machine, without touching your data:
+### Linux
+
+Open three terminals. In **each** of them, first paste:
 
 ```sh
-export SCHOOLSYNC_KEYSTORE=file      # warns on every command; expected here
-a() { homeroom-cli --data-dir /tmp/ss-a --loopback --port 47611 "$@"; }
-b() { homeroom-cli --data-dir /tmp/ss-b --loopback --port 47612 "$@"; }
-a init --name A; b init --name B
-a pair-code                          # leave running; in a second shell:
-b pair <code>
+bash
+cd ~/Projects/apps/multi-school-app
+export SCHOOLSYNC_KEYSTORE=file
+a() { out/linux/homeroom-cli --data-dir /tmp/hr-a --loopback --port 47611 "$@"; }
+b() { out/linux/homeroom-cli --data-dir /tmp/hr-b --loopback --port 47612 "$@"; }
 ```
 
-To sync, run `a run` and `b run` in two shells for a few seconds, then stop them.
+A key warning on every command is expected.
 
-| # | On | Do | Expect | Result |
-|---|---|---|---|---|
-| 6.1 | L W | `a add-event Lecture --start 2027-01-04T09:00 --end 2027-01-04T10:30 --repeat FREQ=WEEKLY`, `a list` | Weekly dates, with the ID | |
-| 6.2 | L | `a except <id> 2027-01-04 --start 2027-01-04T14:00`, `b except <id> 2027-01-04 --title Guest`, sync | Both: `Guest` at 14:00, marked `(changed)` | |
-| 6.3 | L | `b except <id> 2027-01-11 --cancel`, sync, `a list` | Listed as `(cancelled)` | |
-| 6.4 | L | `a except <id> 2027-01-11 --restore`; `a except <id> 2027-01-04 --reset` | Back to normal | |
-| 6.5 | L W | `a edit <id> --title Seminar --start 2027-01-04T11:00` | All dates renamed, 11:00 to 12:30 | |
-| 6.6 | L | `a peers`, `a revoke <peer>`, `a revoked` | B listed with when and by whom | |
+Pair:
 
-On Windows use `homeroom-cli.exe --data-dir <folder>` in place of `a`.
+1. Terminal 1: `a init --name A; b init --name B; a pair-code`
+2. Terminal 3: `b pair <the code from terminal 1>`
 
-## 7. Mock backend (browser, any platform)
-
-`cd ui && npm install && npm run dev`, open http://localhost:1420, open the
-console, paste the snippet from the top. `mock.help()` lists the controls.
+"Sync" below means: run `a run` in terminal 1 and `b run` in terminal 2, wait
+five seconds, press Ctrl-C in both. Type everything else in terminal 3.
 
 | # | Do | Expect | Result |
 |---|---|---|---|
-| 7.1 | Open the page | `mock backend: Study PC, ...` with counts | |
-| 7.2 | Open with `?fail=keystore_unavailable`, press **Try again** | Error, then the counts | |
-| 7.3 | `mock.remoteTask("x")` | Count goes up by itself | |
-| 7.4 | Section 2's commands | Same outcomes. The mock knows one time zone and only the `FREQ` of a rule | |
-| 7.5 | `await c.pair("SS1OFFLINE")`, then `EXPIRED`, `REVOKED`, `SELF` | Each rejects with its own code | |
-| 7.6 | `const p = c.pair("SS1SLOW").catch((e) => e); await c.cancelPair(); await p` | `pairing_cancelled` | |
-| 7.7 | `mock.pairingTime(3000)` after `await c.startPairing()` | `pairing_ended`, `expired` | |
-| 7.8 | `mock.revoke("tablet")`, `await c.revokedDevices()` | Listed, with `revoked` event | |
-| 7.9 | `mock.failNext("addTask", "storage")`, then add a task | Rejects once with `storage` | |
-| 7.10 | `mock.peerOffline("pixel")`, `mock.renamePeer("pixel", "New")`, `mock.networkError("x")` | Matching events | |
+| D1 | `a add-event Lecture --start 2027-01-04T09:00 --end 2027-01-04T10:30 --repeat FREQ=WEEKLY`, then `a list` | Weekly dates. Note the ID; use it for `ID` below | |
+| D2 | Sync. `a except ID 2027-01-04 --start 2027-01-04T14:00`, `b except ID 2027-01-04 --title Guest`, sync, `a list`, `b list` | Both show `Guest` at 14:00, `(changed)` | |
+| D3 | `b except ID 2027-01-11 --cancel`, sync, `a list` | That date is `(cancelled)` | |
+| D4 | `a except ID 2027-01-11 --restore`, `a except ID 2027-01-04 --reset`, `a list` | Back to normal | |
+| D5 | `a edit ID --title Seminar --start 2027-01-04T11:00`, `a list` | All dates renamed, 11:00 to 12:30 | |
+| D6 | `a peers`, `a revoke <ID shown for B>`, `a revoked`, `a peers` | B under revoked, with time; no paired devices | |
+| D7 | Sync, then `b list` | B was told it is revoked (see terminal 2) | |
 
-## 8. Automated
+### Windows
+
+Open PowerShell in the copied `windows` folder and run:
+
+```powershell
+.\homeroom-cli.exe --data-dir $env:TEMP\hr-cli init --name W
+.\homeroom-cli.exe --data-dir $env:TEMP\hr-cli add-task Test
+.\homeroom-cli.exe --data-dir $env:TEMP\hr-cli list
+```
+
+| # | Expect | Result |
+|---|---|---|
+| D8 | `list` shows `Test`; no errors | |
+
+## Part E: fake backend (Linux browser)
+
+```sh
+npm --prefix ui install
+npm --prefix ui run dev
+```
+
+Open <http://localhost:1420>, press F12, open **Console**, and paste:
+
+```js
+const c = api.commands;
+```
 
 | # | Do | Expect | Result |
 |---|---|---|---|
-| 8.1 | `scripts/build-all.sh test` | Rust tests, type drift check, UI lint and tests pass | |
+| E1 | Look at the page | `mock backend: Study PC`, with counts | |
+| E2 | `mock.remoteTask("x")` | Task count goes up | |
+| E3 | `await c.pair("SS1OFFLINE").catch((e) => e)` | `peer_unreachable` | |
+| E4 | `const p = c.pair("SS1SLOW").catch((e) => e); await c.cancelPair(); await p` | `pairing_cancelled` | |
+| E5 | `mock.failNext("addTask", "storage"); await c.addTask("x", null, null, "UTC").catch((e) => e)` | `storage` | |
+| E6 | `mock.revoke("tablet"); await c.revokedDevices()` | The tablet is listed | |
+| E7 | Open <http://localhost:1420/?fail=keystore_unavailable>, press **Try again** | Error first, then the counts | |
