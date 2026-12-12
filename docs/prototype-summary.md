@@ -60,16 +60,13 @@ should get across it (neither was tried in that setup).
 | Tailscale fallback (about 10 s) and `probe-tailscale` | Passed |
 | Revocation, including through the PC, and re-adding the laptop | Passed |
 | QR scan, cancel, pasting | Passed |
-| Laptop shows a code, phone scans it | Scanned; pairing timed out because the devices were on different networks |
+| Laptop shows a code, phone scans it | Passed (both devices on the same network) |
 | Optional dates, time entry, two-line lists, clearing on cancel, pairing error | Passed |
-| Date format | Windows passed (day/month/year) |
+| Date format | Passed on Windows and Android |
 
 ## Still to check
 
 - **Restarting** each device with the key in the keystore (walkthrough part 4).
-- **Linux date format** after setting `LC_TIME` to `de_DE.UTF-8`.
-- **Android date format:** it follows the phone's language, which showed
-  month/day/year. Not tried with a German setting.
 - **Latest change:** HH/MM limits and scrolling to the camera (commit `a055688`).
 - **Scanning an unrelated QR code** (tested only with a generated one).
 - **One log line per rejected device** after a revocation.
@@ -100,8 +97,6 @@ scripts that are not in the repository.
 - **The keystore must be unlocked** for the app to start once the key is in it.
 - **Both devices must reach each other to pair:** same network, or Tailscale.
   Guest, hotspot and router networks are often separate.
-- **The testing files hold real IP addresses.** Remove them before publishing
-  the repository.
 - **Delete `~/schoolsync-backup`** if it still exists: it holds the private key
   unencrypted.
 
