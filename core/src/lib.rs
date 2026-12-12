@@ -14,6 +14,7 @@ pub mod addr;
 mod device;
 pub mod discovery;
 pub mod doc;
+mod edit;
 mod events;
 pub mod identity;
 #[cfg(test)]
@@ -33,7 +34,8 @@ mod wire;
 pub use addr::ConnPath;
 pub use device::Device;
 pub use discovery::{Candidate, DiscoveryMode, PeerLocator};
-pub use doc::{CalendarEvent, NewEvent, NewTask, Task};
+pub use doc::{CalendarEvent, Kind, NewEvent, NewTask, StoredItem, Task};
+pub use edit::Change;
 pub use events::Event;
 pub use node::{Node, NodeOptions, PeerStatus};
 pub use recur::{Agenda, Exception, Item};

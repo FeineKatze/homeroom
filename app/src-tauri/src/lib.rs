@@ -10,8 +10,8 @@ use std::{
 mod locale;
 
 use schoolsync_core::{
-    Device, DiscoveryMode, Event, Exception, Item, NewEvent, NewTask, Node, NodeOptions,
-    PeerStatus, When, secrets,
+    Change, Device, DiscoveryMode, Event, Item, NewEvent, NewTask, Node, NodeOptions, PeerStatus,
+    StoredItem, When, secrets,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
@@ -28,6 +28,13 @@ macro_rules! commands {
             set_task_done,
             set_occurrence_done,
             skip_occurrence,
+            restore_occurrence,
+            edit_occurrence,
+            reset_occurrence,
+            cancelled_occurrences,
+            get_item,
+            update_task,
+            update_event,
             delete_task,
             start_pairing,
             cancel_pairing,
@@ -213,14 +220,88 @@ fn set_occurrence_done(
 /// Leave out one date of a repeating task or event.
 #[tauri::command]
 fn skip_occurrence(state: State<'_, AppState>, id: String, date: String) -> Result<(), String> {
-    let cancelled = Exception {
-        cancelled: true,
-        ..Exception::default()
+    state.device.cancel_occurrence(&id, &date).map_err(text)
+}
+
+/// Bring a skipped date back.
+#[tauri::command]
+fn restore_occurrence(state: State<'_, AppState>, id: String, date: String) -> Result<(), String> {
+    state.device.restore_occurrence(&id, &date).map_err(text)
+}
+
+/// Move or rename one date. `null` leaves a field alone.
+#[tauri::command]
+fn edit_occurrence(
+    state: State<'_, AppState>,
+    id: String,
+    date: String,
+    title: Option<String>,
+    start: Option<String>,
+    end: Option<String>,
+    tz: Option<String>,
+) -> Result<(), String> {
+    let change = Change {
+        title: title.as_deref(),
+        start: start.as_deref(),
+        end: end.as_deref(),
+        tz: tz.as_deref(),
     };
     state
         .device
-        .set_exception(&id, &date, Some(&cancelled))
+        .edit_occurrence(&id, &date, &change)
         .map_err(text)
+}
+
+/// Make one date follow its series again.
+#[tauri::command]
+fn reset_occurrence(state: State<'_, AppState>, id: String, date: String) -> Result<(), String> {
+    state.device.reset_occurrence(&id, &date).map_err(text)
+}
+
+#[tauri::command]
+fn cancelled_occurrences(state: State<'_, AppState>, id: String) -> Result<Vec<Item>, String> {
+    state.device.cancelled_occurrences(&id).map_err(text)
+}
+
+/// A task or event as stored, to fill an edit form.
+#[tauri::command]
+fn get_item(state: State<'_, AppState>, id: String) -> Result<StoredItem, String> {
+    state.device.item(&id).map_err(text)
+}
+
+#[tauri::command]
+fn update_task(
+    state: State<'_, AppState>,
+    id: String,
+    title: Option<String>,
+    due: Option<String>,
+    tz: Option<String>,
+) -> Result<(), String> {
+    let change = Change {
+        title: title.as_deref(),
+        start: due.as_deref(),
+        end: None,
+        tz: tz.as_deref(),
+    };
+    state.device.update_task(&id, &change).map_err(text)
+}
+
+#[tauri::command]
+fn update_event(
+    state: State<'_, AppState>,
+    id: String,
+    title: Option<String>,
+    start: Option<String>,
+    end: Option<String>,
+    tz: Option<String>,
+) -> Result<(), String> {
+    let change = Change {
+        title: title.as_deref(),
+        start: start.as_deref(),
+        end: end.as_deref(),
+        tz: tz.as_deref(),
+    };
+    state.device.update_event(&id, &change).map_err(text)
 }
 
 #[tauri::command]

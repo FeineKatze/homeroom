@@ -31,6 +31,16 @@ pub struct Exception {
     pub end: Option<When>,
     #[serde(default)]
     pub title: Option<String>,
+    /// This date has no end, although the series has one.
+    #[serde(default)]
+    pub no_end: bool,
+}
+
+impl Exception {
+    /// Whether the occurrence differs from the series, apart from cancelling.
+    pub(crate) fn changes(&self) -> bool {
+        self.start.is_some() || self.end.is_some() || self.title.is_some() || self.no_end
+    }
 }
 
 /// One line of the agenda: a one-off record, or one occurrence of a series.
@@ -172,7 +182,7 @@ fn shift(date: Date, days: i64) -> Date {
 }
 
 /// The end of an occurrence that starts at `start`, keeping the series' length.
-fn end_of(series_start: &When, series_end: &When, start: &When) -> Option<When> {
+pub(crate) fn end_of(series_start: &When, series_end: &When, start: &When) -> Option<When> {
     let utc_ms = if series_start.all_day {
         // Whole days: a clock change must not move the end to another date.
         let length = date_of(series_start)?.until(date_of(series_end)?).ok()?;
@@ -206,6 +216,9 @@ fn expand(series: &Series<'_>, records: &impl Records, from: Date, to: Date) -> 
     let item = |date: Date, when: When, exception: Option<&Exception>| {
         let moved = exception.and_then(|e| e.start.clone());
         let end = exception.and_then(|e| e.end.clone()).or_else(|| {
+            if exception.is_some_and(|e| e.no_end) {
+                return None;
+            }
             let start = moved.as_ref().unwrap_or(&when);
             end_of(series.start, series.end?, start)
         });
@@ -219,7 +232,7 @@ fn expand(series: &Series<'_>, records: &impl Records, from: Date, to: Date) -> 
             end,
             rrule: Some(series.rrule.into()),
             done: records.done_on(series.id, date),
-            changed: exception.is_some(),
+            changed: exception.is_some_and(Exception::changes),
         }
     };
     let shown = |i: &Item| {
@@ -246,6 +259,8 @@ fn expand(series: &Series<'_>, records: &impl Records, from: Date, to: Date) -> 
         if (*date < from || *date > to)
             && !exception.cancelled
             && let Some(start) = &exception.start
+            // The series may have been moved since, leaving this date behind.
+            && !occurrences(series.start, series.rrule, *date, *date)?.is_empty()
         {
             let moved = item(*date, start.clone(), Some(exception));
             if shown(&moved) {
@@ -353,7 +368,10 @@ pub(crate) fn agenda(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::doc::{NewEvent, NewTask, TaskDoc};
+    use crate::{
+        Change,
+        doc::{NewEvent, NewTask, TaskDoc},
+    };
 
     fn at(local: &str) -> When {
         When::parse(local, Some("Europe/Berlin")).unwrap()
@@ -453,22 +471,18 @@ mod tests {
                 rrule: Some("FREQ=WEEKLY"),
             })
             .unwrap();
-        let cancel = Exception {
-            cancelled: true,
-            ..Exception::default()
-        };
-        let moved = Exception {
-            start: Some(at("2027-01-19T14:00")),
-            title: Some("lecture (moved)".into()),
-            ..Exception::default()
-        };
-        doc.set_exception(&lecture.id, day("2027-01-11"), Some(&cancel))
+        doc.set_cancelled(&lecture.id, day("2027-01-11"), true)
             .unwrap();
-        doc.set_exception(&lecture.id, day("2027-01-18"), Some(&moved))
+        let moved = Change {
+            start: Some("2027-01-19T14:00"),
+            title: Some("lecture (moved)"),
+            ..Change::default()
+        };
+        doc.edit_occurrence(&lecture.id, day("2027-01-18"), &moved)
             .unwrap();
         // Not a date of the series.
         assert!(
-            doc.set_exception(&lecture.id, day("2027-01-12"), Some(&cancel))
+            doc.set_cancelled(&lecture.id, day("2027-01-12"), true)
                 .is_err()
         );
 
@@ -484,7 +498,7 @@ mod tests {
         assert_eq!(events[1].end, Some(at("2027-01-19T15:30")));
         assert!(events[1].changed && !events[0].changed);
 
-        doc.set_exception(&lecture.id, day("2027-01-11"), None)
+        doc.set_cancelled(&lecture.id, day("2027-01-11"), false)
             .unwrap();
         assert_eq!(doc.agenda(day("2027-01-04")).events[1].title, "lecture");
     }
@@ -500,11 +514,11 @@ mod tests {
                 rrule: Some("FREQ=WEEKLY"),
             })
             .unwrap();
-        let earlier = Exception {
-            start: Some(at("2027-01-12T17:00")),
-            ..Exception::default()
+        let earlier = Change {
+            start: Some("2027-01-12T17:00"),
+            ..Change::default()
         };
-        doc.set_exception(&exam.id, day("2027-06-07"), Some(&earlier))
+        doc.edit_occurrence(&exam.id, day("2027-06-07"), &earlier)
             .unwrap();
         let events = doc.agenda(day("2027-01-12")).events;
         assert_eq!(events[0].date.as_deref(), Some("2027-06-07"));

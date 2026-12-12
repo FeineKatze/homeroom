@@ -5,6 +5,8 @@
 //! container independently (before they ever synced) would end up with two
 //! conflicting objects, and one side's tasks would be hidden.
 
+use std::collections::BTreeMap;
+
 use anyhow::{Result, anyhow};
 use automerge::{
     AutoCommit, ChangeHash, ObjId, ObjType, ROOT, ReadDoc, ScalarValue, Value,
@@ -16,15 +18,19 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    edit::{self, Change},
     now_ms,
-    recur::{self, Agenda, Exception, Records},
+    recur::{self, Agenda, Exception, Item, Records},
     revoke::Revocation,
     time::{When, check_rrule},
 };
 
 const TASK_PREFIX: &str = "task:";
 const EVENT_PREFIX: &str = "event:";
-// Per-date records of a series: `<prefix><id>:<date>`, each a single value.
+// Per-date records of a series, each a single value. An exception is one value
+// per field, `except:<id>:<date>:<field>`, so that devices changing different
+// things about one date both keep their change. Before version 5 it was one
+// JSON value at `except:<id>:<date>`, which is still read underneath.
 const EXCEPTION_PREFIX: &str = "except:";
 const DONE_PREFIX: &str = "done:";
 const REVOKE_PREFIX: &str = "revoke:";
@@ -37,7 +43,8 @@ const SCHEMA_KEY: &str = "schema_version";
 /// * 2: signed revocations, which older builds would not enforce.
 /// * 3: due dates with time zones, recurrence and calendar events.
 /// * 4: exceptions to a series and per-date completion.
-pub const SCHEMA_VERSION: u32 = 4;
+/// * 5: exceptions stored field by field, so that edits to one date merge.
+pub const SCHEMA_VERSION: u32 = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Task {
@@ -77,12 +84,42 @@ pub struct NewEvent<'a> {
     pub rrule: Option<&'a str>,
 }
 
+fn new_title(title: Option<&str>) -> Result<Option<&str>> {
+    match title.map(str::trim) {
+        Some("") => Err(anyhow!("the title cannot be empty")),
+        title => Ok(title),
+    }
+}
+
 /// When an event happens. Stored as one value, so that concurrent edits cannot
 /// pair one device's start with another's end.
 #[derive(Serialize, Deserialize)]
 struct Span {
     start: When,
     end: Option<When>,
+}
+
+/// A task or event as stored: for a series, the series rather than one date.
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct StoredItem {
+    pub id: String,
+    pub kind: Kind,
+    pub title: String,
+    /// The due time of a task, or the start of an event.
+    pub when: Option<When>,
+    pub end: Option<When>,
+    pub rrule: Option<String>,
+    /// Only tasks that do not repeat are done as a whole.
+    pub done: bool,
+}
+
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Task,
+    Event,
 }
 
 #[derive(Default)]
@@ -308,15 +345,6 @@ impl TaskDoc {
         Ok(())
     }
 
-    pub fn set_title(&mut self, id: &str, title: &str) -> Result<()> {
-        let obj = self.task_obj(id)?;
-        self.doc.put(&obj, "title", title)?;
-        self.doc.put(&obj, "updated_at", now_ms() as i64)?;
-        self.stamp_schema()?;
-        self.doc.commit();
-        Ok(())
-    }
-
     /// Deleting wins over a concurrent edit of the same task.
     pub fn delete(&mut self, id: &str) -> Result<()> {
         self.remove(TASK_PREFIX, id)
@@ -365,6 +393,99 @@ impl TaskDoc {
             .ok_or_else(|| anyhow!("nothing repeating with id {id}"))
     }
 
+    /// Finish a change: note the format and commit.
+    fn commit(&mut self) -> Result<()> {
+        self.stamp_schema()?;
+        self.doc.commit();
+        Ok(())
+    }
+
+    fn touch(&mut self, obj: &ObjId) -> Result<()> {
+        self.doc.put(obj, "updated_at", now_ms() as i64)?;
+        self.commit()
+    }
+
+    pub fn item_by_id(&self, id: &str) -> Result<StoredItem> {
+        if let Some(task) = self.tasks().into_iter().find(|t| t.id == id) {
+            return Ok(StoredItem {
+                id: task.id,
+                kind: Kind::Task,
+                title: task.title,
+                when: task.due,
+                end: None,
+                rrule: task.rrule,
+                done: task.done,
+            });
+        }
+        let event = self.events().into_iter().find(|e| e.id == id);
+        let event = event.ok_or_else(|| anyhow!("nothing with id {id}"))?;
+        Ok(StoredItem {
+            id: event.id,
+            kind: Kind::Event,
+            title: event.title,
+            when: Some(event.start),
+            end: event.end,
+            rrule: event.rrule,
+            done: false,
+        })
+    }
+
+    /// Change the title, due time or zone of a task. For a series this moves
+    /// every date; changes to single dates stay with the date they belong to.
+    pub fn update_task(&mut self, id: &str, change: &Change<'_>) -> Result<()> {
+        let obj = self.task_obj(id)?;
+        if change.end.is_some() {
+            return Err(anyhow!("a task has no end"));
+        }
+        let title = new_title(change.title)?;
+        let old = self.due(&obj);
+        let (due, _) = edit::apply(change, old.as_ref(), None)?;
+        if due.is_none() && self.string(&obj, "rrule").is_some() {
+            return Err(anyhow!("a repeating task needs a date"));
+        }
+        // Only what differs is written, so that nothing else is overwritten.
+        if let Some(title) = title.filter(|t| self.string(&obj, "title").as_deref() != Some(*t)) {
+            self.doc.put(&obj, "title", title)?;
+        }
+        if due != old {
+            match &due {
+                Some(due) => {
+                    self.doc.put(&obj, "due_at", serde_json::to_string(due)?)?;
+                }
+                None => {
+                    // Also the plain date written before version 3.
+                    for key in ["due_at", "due"] {
+                        if self.scalar(&obj, key).is_some() {
+                            self.doc.delete(&obj, key)?;
+                        }
+                    }
+                }
+            }
+        }
+        self.touch(&obj)
+    }
+
+    /// Like [`TaskDoc::update_task`], for an event.
+    pub fn update_event(&mut self, id: &str, change: &Change<'_>) -> Result<()> {
+        let obj = self.record(EVENT_PREFIX, id)?;
+        let title = new_title(change.title)?;
+        let old: Span = serde_json::from_str(
+            &self
+                .string(&obj, "time")
+                .ok_or_else(|| anyhow!("event {id} has no time"))?,
+        )?;
+        let (start, end) = edit::apply(change, Some(&old.start), old.end.as_ref())?;
+        let start = start.ok_or_else(|| anyhow!("an event needs a start"))?;
+        if let Some(title) = title.filter(|t| self.string(&obj, "title").as_deref() != Some(*t)) {
+            self.doc.put(&obj, "title", title)?;
+        }
+        if start != old.start || end != old.end {
+            let span = serde_json::to_string(&Span { start, end })?;
+            self.doc.put(&obj, "time", span)?;
+        }
+        self.touch(&obj)
+    }
+
     /// Root keys starting with `prefix`, without looking at the others.
     fn keys_with(&self, prefix: &str) -> Vec<String> {
         // Keys are sorted, so they are all next to each other.
@@ -375,35 +496,126 @@ impl TaskDoc {
             .collect()
     }
 
-    fn check_occurrence(&self, id: &str, date: Date) -> Result<()> {
+    /// The occurrence on `date` as the rule gives it, before any exception.
+    fn check_occurrence(&self, id: &str, date: Date) -> Result<When> {
         let (start, rule) = self.series(id)?;
-        if recur::occurrences(&start, &rule, date, date)?.is_empty() {
-            return Err(anyhow!("the series does not occur on {date}"));
-        }
-        Ok(())
+        recur::occurrences(&start, &rule, date, date)?
+            .pop()
+            .map(|(_, when)| when)
+            .ok_or_else(|| anyhow!("the series does not occur on {date}"))
     }
 
-    /// Cancel, move or rename one occurrence; `None` restores it.
-    pub fn set_exception(
+    fn exception(&self, id: &str, date: Date) -> Option<Exception> {
+        self.exceptions(id)
+            .into_iter()
+            .find_map(|(d, e)| (d == date).then_some(e))
+    }
+
+    fn put_exception(
         &mut self,
         id: &str,
         date: Date,
-        exception: Option<&Exception>,
+        field: &str,
+        value: ScalarValue,
     ) -> Result<()> {
-        self.check_occurrence(id, date)?;
-        let key = format!("{EXCEPTION_PREFIX}{id}:{date}");
-        match exception {
-            Some(e) => {
-                for when in [&e.start, &e.end].into_iter().flatten() {
-                    when.validate()?;
-                }
-                self.doc.put(ROOT, key, serde_json::to_string(e)?)?;
-            }
-            None => self.doc.delete(ROOT, key)?,
-        }
-        self.stamp_schema()?;
-        self.doc.commit();
+        self.doc.put(
+            ROOT,
+            format!("{EXCEPTION_PREFIX}{id}:{date}:{field}"),
+            value,
+        )?;
         Ok(())
+    }
+
+    /// Leave one date out, or bring it back with the changes it had.
+    pub fn set_cancelled(&mut self, id: &str, date: Date, cancelled: bool) -> Result<()> {
+        self.check_occurrence(id, date)?;
+        self.put_exception(id, date, "cancelled", cancelled.into())?;
+        self.commit()
+    }
+
+    /// Move or rename one date. An empty title follows the series again.
+    pub fn edit_occurrence(&mut self, id: &str, date: Date, change: &Change<'_>) -> Result<()> {
+        let base = self.check_occurrence(id, date)?;
+        let record = self.item_by_id(id)?;
+        if record.kind == Kind::Task && change.end.is_some() {
+            return Err(anyhow!("a task has no end"));
+        }
+        let current = self.exception(id, date).unwrap_or_default();
+        let start = current.start.clone().unwrap_or_else(|| base.clone());
+        let end = current.end.clone().or_else(|| {
+            let (series_start, series_end) = (record.when.as_ref()?, record.end.as_ref()?);
+            (!current.no_end)
+                .then(|| recur::end_of(series_start, series_end, &start))
+                .flatten()
+        });
+        let (new_start, new_end) = edit::apply(change, Some(&start), end.as_ref())?;
+        let new_start = new_start.ok_or_else(|| anyhow!("an occurrence needs a date"))?;
+        if let Some(title) = change.title {
+            let title = title.trim();
+            let value = match title {
+                "" => ScalarValue::Null,
+                title => title.into(),
+            };
+            if current.title.as_deref().unwrap_or("") != title {
+                self.put_exception(id, date, "title", value)?;
+            }
+        }
+        if new_start != start || new_end != end {
+            let span = serde_json::to_string(&Span {
+                start: new_start,
+                end: new_end,
+            })?;
+            self.put_exception(id, date, "time", span.into())?;
+        }
+        self.commit()
+    }
+
+    /// Drop every change to one date, cancelling included.
+    pub fn reset_occurrence(&mut self, id: &str, date: Date) -> Result<()> {
+        self.check_occurrence(id, date)?;
+        let legacy = format!("{EXCEPTION_PREFIX}{id}:{date}");
+        if self.scalar(&ROOT, &legacy).is_some() {
+            self.doc.delete(ROOT, legacy)?;
+        }
+        // Written rather than deleted: a deletion loses against a concurrent
+        // change without a trace.
+        self.put_exception(id, date, "cancelled", false.into())?;
+        self.put_exception(id, date, "time", ScalarValue::Null)?;
+        self.put_exception(id, date, "title", ScalarValue::Null)?;
+        self.commit()
+    }
+
+    /// The dates left out of a series, so that they can be brought back.
+    pub fn cancelled_occurrences(&self, id: &str) -> Result<Vec<Item>> {
+        let record = self.item_by_id(id)?;
+        let mut items = Vec::new();
+        for (date, exception) in self.exceptions(id) {
+            if !exception.cancelled {
+                continue;
+            }
+            // Skips dates the series no longer has.
+            let Ok(base) = self.check_occurrence(id, date) else {
+                continue;
+            };
+            let when = exception.start.clone().unwrap_or(base);
+            items.push(Item {
+                id: id.into(),
+                date: Some(date.to_string()),
+                title: exception
+                    .title
+                    .clone()
+                    .unwrap_or_else(|| record.title.clone()),
+                end: exception.end.clone().or_else(|| {
+                    let (start, end) = (record.when.as_ref()?, record.end.as_ref()?);
+                    recur::end_of(start, end, &when)
+                }),
+                when: Some(when),
+                rrule: record.rrule.clone(),
+                done: self.done_on(id, date),
+                changed: exception.changes(),
+            });
+        }
+        Ok(items)
     }
 
     pub fn set_occurrence_done(&mut self, id: &str, date: Date, done: bool) -> Result<()> {
@@ -494,14 +706,41 @@ impl TaskDoc {
 impl Records for TaskDoc {
     fn exceptions(&self, id: &str) -> Vec<(Date, Exception)> {
         let prefix = format!("{EXCEPTION_PREFIX}{id}:");
-        self.keys_with(&prefix)
-            .into_iter()
-            .filter_map(|key| {
-                let date = key.strip_prefix(&prefix)?.parse().ok()?;
-                let json = self.string(&ROOT, &key)?;
-                Some((date, serde_json::from_str(&json).ok()?))
-            })
-            .collect()
+        let mut found: BTreeMap<Date, Exception> = BTreeMap::new();
+        // A date's old single value sorts before its fields, which override it.
+        for key in self.keys_with(&prefix) {
+            let Some(rest) = key.strip_prefix(&prefix) else {
+                continue;
+            };
+            let (date, field) = rest.split_once(':').unwrap_or((rest, ""));
+            let Ok(date) = date.parse::<Date>() else {
+                continue;
+            };
+            let Some(value) = self.scalar(&ROOT, &key) else {
+                continue;
+            };
+            let text = value.as_str();
+            let exception = found.entry(date).or_default();
+            match field {
+                "" => {
+                    if let Some(e) = text.and_then(|t| serde_json::from_str(t).ok()) {
+                        *exception = e;
+                    }
+                }
+                "cancelled" => exception.cancelled = value.as_bool().unwrap_or(false),
+                "title" => exception.title = text.map(Into::into),
+                "time" => {
+                    let span: Option<Span> = text.and_then(|t| serde_json::from_str(t).ok());
+                    exception.no_end = span.as_ref().is_some_and(|s| s.end.is_none());
+                    (exception.start, exception.end) = match span {
+                        Some(span) => (Some(span.start), span.end),
+                        None => (None, None),
+                    };
+                }
+                _ => {}
+            }
+        }
+        found.into_iter().collect()
     }
 
     fn done_on(&self, id: &str, date: Date) -> bool {
@@ -520,6 +759,204 @@ mod tests {
             title,
             ..NewTask::default()
         }
+    }
+
+    fn title(title: &str) -> Change<'_> {
+        Change {
+            title: Some(title),
+            ..Change::default()
+        }
+    }
+
+    fn start(start: &str) -> Change<'_> {
+        Change {
+            start: Some(start),
+            ..Change::default()
+        }
+    }
+
+    /// A weekly event, Mondays 09:00 to 10:30, and a fork of the document.
+    fn two_with_a_series() -> (TaskDoc, TaskDoc, String) {
+        let at = |s| When::parse(s, Some("Europe/Berlin")).unwrap();
+        let mut a = TaskDoc::new();
+        let id = a
+            .add_event(NewEvent {
+                title: "lecture",
+                start: at("2027-01-04T09:00"),
+                end: Some(at("2027-01-04T10:30")),
+                rrule: Some("FREQ=WEEKLY"),
+            })
+            .unwrap()
+            .id;
+        let b = a.fork();
+        (a, b, id)
+    }
+
+    const DATE: Date = jiff::civil::date(2027, 1, 11);
+
+    /// The occurrence of `DATE`, if it is not cancelled. Both must agree.
+    fn occurrence(a: &TaskDoc, b: &TaskDoc) -> Option<Item> {
+        let on = |doc: &TaskDoc| {
+            doc.agenda(jiff::civil::date(2027, 1, 4))
+                .events
+                .into_iter()
+                .find(|i| i.date.as_deref() == Some("2027-01-11"))
+        };
+        assert_eq!(on(a), on(b));
+        on(a)
+    }
+
+    fn local(when: &Option<When>) -> String {
+        when.as_ref().unwrap().local()
+    }
+
+    #[test]
+    fn concurrent_move_and_rename_of_one_date_both_survive() {
+        let (mut a, mut b, id) = two_with_a_series();
+        a.edit_occurrence(&id, DATE, &start("2027-01-12T14:00"))
+            .unwrap();
+        b.edit_occurrence(&id, DATE, &title("guest lecture"))
+            .unwrap();
+
+        sync(&mut a, &mut b);
+
+        let item = occurrence(&a, &b).unwrap();
+        assert_eq!(item.title, "guest lecture");
+        assert_eq!(local(&item.when), "2027-01-12T14:00");
+        // The length came along.
+        assert_eq!(local(&item.end), "2027-01-12T15:30");
+        assert!(item.changed);
+    }
+
+    #[test]
+    fn concurrent_moves_of_one_date_converge_on_one_of_them() {
+        let (mut a, mut b, id) = two_with_a_series();
+        a.edit_occurrence(&id, DATE, &start("2027-01-12T14:00"))
+            .unwrap();
+        b.edit_occurrence(&id, DATE, &start("2027-01-13T16:00"))
+            .unwrap();
+
+        sync(&mut a, &mut b);
+
+        let item = occurrence(&a, &b).unwrap();
+        // Start and end come from the same device.
+        let pair = (local(&item.when), local(&item.end));
+        assert!(
+            pair == ("2027-01-12T14:00".into(), "2027-01-12T15:30".into())
+                || pair == ("2027-01-13T16:00".into(), "2027-01-13T17:30".into()),
+            "{pair:?}"
+        );
+    }
+
+    #[test]
+    fn cancelling_beats_a_concurrent_edit_which_restoring_brings_back() {
+        let (mut a, mut b, id) = two_with_a_series();
+        a.set_cancelled(&id, DATE, true).unwrap();
+        b.edit_occurrence(&id, DATE, &title("room changed"))
+            .unwrap();
+
+        sync(&mut a, &mut b);
+        assert_eq!(occurrence(&a, &b), None);
+        assert_eq!(
+            a.cancelled_occurrences(&id).unwrap()[0].title,
+            "room changed"
+        );
+
+        b.set_cancelled(&id, DATE, false).unwrap();
+        sync(&mut a, &mut b);
+        assert_eq!(occurrence(&a, &b).unwrap().title, "room changed");
+        assert!(a.cancelled_occurrences(&id).unwrap().is_empty());
+
+        a.reset_occurrence(&id, DATE).unwrap();
+        sync(&mut a, &mut b);
+        let item = occurrence(&a, &b).unwrap();
+        assert_eq!((item.title.as_str(), item.changed), ("lecture", false));
+    }
+
+    #[test]
+    fn concurrent_series_and_occurrence_edits_merge() {
+        let (mut a, mut b, id) = two_with_a_series();
+        a.update_event(&id, &start("2027-01-04T11:00")).unwrap();
+        a.update_event(&id, &title("seminar")).unwrap();
+        b.edit_occurrence(&id, DATE, &title("exam")).unwrap();
+
+        sync(&mut a, &mut b);
+
+        let item = occurrence(&a, &b).unwrap();
+        assert_eq!(item.title, "exam");
+        assert_eq!(local(&item.when), "2027-01-11T11:00");
+        assert_eq!(local(&item.end), "2027-01-11T12:30");
+        assert_eq!(a.item_by_id(&id).unwrap().title, "seminar");
+    }
+
+    #[test]
+    fn editing_times_and_zones() {
+        let (mut a, _, id) = two_with_a_series();
+        let zone = |tz| Change {
+            tz: Some(tz),
+            ..Change::default()
+        };
+        // The wall-clock time stays, in the other zone.
+        a.update_event(&id, &zone("Europe/London")).unwrap();
+        let record = a.item_by_id(&id).unwrap();
+        assert_eq!(record.when.as_ref().unwrap().tz, "Europe/London");
+        assert_eq!(local(&record.when), "2027-01-04T09:00");
+        assert_eq!(local(&record.end), "2027-01-04T10:30");
+        // To all day: the old length means nothing.
+        a.update_event(&id, &start("2027-01-04")).unwrap();
+        let record = a.item_by_id(&id).unwrap();
+        assert!(record.when.unwrap().all_day && record.end.is_none());
+
+        let bad = |doc: &mut TaskDoc, change: Change| doc.update_event(&id, &change).is_err();
+        assert!(bad(&mut a, start("")));
+        assert!(bad(&mut a, title("  ")));
+        assert!(bad(&mut a, zone("Mars/Olympus")));
+        assert!(bad(
+            &mut a,
+            Change {
+                end: Some("2027-01-01"),
+                ..Change::default()
+            }
+        ));
+
+        let t = a.add(task("essay")).unwrap();
+        a.update_task(&t.id, &start("2027-02-01T12:00")).unwrap();
+        assert_eq!(
+            local(&a.item_by_id(&t.id).unwrap().when),
+            "2027-02-01T12:00"
+        );
+        a.update_task(&t.id, &start("")).unwrap();
+        assert_eq!(a.item_by_id(&t.id).unwrap().when, None);
+    }
+
+    #[test]
+    fn one_date_can_lose_its_end() {
+        let (mut a, b, id) = two_with_a_series();
+        let no_end = Change {
+            end: Some(""),
+            ..Change::default()
+        };
+        a.edit_occurrence(&id, DATE, &no_end).unwrap();
+        let shown = |doc: &TaskDoc| doc.agenda(DATE).events.remove(0);
+        assert_eq!(shown(&a).end, None);
+        assert!(shown(&b).end.is_some());
+    }
+
+    #[test]
+    fn exceptions_written_before_version_5_are_still_read() {
+        let (mut a, _, id) = two_with_a_series();
+        let old = r#"{"cancelled":false,"title":"old form"}"#;
+        a.doc
+            .put(ROOT, format!("except:{id}:2027-01-11"), old)
+            .unwrap();
+        a.doc.commit();
+        assert_eq!(occurrence(&a, &a).unwrap().title, "old form");
+        // A newer field is laid over it.
+        a.edit_occurrence(&id, DATE, &start("2027-01-12T09:00"))
+            .unwrap();
+        assert_eq!(occurrence(&a, &a).unwrap().title, "old form");
+        a.reset_occurrence(&id, DATE).unwrap();
+        assert_eq!(occurrence(&a, &a).unwrap().title, "lecture");
     }
 
     fn day(date: &str) -> Option<When> {
@@ -582,7 +1019,7 @@ mod tests {
         a.set_done(&milk.id, true).unwrap();
         a.add(task("new on a")).unwrap();
         a.delete(&old.id).unwrap();
-        b.set_title(&milk.id, "oat milk").unwrap();
+        b.update_task(&milk.id, &title("oat milk")).unwrap();
         b.set_done(&essay.id, true).unwrap();
         b.add(task("new on b")).unwrap();
 
@@ -602,8 +1039,8 @@ mod tests {
         let mut a = TaskDoc::new();
         let t = a.add(task("draft")).unwrap();
         let mut b = a.fork();
-        a.set_title(&t.id, "title from a").unwrap();
-        b.set_title(&t.id, "title from b").unwrap();
+        a.update_task(&t.id, &title("title from a")).unwrap();
+        b.update_task(&t.id, &title("title from b")).unwrap();
 
         sync(&mut a, &mut b);
 

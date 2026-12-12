@@ -23,10 +23,12 @@ export type {
   ConnPath,
   DiscoveryMode,
   Item_Serialize as Item,
+  Kind,
   LogLine,
   PairingOffer,
   PeerStatus_Serialize as PeerStatus,
   Snapshot_Serialize as Snapshot,
+  StoredItem_Serialize as StoredItem,
   StoredAddr,
   When_Serialize as When,
 } from "./bindings";

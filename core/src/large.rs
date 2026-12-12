@@ -10,7 +10,7 @@ use automerge::sync;
 use jiff::{ToSpan, civil::Date};
 
 use crate::{
-    Device, Exception, NewEvent, NewTask, When, doc::TaskDoc, secrets::MemoryStore, store::DOC_FILE,
+    Change, Device, NewEvent, NewTask, When, doc::TaskDoc, secrets::MemoryStore, store::DOC_FILE,
 };
 
 /// The largest message the protocol accepts (`wire.rs`).
@@ -52,14 +52,16 @@ fn years_of_school(years: i32) -> TaskDoc {
                 .unwrap();
             // Cancelled or moved now and then.
             for week in (3..SCHOOL_WEEKS).step_by(5) {
-                let exception = Exception {
-                    cancelled: week % 2 == 0,
-                    title: Some("Moved to the other building".into()),
-                    ..Exception::default()
-                };
                 let date = day(week, lesson % 5);
-                doc.set_exception(&series.id, date, Some(&exception))
-                    .unwrap();
+                if week % 2 == 0 {
+                    doc.set_cancelled(&series.id, date, true).unwrap();
+                } else {
+                    let renamed = Change {
+                        title: Some("Moved to the other building"),
+                        ..Change::default()
+                    };
+                    doc.edit_occurrence(&series.id, date, &renamed).unwrap();
+                }
             }
         }
 
@@ -87,8 +89,11 @@ fn years_of_school(years: i32) -> TaskDoc {
                     })
                     .unwrap();
                 if n % 4 == 0 {
-                    doc.set_title(&task.id, "Homework, corrected title")
-                        .unwrap();
+                    let corrected = Change {
+                        title: Some("Homework, corrected title"),
+                        ..Change::default()
+                    };
+                    doc.update_task(&task.id, &corrected).unwrap();
                 }
                 doc.set_done(&task.id, true).unwrap();
             }

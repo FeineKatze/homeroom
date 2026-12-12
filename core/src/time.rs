@@ -65,6 +65,15 @@ impl When {
         })
     }
 
+    /// The wall-clock time in its own zone, as [`When::parse`] reads it.
+    pub fn local(&self) -> String {
+        let text = self.display();
+        match text.rsplit_once(' ') {
+            Some((local, _)) if !self.all_day => local.replace(' ', "T"),
+            _ => text,
+        }
+    }
+
     /// Check a value that did not come from [`When::parse`].
     pub fn validate(&self) -> Result<()> {
         zone(&self.tz)?;

@@ -6,7 +6,8 @@ The contract between a frontend and the Tauri shell
 
 The TypeScript types are generated from the Rust code into
 `ui/src/api/bindings.ts`; a UI imports `api` from `ui/src/api` and nothing else.
-The `When`, `Item`, `PeerStatus` and `Snapshot` there match the ones below.
+The `When`, `Item`, `StoredItem`, `PeerStatus` and `Snapshot` there match the
+ones below.
 After changing a command or one of these types, run
 
 ```sh
@@ -69,7 +70,18 @@ interface Item {
   end: When | null;      // events only (⚠ 2)
   rrule: string | null;  // without the "RRULE:" prefix
   done: boolean;         // always false for events
-  changed: boolean;      // an exception moved or renamed this date
+  changed: boolean;      // this date was moved or renamed
+}
+
+/** A task or event as stored: for a series, the series rather than one date. */
+interface StoredItem {
+  id: string;
+  kind: "task" | "event";
+  title: string;
+  when: When | null;
+  end: When | null;
+  rrule: string | null;
+  done: boolean;       // only one-off tasks
 }
 
 interface PeerStatus {
@@ -175,8 +187,72 @@ repeating with that ID; `the series does not occur on <date>`.
 
 #### `skip_occurrence({ id, date }) → void`
 
-Cancel one date of a repeating task or event. Errors as above. There is no command
-to undo it (**⚠ 5**).
+Cancel one date of a repeating task or event. Errors as above.
+
+#### `restore_occurrence({ id, date }) → void`
+
+Bring a cancelled date back, with any changes it had.
+
+#### `edit_occurrence({ id, date, title, start, end, tz }) → void`
+
+Move or rename one date of a repeating task or event. `date` is the date the rule
+gives it, even if it was already moved. `null` leaves a field as it is.
+
+- `title`: `""` follows the series' title again.
+- `start`: date or local date-time. The length is kept unless `end` is given.
+- `end`: events only; `""` means this date has no end.
+- `tz`: the zone of `start` and `end`. Alone, it moves the current clock times
+  into that zone.
+
+Errors: not a date of the series; bad date or zone; end before start; `a task has
+no end`.
+
+#### `reset_occurrence({ id, date }) → void`
+
+Drop every change to one date, cancelling included.
+
+#### `cancelled_occurrences({ id }) → Item[]`
+
+The cancelled dates of a series, oldest first, so that they can be shown and
+restored. Lists do not contain them.
+
+#### `get_item({ id }) → StoredItem`
+
+To fill an edit form: an `Item` of a series shows one date, not the series.
+Errors: unknown ID.
+
+#### `update_task({ id, title, due, tz }) → void`
+
+`null` leaves a field as it is, so send only what the user changed: a field sent
+unchanged can overwrite an edit from another device that has arrived meanwhile.
+`due: ""` removes the date. `tz` alone keeps the clock time in the new zone.
+
+Errors: unknown ID; `the title cannot be empty`; bad date or zone; `a repeating
+task needs a date`.
+
+#### `update_event({ id, title, start, end, tz }) → void`
+
+As above. Moving `start` keeps the length unless `end` is given; `end: ""`
+removes the end. Changing between all day and timed drops the end unless one is
+given.
+
+For a series, both commands change **every** date. Changes to single dates stay
+attached to their date: after moving a series to another weekday they no longer
+show, and they come back if it is moved back. A moved occurrence keeps its own
+time when the series' time changes. The rule itself cannot be changed (**⚠ 5**).
+
+#### Concurrent edits
+
+Devices that edit while apart merge field by field:
+
+| Both changed | Result |
+|---|---|
+| different fields (title and time; move and rename of one date) | both kept |
+| the same field | one of the two, the same on every device |
+| cancel a date / edit it | cancelled; restoring shows the edit |
+| delete / edit a record | deleted |
+
+Start and end are one field, so they always come from the same device.
 
 #### `delete_task({ id }) → void`, `delete_event({ id }) → void`
 
@@ -343,7 +419,7 @@ These use web platform features directly.
 | 2 | `end` for all-day events is inclusive by the old UI's and the expansion's convention; nothing states or enforces it. A timed end with an all-day start is accepted. |
 | 3 | Task order is by creation, not due date. |
 | 4 | All finished tasks and past events are returned every time. |
-| 5 | No command to restore a skipped date, or to move or rename one (the core and CLI can). Also none to edit a title or time of a task or event. |
+| 5 | The recurrence rule of an existing series cannot be changed. |
 | 6 | Pairing expiry and cancellation are not announced. |
 | 7 | `pair` cannot be cancelled or report progress. |
 | 8 | `remove_peer` and `remove_address` ignore unknown IDs, `add_address` and `revoke_peer` report them. |

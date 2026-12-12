@@ -6,6 +6,8 @@ import { addDays, dateKey, when } from "./time";
 export interface Exception {
   cancelled?: boolean;
   start?: When;
+  /** `null`: this date has no end. */
+  end?: When | null;
   title?: string;
 }
 

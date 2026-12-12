@@ -13,9 +13,10 @@ use tokio::sync::{broadcast, watch};
 use crate::{
     Event,
     discovery::DiscoveryMode,
-    doc::{CalendarEvent, NewEvent, NewTask, Task, TaskDoc},
+    doc::{CalendarEvent, NewEvent, NewTask, StoredItem, Task, TaskDoc},
+    edit::Change,
     identity::{Fingerprint, Identity},
-    recur::{Agenda, Exception},
+    recur::{Agenda, Item},
     revoke::Revocation,
     secrets::SecretStore,
     store::{DOC_FILE, PendingPairing, Settings, Store, TrustedPeer},
@@ -222,10 +223,44 @@ impl Device {
         Ok(self.doc().doc.agenda(parse_date(today)?))
     }
 
-    /// Cancel, move or rename one date of a series; `None` restores it.
-    pub fn set_exception(&self, id: &str, date: &str, exception: Option<&Exception>) -> Result<()> {
+    /// A task or event as stored.
+    pub fn item(&self, id: &str) -> Result<StoredItem> {
+        self.doc().doc.item_by_id(id)
+    }
+
+    pub fn update_task(&self, id: &str, change: &Change<'_>) -> Result<()> {
+        self.edit(|doc| doc.update_task(id, change))
+    }
+
+    pub fn update_event(&self, id: &str, change: &Change<'_>) -> Result<()> {
+        self.edit(|doc| doc.update_event(id, change))
+    }
+
+    /// Leave out one date of a series.
+    pub fn cancel_occurrence(&self, id: &str, date: &str) -> Result<()> {
         let date = parse_date(date)?;
-        self.edit(|doc| doc.set_exception(id, date, exception))
+        self.edit(|doc| doc.set_cancelled(id, date, true))
+    }
+
+    /// Bring a cancelled date back, with any changes it had.
+    pub fn restore_occurrence(&self, id: &str, date: &str) -> Result<()> {
+        let date = parse_date(date)?;
+        self.edit(|doc| doc.set_cancelled(id, date, false))
+    }
+
+    pub fn edit_occurrence(&self, id: &str, date: &str, change: &Change<'_>) -> Result<()> {
+        let date = parse_date(date)?;
+        self.edit(|doc| doc.edit_occurrence(id, date, change))
+    }
+
+    /// Make one date follow the series again.
+    pub fn reset_occurrence(&self, id: &str, date: &str) -> Result<()> {
+        let date = parse_date(date)?;
+        self.edit(|doc| doc.reset_occurrence(id, date))
+    }
+
+    pub fn cancelled_occurrences(&self, id: &str) -> Result<Vec<Item>> {
+        self.doc().doc.cancelled_occurrences(id)
     }
 
     pub fn set_occurrence_done(&self, id: &str, date: &str, done: bool) -> Result<()> {
@@ -235,10 +270,6 @@ impl Device {
 
     pub fn set_task_done(&self, id: &str, done: bool) -> Result<()> {
         self.edit(|doc| doc.set_done(id, done))
-    }
-
-    pub fn set_task_title(&self, id: &str, title: &str) -> Result<()> {
-        self.edit(|doc| doc.set_title(id, title))
     }
 
     pub fn delete_task(&self, id: &str) -> Result<()> {

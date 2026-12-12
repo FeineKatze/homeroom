@@ -3,7 +3,7 @@
 // is saved. Control it from the browser console through `mock`.
 
 import { createEvents, type Backend, type CoreEvent, type Commands } from "../backend";
-import type { DiscoveryMode, Item, LogLine, PeerStatus, Snapshot } from "..";
+import type { DiscoveryMode, Item, LogLine, PeerStatus, Snapshot, StoredItem, When } from "..";
 import * as data from "./data";
 import { addDays, dateKey, occurrenceDays, parseWhen, when } from "./time";
 
@@ -114,6 +114,14 @@ function item(
   };
 }
 
+const changes = (e: data.Exception | undefined) =>
+  e !== undefined && (e.start !== undefined || e.end !== undefined || e.title !== undefined);
+
+function endOf(exception: data.Exception | undefined, at: When, length: number | null): When | null {
+  if (exception?.end !== undefined) return exception.end;
+  return length === null ? null : { ...at, utc_ms: at.utc_ms + length };
+}
+
 /** The dates of a series as items, cancelled ones left out. */
 function expand(record: data.Task | data.CalendarEvent, from: Date, to: Date): Item[] {
   const start = "start" in record ? record.start : record.due;
@@ -131,9 +139,9 @@ function expand(record: data.Task | data.CalendarEvent, from: Date, to: Date): I
         date,
         title: exception?.title ?? record.title,
         when: at,
-        end: length === null ? null : { ...at, utc_ms: at.utc_ms + length },
+        end: endOf(exception, at, length),
         done: "doneDates" in record && record.doneDates.has(date),
-        changed: exception !== undefined,
+        changed: changes(exception),
       });
     })
     .filter((i): i is Item => i !== null)
@@ -165,6 +173,49 @@ function eventItems(today: Date): Item[] {
         : [item(event, { when: event.start, end: event.end })],
     )
     .sort((a, b) => a.when!.utc_ms - b.when!.utc_ms);
+}
+
+// --- editing ---------------------------------------------------------------
+
+/** The new start and end. `null` leaves a field alone, "" removes it. */
+function times(
+  start: string | null,
+  end: string | null,
+  oldStart: When | null,
+  oldEnd: When | null,
+): [When | null, When | null] {
+  // The mock has one time zone, so a `tz` alone changes nothing here.
+  const from = start === null ? oldStart : start === "" ? null : parseWhen(start);
+  let to: When | null = null;
+  if (from && end !== null) to = end === "" ? null : parseWhen(end);
+  else if (from && oldStart && oldEnd && from.all_day === oldStart.all_day) {
+    to = { ...from, utc_ms: from.utc_ms + (oldEnd.utc_ms - oldStart.utc_ms) };
+  }
+  if (from && to && to.utc_ms < from.utc_ms) throw "an event cannot end before it starts";
+  return [from, to];
+}
+
+function newTitle(title: string | null, old: string): string {
+  if (title === null) return old;
+  if (!title.trim()) throw "the title cannot be empty";
+  return title.trim();
+}
+
+/** One date of a series as it stands, cancelled or not. */
+function occurrence(record: data.Task | data.CalendarEvent, date: string): Item {
+  const start = "start" in record ? record.start : record.due!;
+  const time = start.all_day ? undefined : new Date(start.utc_ms).toTimeString().slice(0, 5);
+  const length = "end" in record && record.end ? record.end.utc_ms - start.utc_ms : null;
+  const exception = record.exceptions.get(date);
+  const at = exception?.start ?? when(new Date(parseWhen(date).utc_ms), time);
+  return item(record, {
+    date,
+    title: exception?.title ?? record.title,
+    when: at,
+    end: endOf(exception, at, length),
+    done: "doneDates" in record && record.doneDates.has(date),
+    changed: changes(exception),
+  });
 }
 
 // --- commands --------------------------------------------------------------
@@ -310,7 +361,86 @@ const handlers = {
     return null;
   },
   async skipOccurrence(id: string, date: string) {
-    series(id, date).exceptions.set(date, { cancelled: true });
+    const record = series(id, date);
+    record.exceptions.set(date, { ...record.exceptions.get(date), cancelled: true });
+    changed();
+    return null;
+  },
+  async restoreOccurrence(id: string, date: string) {
+    const record = series(id, date);
+    record.exceptions.set(date, { ...record.exceptions.get(date), cancelled: false });
+    changed();
+    return null;
+  },
+  async resetOccurrence(id: string, date: string) {
+    series(id, date).exceptions.delete(date);
+    changed();
+    return null;
+  },
+  async editOccurrence(
+    id: string,
+    date: string,
+    title: string | null,
+    start: string | null,
+    end: string | null,
+  ) {
+    const record = series(id, date);
+    if (!("start" in record) && end !== null) throw "a task has no end";
+    const current = occurrence(record, date);
+    const exception = { ...record.exceptions.get(date) };
+    if (start !== null || end !== null) {
+      const [from, to] = times(start, end, current.when, current.end);
+      if (!from) throw "an occurrence needs a date";
+      Object.assign(exception, { start: from, end: to });
+    }
+    if (title !== null) exception.title = title.trim() || undefined;
+    record.exceptions.set(date, exception);
+    changed();
+    return null;
+  },
+  async cancelledOccurrences(id: string) {
+    const record = [...state.tasks, ...state.events].find((r) => r.id === id);
+    if (!record) throw `nothing with id ${id}`;
+    return [...record.exceptions]
+      .filter(([, e]) => e.cancelled)
+      .map(([date]) => occurrence(record, date))
+      .sort((a, b) => a.date!.localeCompare(b.date!));
+  },
+  async getItem(id: string): Promise<StoredItem> {
+    const task = state.tasks.find((t) => t.id === id);
+    const event = state.events.find((e) => e.id === id);
+    const record = task ?? event;
+    if (!record) throw `nothing with id ${id}`;
+    return {
+      id,
+      kind: task ? "task" : "event",
+      title: record.title,
+      when: task ? task.due : event!.start,
+      end: event?.end ?? null,
+      rrule: record.rrule,
+      done: task?.done ?? false,
+    };
+  },
+  async updateTask(id: string, title: string | null, due: string | null) {
+    const task = findTask(id);
+    const [from] = times(due, null, task.due, null);
+    if (!from && task.rrule) throw "a repeating task needs a date";
+    task.title = newTitle(title, task.title);
+    task.due = from;
+    changed();
+    return null;
+  },
+  async updateEvent(
+    id: string,
+    title: string | null,
+    start: string | null,
+    end: string | null,
+  ) {
+    const event = state.events.find((e) => e.id === id);
+    if (!event) throw `nothing with id ${id}`;
+    const [from, to] = times(start, end, event.start, event.end);
+    if (!from) throw "an event needs a start";
+    Object.assign(event, { title: newTitle(title, event.title), start: from, end: to });
     changed();
     return null;
   },

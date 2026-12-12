@@ -475,7 +475,13 @@ async fn offline_edits_merge_on_reconnect() {
     a.device.set_task_done(&shared.id, true).unwrap();
     a.device.add_task(task("offline on a")).unwrap();
     b.device
-        .set_task_title(&shared.id, "shared, renamed")
+        .update_task(
+            &shared.id,
+            &schoolsync_core::Change {
+                title: Some("shared, renamed"),
+                ..Default::default()
+            },
+        )
         .unwrap();
     b.device.delete_task(&doomed.id).unwrap();
     b.device.add_task(task("offline on b")).unwrap();

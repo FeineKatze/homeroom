@@ -16,6 +16,17 @@ export const commands = {
 	setOccurrenceDone: (id: string, date: string, done: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_occurrence_done", { id, date, done }, options),
 	/** Leave out one date of a repeating task or event. */
 	skipOccurrence: (id: string, date: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("skip_occurrence", { id, date }, options),
+	/** Bring a skipped date back. */
+	restoreOccurrence: (id: string, date: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_occurrence", { id, date }, options),
+	/** Move or rename one date. `null` leaves a field alone. */
+	editOccurrence: (id: string, date: string, title: string | null, start: string | null, end: string | null, tz: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("edit_occurrence", { id, date, title, start, end, tz }, options),
+	/** Make one date follow its series again. */
+	resetOccurrence: (id: string, date: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_occurrence", { id, date }, options),
+	cancelledOccurrences: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Item_Serialize[]>("cancelled_occurrences", { id }, options),
+	/** A task or event as stored, to fill an edit form. */
+	getItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<StoredItem_Serialize>("get_item", { id }, options),
+	updateTask: (id: string, title: string | null, due: string | null, tz: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_task", { id, title, due, tz }, options),
+	updateEvent: (id: string, title: string | null, start: string | null, end: string | null, tz: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_event", { id, title, start, end, tz }, options),
 	deleteTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_task", { id }, options),
 	startPairing: (options?: InvokeOptions) => __TAURI_INVOKE<PairingOffer>("start_pairing", undefined, options),
 	cancelPairing: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_pairing", undefined, options),
@@ -132,6 +143,8 @@ export type Item_Serialize = {
 	changed: boolean,
 };
 
+export type Kind = "task" | "event";
+
 export type LogLine = {
 	/**  Unix milliseconds. */
 	time: number,
@@ -218,6 +231,35 @@ export type Snapshot_Serialize = {
 export type StoredAddr = {
 	addr: string,
 	tailnet: boolean,
+};
+
+/**  A task or event as stored: for a series, the series rather than one date. */
+export type StoredItem = StoredItem_Serialize | StoredItem_Deserialize;
+
+/**  A task or event as stored: for a series, the series rather than one date. */
+export type StoredItem_Deserialize = {
+	id: string,
+	kind: Kind,
+	title: string,
+	/**  The due time of a task, or the start of an event. */
+	when?: When_Deserialize | null,
+	end?: When_Deserialize | null,
+	rrule?: string | null,
+	/**  Only tasks that do not repeat are done as a whole. */
+	done: boolean,
+};
+
+/**  A task or event as stored: for a series, the series rather than one date. */
+export type StoredItem_Serialize = {
+	id: string,
+	kind: Kind,
+	title: string,
+	/**  The due time of a task, or the start of an event. */
+	when: When_Serialize | null,
+	end: When_Serialize | null,
+	rrule: string | null,
+	/**  Only tasks that do not repeat are done as a whole. */
+	done: boolean,
 };
 
 export type When = When_Serialize | When_Deserialize;

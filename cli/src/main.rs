@@ -5,8 +5,8 @@ use std::{io::IsTerminal, path::PathBuf, sync::Arc, time::Duration};
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use schoolsync_core::{
-    Device, DiscoveryMode, Event, Exception, NewEvent, NewTask, Node, NodeOptions, When, secrets,
-    time,
+    Change, Device, DiscoveryMode, Event, Kind, NewEvent, NewTask, Node, NodeOptions, When,
+    secrets, time,
 };
 
 #[derive(Parser)]
@@ -95,22 +95,42 @@ enum Command {
         #[arg(long)]
         date: Option<String>,
     },
+    /// Change a task or event. For a series this changes every date.
+    Edit {
+        id: String,
+        #[arg(long)]
+        title: Option<String>,
+        /// Due or start: YYYY-MM-DD or YYYY-MM-DDTHH:MM. Empty removes a
+        /// task's date.
+        #[arg(long)]
+        start: Option<String>,
+        /// End of an event. Empty removes it.
+        #[arg(long)]
+        end: Option<String>,
+        /// IANA time zone. On its own, keeps the clock times in the new zone.
+        #[arg(long)]
+        tz: Option<String>,
+    },
     /// Change one date of a repeating task or event.
     Except {
         id: String,
         /// The date the rule gives it, YYYY-MM-DD.
         date: String,
         /// Leave this date out.
-        #[arg(long, conflicts_with_all = ["restore", "start", "end", "title"])]
+        #[arg(long, conflicts_with_all = ["restore", "reset", "start", "end", "title", "tz"])]
         cancel: bool,
-        /// Undo an earlier change.
-        #[arg(long, conflicts_with_all = ["start", "end", "title"])]
+        /// Bring a cancelled date back.
+        #[arg(long, conflicts_with_all = ["reset", "start", "end", "title", "tz"])]
         restore: bool,
+        /// Drop every change to this date.
+        #[arg(long, conflicts_with_all = ["start", "end", "title", "tz"])]
+        reset: bool,
         /// Move to YYYY-MM-DD or YYYY-MM-DDTHH:MM.
         #[arg(long)]
         start: Option<String>,
         #[arg(long)]
         end: Option<String>,
+        /// Empty follows the series again.
         #[arg(long)]
         title: Option<String>,
         /// IANA time zone of --start and --end.
@@ -265,6 +285,7 @@ async fn main() -> Result<()> {
         }
         Command::List => {
             let agenda = device.agenda(&time::today())?;
+            let mut series = std::collections::BTreeSet::new();
             for (tasks, items) in [(true, agenda.tasks), (false, agenda.events)] {
                 for i in items {
                     let mark = match (tasks, i.done) {
@@ -272,7 +293,7 @@ async fn main() -> Result<()> {
                         (true, true) => "[x]",
                         (true, false) => "[ ]",
                     };
-                    let date = i.date.map(|d| format!(" {d}")).unwrap_or_default();
+                    let date = i.date.as_ref().map(|d| format!(" {d}")).unwrap_or_default();
                     let when = i
                         .when
                         .map(|w| format!("  {}", w.display()))
@@ -281,13 +302,45 @@ async fn main() -> Result<()> {
                         .end
                         .map(|w| format!(" to {}", w.display()))
                         .unwrap_or_default();
-                    let rule = i.rrule.map(|r| format!("  [{r}]")).unwrap_or_default();
+                    let rule = i
+                        .rrule
+                        .as_ref()
+                        .map(|r| format!("  [{r}]"))
+                        .unwrap_or_default();
                     let changed = if i.changed { "  (changed)" } else { "" };
                     println!(
                         "{mark} {}{date}  {}{when}{end}{rule}{changed}",
                         i.id, i.title
                     );
+                    if i.rrule.is_some() && i.date.is_some() {
+                        series.insert(i.id);
+                    }
                 }
+            }
+            for id in series {
+                for i in device.cancelled_occurrences(&id)? {
+                    let date = i.date.unwrap_or_default();
+                    println!("  - {id} {date}  {}  (cancelled)", i.title);
+                }
+            }
+        }
+        Command::Edit {
+            id,
+            title,
+            start,
+            end,
+            tz,
+        } => {
+            let id = resolve(&id, record_ids(&device))?;
+            let change = Change {
+                title: title.as_deref(),
+                start: start.as_deref(),
+                end: end.as_deref(),
+                tz: tz.as_deref(),
+            };
+            match device.item(&id)?.kind {
+                Kind::Task => device.update_task(&id, &change)?,
+                Kind::Event => device.update_event(&id, &change)?,
             }
         }
         Command::Except {
@@ -295,23 +348,36 @@ async fn main() -> Result<()> {
             date,
             cancel,
             restore,
+            reset,
             start,
             end,
             title,
             tz,
         } => {
             let id = resolve(&id, record_ids(&device))?;
-            let parse = |s: String| When::parse(&s, tz.as_deref());
-            let exception = Exception {
-                cancelled: cancel,
-                start: start.map(parse).transpose()?,
-                end: end.map(parse).transpose()?,
-                title,
+            let change = Change {
+                title: title.as_deref(),
+                start: start.as_deref(),
+                end: end.as_deref(),
+                tz: tz.as_deref(),
             };
-            if !restore && exception == Exception::default() {
-                bail!("say what to change: --cancel, --restore, --start, --end or --title");
+            let changes = change.title.is_some()
+                || change.start.is_some()
+                || change.end.is_some()
+                || change.tz.is_some();
+            if cancel {
+                device.cancel_occurrence(&id, &date)?;
+            } else if restore {
+                device.restore_occurrence(&id, &date)?;
+            } else if reset {
+                device.reset_occurrence(&id, &date)?;
+            } else if changes {
+                device.edit_occurrence(&id, &date, &change)?;
+            } else {
+                bail!(
+                    "say what to change: --cancel, --restore, --reset, --start, --end or --title"
+                );
             }
-            device.set_exception(&id, &date, (!restore).then_some(&exception))?;
         }
         Command::Done { id, undo, date } => {
             let id = resolve(&id, device.tasks().into_iter().map(|t| t.id))?;
