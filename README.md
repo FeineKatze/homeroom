@@ -67,8 +67,9 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
     plain IP dialing and does not need Tailscale.
   - `tailscale status --json`, desktop only, if the CLI exists.
 - **Discovery mode.** *LAN only*: mDNS only. *Auto* (default): known addresses
-  too, if a peer is still unconnected after 5 s. *Always try known addresses*:
-  both immediately.
+  too, if a peer is still unconnected 5 s after startup, or at once after a
+  connection drops (LAN addresses are tried slightly first). *Always try known
+  addresses*: both immediately.
 - **Sync.** One Automerge document. Each connection runs Automerge's sync
   protocol, and later changes are pushed live.
 
@@ -187,7 +188,7 @@ camera app and copy the text, or send it to yourself.
 3. Expect within a few seconds: *online via LAN (192.168.x.x:47600)*.
 4. Add, tick and delete tasks on each side. Each change should appear on the
    other almost immediately.
-5. Close one app. The other should show *offline* within about 10 s. Reopen it;
+5. Close one app. The other should show *offline* within about 6 s. Reopen it;
    it should reconnect by itself.
 
 If it never connects: check the firewall, and that the Wi-Fi does not isolate
@@ -202,7 +203,7 @@ clients (guest and school networks often do).
 3. Set Discovery to **Auto** on both.
 4. Separate them: turn off Wi-Fi on the phone so it uses mobile data, with
    Tailscale still on.
-5. Expect after about 5 s: *online via Tailnet (100.x.y.z:47600)*. Edit tasks
+5. Expect after about 7 s: *online via Tailnet (100.x.y.z:47600)*. Edit tasks
    on both sides and check they sync.
 6. Repeat with **LAN only**: they should stay offline.
 7. If no tailnet address was stored, type the other device's Tailscale IP or

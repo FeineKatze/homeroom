@@ -40,10 +40,10 @@ fn rejected() -> Error {
 
 fn transport_config() -> Arc<quinn::TransportConfig> {
     let mut t = quinn::TransportConfig::default();
-    t.keep_alive_interval(Some(Duration::from_secs(3)));
+    t.keep_alive_interval(Some(Duration::from_secs(2)));
     // Short, so "offline" shows up quickly.
     t.max_idle_timeout(Some(
-        Duration::from_secs(10).try_into().expect("valid timeout"),
+        Duration::from_secs(6).try_into().expect("valid timeout"),
     ));
     Arc::new(t)
 }

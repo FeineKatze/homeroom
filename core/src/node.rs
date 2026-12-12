@@ -105,6 +105,9 @@ struct DialState {
     next_attempt: Instant,
     failures: u32,
     active: bool,
+    /// We had a connection and it dropped, so auto mode no longer holds back
+    /// known addresses.
+    lost: bool,
 }
 
 impl DialState {
@@ -115,7 +118,17 @@ impl DialState {
             next_attempt: now,
             failures: 0,
             active: false,
+            lost: false,
         }
+    }
+
+    /// State right after a connection ended. Waits a moment before redialing:
+    /// a peer that is shutting down may still be advertised.
+    fn after_loss() -> Self {
+        let mut state = Self::new();
+        state.next_attempt += Duration::from_secs(1);
+        state.lost = true;
+        state
     }
 }
 
@@ -647,7 +660,11 @@ impl Inner {
                 let use_fallback = match mode {
                     DiscoveryMode::Lan => false,
                     DiscoveryMode::Known => true,
-                    DiscoveryMode::Auto => now - state.since >= self.options.fallback_delay,
+                    // LAN candidates come first in the list, so they still
+                    // get a head start.
+                    DiscoveryMode::Auto => {
+                        state.lost || now - state.since >= self.options.fallback_delay
+                    }
                 };
                 let mut candidates: Vec<Candidate> = Vec::new();
                 for locator in &self.locators {
@@ -684,13 +701,18 @@ impl Inner {
         state.active = false;
         match result {
             Ok(()) => {
-                // The session ran and ended: start over.
-                *state = DialState::new();
-                state.next_attempt += Duration::from_secs(1);
+                // The session ran and ended, or the peer already had one.
+                let lost = state.lost;
+                *state = DialState::after_loss();
+                state.lost = lost;
             }
             Err(e) => {
                 state.failures += 1;
-                let backoff = (1u64 << state.failures.min(4)).min(10);
+                // Retry often just after a drop: the other device is probably
+                // switching networks.
+                let recent = state.lost && state.since.elapsed() < Duration::from_secs(60);
+                let limit = if recent { 2 } else { 10 };
+                let backoff = (1u64 << state.failures.min(4)).min(limit);
                 state.next_attempt = Instant::now() + Duration::from_secs(backoff);
                 // Report the first failure of a streak only.
                 if state.failures == 1 && !lock(&self.sessions).contains_key(&id) {
@@ -804,11 +826,7 @@ impl Inner {
             let current = sessions.get(&peer_id).is_some_and(|s| s.serial == serial);
             if current {
                 sessions.remove(&peer_id);
-                // Wait a moment before redialing: a peer that is shutting
-                // down may still be advertised.
-                let mut state = DialState::new();
-                state.next_attempt += Duration::from_secs(1);
-                lock(&self.dials).insert(peer_id.clone(), state);
+                lock(&self.dials).insert(peer_id.clone(), DialState::after_loss());
             }
             current
         };

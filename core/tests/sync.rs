@@ -39,13 +39,17 @@ impl TestDevice {
     }
 
     async fn start(&self, mdns: bool) -> Node {
+        self.start_with_delay(mdns, Duration::from_secs(1)).await
+    }
+
+    async fn start_with_delay(&self, mdns: bool, fallback_delay: Duration) -> Node {
         Node::start(
             self.device.clone(),
             NodeOptions {
                 mdns,
                 tailscale_cli: false,
                 include_loopback: true,
-                fallback_delay: Duration::from_secs(1),
+                fallback_delay,
                 ..NodeOptions::default()
             },
         )
@@ -176,6 +180,30 @@ async fn auto_mode_falls_back_after_delay() {
         .unwrap();
     wait_until("fallback connection", || online(&node_a) && online(&node_b)).await;
     assert_eq!(node_b.peers()[0].path, Some(ConnPath::Manual));
+
+    node_a.shutdown().await;
+    node_b.shutdown().await;
+}
+
+/// The fallback delay is for startup. A dropped connection must not wait for it.
+#[tokio::test(flavor = "multi_thread")]
+async fn auto_mode_redials_known_addresses_at_once_after_a_drop() {
+    let delay = Duration::from_secs(120);
+    let a = TestDevice::new("alpha", DiscoveryMode::Auto);
+    let b = TestDevice::new("beta", DiscoveryMode::Known);
+    let node_a = a.start_with_delay(false, delay).await;
+    let node_b = b.start_with_delay(false, delay).await;
+    pair(&node_a, &node_b).await;
+    b.device
+        .add_manual_address(a.device.id(), &a.loopback())
+        .unwrap();
+    wait_until("first connection", || online(&node_b)).await;
+    b.device.set_discovery_mode(DiscoveryMode::Auto).unwrap();
+
+    node_a.shutdown().await;
+    wait_until("drop noticed", || !online(&node_b)).await;
+    let node_a = a.start_with_delay(false, delay).await;
+    wait_until("reconnect without the delay", || online(&node_b)).await;
 
     node_a.shutdown().await;
     node_b.shutdown().await;
