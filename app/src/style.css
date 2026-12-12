@@ -56,6 +56,27 @@ textarea {
   gap: 8px;
   margin: 8px 0;
 }
+.when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.row .when input.time {
+  flex: none;
+  min-width: 0;
+  width: 6.5em;
+}
+/* Without this some web views squeeze the text into a column. */
+.row select {
+  flex: none;
+  min-width: 8em;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid Highlight;
+}
 .row input:not([type="date"]) {
   flex: 1;
   min-width: 8em;
@@ -129,11 +150,6 @@ video {
   max-height: 50vh;
   margin: 8px 0;
   background: #000;
-}
-#camera-report {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 0.8rem;
 }
 #banner {
   background: #c332;

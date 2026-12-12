@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { cameraTest } from "./camera-test";
+import { scanner } from "./scan";
 import "./style.css";
 
 // Mirrors the structs serialized by the core.
@@ -261,6 +261,21 @@ async function render() {
   if (pairingShown && !s.pairing_active) hideOffer();
 }
 
+// Only the phone is offered scanning; pasting the code works everywhere.
+const scan = scanner(
+  $<HTMLVideoElement>("scan-view"),
+  (text) => ($("scan-status").textContent = text),
+  (code) => {
+    $<HTMLTextAreaElement>("join-code").value = code;
+    $<HTMLFormElement>("join").requestSubmit();
+  },
+);
+
+function stopScanning() {
+  scan.stop();
+  $("scan-status").textContent = "";
+}
+
 function hideOffer() {
   pairingShown = false;
   $("offer").hidden = true;
@@ -276,33 +291,85 @@ function appendLog(line: LogLine) {
   if (atBottom) log.scrollTop = log.scrollHeight;
 }
 
+const isAndroid = navigator.userAgent.includes("Android");
+const field = (id: string) => $<HTMLInputElement>(id);
+
+/** Today as a date input writes it, in local time. */
+function today(): string {
+  const d = new Date();
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+// Android has a good time picker. The Linux web view's is hard to use, so
+// desktop gets a plain text field.
+for (const input of document.querySelectorAll<HTMLInputElement>("input.time")) {
+  if (isAndroid) input.type = "time";
+  else input.placeholder = "HH:MM";
+}
+
+/** A disabled input is left out of the form, so a task needs no date. */
+function showTaskDate(shown: boolean) {
+  const due = field("task-due");
+  due.hidden = due.disabled = !shown;
+  due.value = shown ? today() : "";
+  $("task-date-toggle").textContent = shown ? "no date" : "+ date";
+}
+$("task-date-toggle").onclick = () => showTaskDate(field("task-due").disabled);
+
 $("add-task").onsubmit = async (e) => {
   e.preventDefault();
-  const title = $<HTMLInputElement>("task-title");
-  const due = $<HTMLInputElement>("task-due");
-  if (await run("add_task", { title: title.value, due: due.value || null, tz: localZone() })) {
+  const title = field("task-title");
+  const due = field("task-due").value || null;
+  if (await run("add_task", { title: title.value, due, tz: localZone() })) {
     title.value = "";
-    due.value = "";
+    showTaskDate(false);
   }
 };
 
+/** `date` or `dateTtime`, from a pair of inputs. Null if both are empty. */
+function dateTime(prefix: string, fallbackDate = ""): string | null {
+  const time = field(`${prefix}-time`).value.trim();
+  const date = field(`${prefix}-date`).value || (time ? fallbackDate : "");
+  if (!date) return null;
+  if (!time) return date;
+  const match = /^(\d{1,2})(?::(\d{2}))?$/.exec(time);
+  if (!match) throw new Error(`Write the time as HH:MM, not “${time}”.`);
+  return `${date}T${match[1].padStart(2, "0")}:${match[2] ?? "00"}`;
+}
+
+const resetEventDates = () => (field("event-start-date").value = today());
+resetEventDates();
+
 $("add-event").onsubmit = async (e) => {
   e.preventDefault();
-  const form = $<HTMLFormElement>("add-event");
-  const value = (id: string) => $<HTMLInputElement>(id).value;
+  let start: string | null;
+  let end: string | null;
+  try {
+    start = dateTime("event-start");
+    end = dateTime("event-end", start?.slice(0, 10));
+    if (!start) throw new Error("An event needs a start date.");
+  } catch (error) {
+    showError((error as Error).message);
+    return;
+  }
   const added = await run("add_event", {
-    title: value("event-title"),
-    start: value("event-start"),
-    end: value("event-end") || null,
-    rrule: value("event-repeat") || null,
+    title: field("event-title").value,
+    start,
+    end,
+    rrule: field("event-repeat").value || null,
     tz: localZone(),
   });
-  if (added) form.reset();
+  if (added) {
+    $<HTMLFormElement>("add-event").reset();
+    resetEventDates();
+  }
 };
 
 $("show-code").onclick = async () => {
   try {
     const offer = await invoke<{ code: string; qr_svg: string }>("start_pairing");
+    stopScanning();
     $("join").hidden = true;
     $<HTMLTextAreaElement>("offer-code").value = offer.code;
     const qr = $<HTMLImageElement>("qr");
@@ -335,10 +402,16 @@ $("enter-code").onclick = () => {
   $("join").hidden = false;
   $("join-code").focus();
 };
-$("close-join").onclick = () => ($("join").hidden = true);
+$("close-join").onclick = () => {
+  stopScanning();
+  $("join").hidden = true;
+};
+$("scan").hidden = !navigator.userAgent.includes("Android");
+$("scan").onclick = () => scan.start();
 
 $("join").onsubmit = async (e) => {
   e.preventDefault();
+  stopScanning();
   const button = $<HTMLButtonElement>("join-submit");
   const code = $<HTMLTextAreaElement>("join-code");
   button.disabled = true;
@@ -367,24 +440,6 @@ $("rename").onclick = () => {
     $("rename").hidden = false;
   };
 };
-
-// Temporary: see camera-test.ts. Pasting the code stays the way to pair.
-if (navigator.userAgent.includes("Android")) {
-  $("camera").hidden = false;
-  const camera = cameraTest($<HTMLVideoElement>("camera-view"), (text) => {
-    $("camera-report").textContent = text;
-  });
-  const button = $<HTMLButtonElement>("camera-test");
-  button.onclick = async () => {
-    if (camera.running) camera.stop();
-    else {
-      button.disabled = true;
-      await camera.start();
-      button.disabled = false;
-    }
-    button.textContent = camera.running ? "Stop camera" : "Test camera";
-  };
-}
 
 // Reconnect promptly when the app comes back to the foreground.
 document.addEventListener("visibilitychange", () => {

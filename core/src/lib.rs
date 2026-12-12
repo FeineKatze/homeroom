@@ -18,6 +18,7 @@ mod events;
 pub mod identity;
 mod node;
 pub mod pairing;
+mod repeats;
 pub mod revoke;
 pub mod secrets;
 mod store;

@@ -29,6 +29,7 @@ use crate::{
     doc::SCHEMA_VERSION,
     identity::{Fingerprint, device_id_of_cert},
     pairing::{self, PairingCode, RespondError},
+    repeats::Repeats,
     store::{StoredAddr, TrustedPeer},
     tls,
     wire::{DeviceInfo, Message},
@@ -156,6 +157,8 @@ struct Inner {
     dials: Mutex<HashMap<String, DialState>>,
     wake: Notify,
     serial: AtomicU64,
+    /// Rejected incoming connections already reported.
+    rejected: Mutex<Repeats>,
 }
 
 pub struct Node {
@@ -259,6 +262,7 @@ impl Node {
             dials: Default::default(),
             wake: Notify::new(),
             serial: AtomicU64::new(0),
+            rejected: Default::default(),
         });
 
         let mut tasks = Vec::new();
@@ -419,7 +423,15 @@ impl Inner {
             tokio::spawn(async move {
                 let remote = canonical(incoming.remote_address());
                 if let Err(e) = this.clone().handle_incoming(incoming, remote).await {
-                    this.error(format!("incoming connection from {remote}: {e:#}"));
+                    // A revoked device keeps trying: say so once, not every
+                    // few seconds. The port differs on each attempt.
+                    let key = format!("{} {e:#}", remote.ip());
+                    let message = format!("incoming connection from {remote}: {e:#}");
+                    if lock(&this.rejected).first(&key, std::time::Instant::now()) {
+                        this.error(message);
+                    } else {
+                        tracing::debug!("{message}");
+                    }
                 }
             });
         }

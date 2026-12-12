@@ -34,7 +34,7 @@ should get across it (neither was tried in that setup).
   Addresses are now also sent when they change, and pairing again keeps known
   tailnet addresses. Confirmed working on the three real devices.
 
-## Since the first device tests (not yet tried on real devices)
+## Since the first device tests
 
 - Schema version (now 3) in the document and handshake.
 - Device revocation: signed entries, refused at the TLS layer.
@@ -42,9 +42,13 @@ should get across it (neither was tried in that setup).
 - `tailscale status` discovery works without stored addresses.
 - Tasks and events with UTC instant, IANA zone and optional RRULE.
 
-## Automated tests (`cargo test`, 47 passing)
+All of this passed on the real devices with `docs/testing-walkthrough.md`, apart
+from the restart checks. QR scanning on Android came afterwards and is covered
+by `docs/testing-round-2.md`.
 
-**Unit (32):** pairing handshake and codes; merging of tasks and events; schema
+## Automated tests (`cargo test`, 48 passing)
+
+**Unit (33):** pairing handshake and codes; merging of tasks and events; schema
 versions and read-only newer data; revocation signatures; key storage,
 migration and locked keystores (against a fake store); times, zones and RRULE
 syntax; address and Tailscale parsing.
@@ -57,9 +61,7 @@ synced; revocation, including through a third device; discovery from a stand-in
 
 ## Not tested
 
-- Everything in the section above, on real devices. In particular the **real
-  keystores** on Linux, Windows and Android, and `probe-tailscale` against a real
-  tailnet.
+- QR scanning on a real device, and restarting with the key in the keystore.
 - **Windows:** confirmed working on a laptop; the three scenarios were not run
   one by one there.
 - **GitHub Actions:** linted, never run.
@@ -82,7 +84,6 @@ synced; revocation, including through a third device; discovery from a stand-in
 | Background sync | Foreground only on Android | Reminders and freshness may need a background service. |
 | Storage | Data unencrypted; whole document rewritten on each change | Matters for school data and as it grows. |
 | History | Only grows | Needs a compaction plan eventually. |
-| Pairing on phone | Paste the code | A QR scanner would be much easier. |
 
 ## Dependencies to watch
 

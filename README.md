@@ -198,8 +198,8 @@ Use two real devices. The app's debug log and Devices panel show what happens;
 on the CLI, use `run`.
 
 **Pairing (once).** On device A press *Pair: show code*; on B press *Pair:
-enter code* and paste it. To get the code onto a phone, scan the QR code with the
-camera app and copy the text, or send it to yourself.
+enter code*. On Android, tap *Scan QR code* and point it at A's screen.
+Everywhere else, or if the camera is not available, paste the code.
 
 ### 1. Same Wi-Fi, LAN discovery
 
@@ -264,6 +264,7 @@ unexpected certificates. The mDNS tests need multicast to work on the machine.
 - mDNS announces the device ID and certificate fingerprint to the local network.
 - Tasks are stored unencrypted in the app data directory.
 - The document keeps its full history, so it only grows.
-- No QR scanner in the app; the code is pasted.
+- QR scanning is Android only, and only desktop shows a QR code, so two phones
+  pair by pasting.
 - `socket2` is held at 0.6.5 in `Cargo.lock`: 0.6.6 does not compile for
   `x86_64-pc-windows-gnu`.

@@ -16,18 +16,27 @@
     <main>
       <section>
         <h2>Tasks</h2>
-        <form id="add-task" class="row">
+        <form id="add-task" class="row" novalidate>
           <input id="task-title" placeholder="New task" aria-label="Task title" required />
-          <input id="task-due" type="date" aria-label="Due date (optional)" />
+          <button type="button" id="task-date-toggle">+ date</button>
+          <input id="task-due" type="date" aria-label="Due date" hidden disabled />
           <button>Add</button>
         </form>
         <ul id="tasks"></ul>
 
         <h2>Events</h2>
-        <form id="add-event" class="row">
+        <form id="add-event" class="row" novalidate>
           <input id="event-title" placeholder="New event" aria-label="Event title" required />
-          <label>From <input id="event-start" type="datetime-local" required /></label>
-          <label>to <input id="event-end" type="datetime-local" /></label>
+          <span class="when">
+            From
+            <input id="event-start-date" type="date" aria-label="Start date" />
+            <input id="event-start-time" class="time" aria-label="Start time (empty: all day)" />
+          </span>
+          <span class="when">
+            to
+            <input id="event-end-date" type="date" aria-label="End date (optional)" />
+            <input id="event-end-time" class="time" aria-label="End time (optional)" />
+          </span>
           <select id="event-repeat" aria-label="Repeat">
             <option value="">Once</option>
             <option value="FREQ=DAILY">Daily</option>
@@ -59,17 +68,14 @@
 
         <form id="join" class="panel" hidden>
           <textarea id="join-code" rows="4" placeholder="Paste the code (SS1…)" aria-label="Pairing code" required></textarea>
+          <video id="scan-view" playsinline muted hidden></video>
+          <p id="scan-status" class="muted" role="status"></p>
           <div class="row">
+            <button type="button" id="scan" hidden>Scan QR code</button>
             <button id="join-submit">Pair</button>
             <button type="button" id="close-join">Cancel</button>
           </div>
         </form>
-
-        <div id="camera" class="panel" hidden>
-          <button type="button" id="camera-test">Test camera</button>
-          <video id="camera-view" playsinline muted hidden></video>
-          <pre id="camera-report"></pre>
-        </div>
 
         <ul id="peers"></ul>
 
