@@ -1,0 +1,346 @@
+# UI API
+
+The contract between a frontend and the Tauri shell
+(`app/src-tauri/src/lib.rs`). Everything a UI can ask or be told is here.
+**⚠ n** marks something unclear or inconsistent; see [the list](#open-points).
+
+This describes the code as it is. It does not promise behaviour the code does not
+have.
+
+## Platforms
+
+"All" means Linux, Windows and Android. There is no iOS or macOS build.
+
+| Feature | Linux | Windows | Android |
+|---|---|---|---|
+| All commands and events below | yes | yes | yes |
+| `start_pairing` returns a QR code | yes | yes | no (`qr_svg` is `""`) |
+| Scanning a QR code (web view camera, not a command) | no | no | yes |
+| `format_locale` returns a tag | usually | yes | no (`null`) |
+| Peers found through `tailscale status` | yes | yes | no (stored addresses only) |
+| Data key in the OS keystore | if a Secret Service runs | yes | yes |
+
+## Conventions
+
+- **Calling.** `invoke(name, args)`. Argument names are camelCase in JavaScript:
+  Rust's `peer_id` is `peerId`. Fields of returned values and event payloads stay
+  snake_case.
+- **Errors.** A failing command rejects with a **string**, such as
+  `"could not reach the other device: 192.168.1.5:47600: timed out"`. There are
+  no error codes (**⚠ 1**). Causes are joined with `: `.
+- **Times.** `utc_ms`, `last_sync` and `LogLine.time` are Unix milliseconds.
+- **Dates** are `YYYY-MM-DD`. **Local date-times** are `YYYY-MM-DDTHH:MM` (a
+  space instead of `T` also works), read in the zone passed as `tz`.
+- **Time zones** are IANA names (`Europe/Berlin`).
+- **IDs** are opaque strings.
+- **Text from other devices** (titles, device names) is untrusted. Show it as
+  text, never as HTML.
+
+## Types
+
+```ts
+type DiscoveryMode = "lan" | "auto" | "known";
+type ConnPath = "lan" | "tailnet" | "manual";
+
+interface When {
+  utc_ms: number;
+  tz: string;        // the zone it was entered in
+  all_day: boolean;  // a date without time; utc_ms is the start of that day in tz
+}
+
+/** One line of a list: a one-off record, or one date of a repeating one. */
+interface Item {
+  id: string;            // the record or series
+  date: string | null;   // which occurrence; null if it does not repeat
+  title: string;
+  when: When | null;     // task: due; event: start. null only for undated tasks
+  end: When | null;      // events only (⚠ 2)
+  rrule: string | null;  // without the "RRULE:" prefix
+  done: boolean;         // always false for events
+  changed: boolean;      // an exception moved or renamed this date
+}
+
+interface PeerStatus {
+  id: string;
+  name: string;
+  online: boolean;
+  path: ConnPath | null;   // while online
+  addr: string | null;     // while online, "ip:port" or "[v6]:port"
+  synced: boolean;         // online and both have the same data
+  newer_format: boolean;   // online, but it uses newer data: nothing is synced
+  last_sync: number | null;
+  addresses: { addr: string; tailnet: boolean }[];  // reported by the peer
+  manual_addresses: string[];                       // typed in by the user
+}
+
+interface Snapshot {
+  device_id: string;
+  name: string;              // this device
+  port: number;              // UDP
+  discovery: DiscoveryMode;
+  tasks: Item[];
+  events: Item[];
+  peers: PeerStatus[];       // empty if networking is off
+  pairing_active: boolean;   // a code is waiting to be used
+  network_error: string | null;  // set: networking is off, data still works
+  key_warning: string | null;    // set: the data key is only in a file
+}
+
+interface PairingOffer { code: string; qr_svg: string }
+interface LogLine { time: number; message: string; error: boolean }
+```
+
+## Commands
+
+### Reading
+
+#### `snapshot({ today: string }) → Snapshot`
+
+The whole state. All platforms. `today` is the device's current date; it decides
+which occurrences are listed.
+
+Errors: `today` is not a date.
+
+What the lists hold:
+
+- **Tasks:** every one-off task, done or not. For a repeating task: unfinished
+  dates of the last 7 days, then the next date (and the one after it once that is
+  done). Looks up to 800 days ahead. Cancelled dates are absent.
+- **Events:** every one-off event, past ones included. For a repeating event: the
+  next 5 dates within 60 days, from `today`.
+- **Order:** events by start time. Tasks in creation order, a series' dates
+  together (**⚠ 3**).
+
+There is no paging. After years of use both lists are long (**⚠ 4**).
+
+#### `log_lines() → LogLine[]`
+
+The last 300 log lines, oldest first. All platforms. No errors. Lines written
+during startup have `time: 0`.
+
+#### `format_locale() → string | null`
+
+The system's regional format as a tag such as `de-DE`, for `Intl`. `null` means
+use the web view's default. Linux: from `LC_ALL`, `LC_TIME` or `LANG`, `null` for
+`C`/`POSIX`. Windows: the user's regional format (not hand-customised patterns).
+Android: always `null`. No errors.
+
+### Tasks and events
+
+All platforms. All of these fail with `this data was written by a newer version…`
+when the data is newer than the app, and with a storage error if the file cannot
+be written.
+
+#### `add_task({ title, due, rrule, tz }) → void`
+
+`title: string`, `due: string | null` (date or local date-time), `rrule: string |
+null`, `tz: string`. Empty strings count as null. The title is trimmed.
+
+Errors: `a task needs a title`; bad `due`; unknown time zone (only checked when
+`due` is given); invalid rule; `a repeating task needs a date`.
+
+#### `add_event({ title, start, end, rrule, tz }) → void`
+
+`start: string` (a date means all day), `end: string | null`.
+
+Errors: `an event needs a title`; bad date; unknown time zone; invalid rule;
+`an event cannot end before it starts`.
+
+For all-day events, `end` is the **last** day, inclusive (**⚠ 2**).
+
+Rules: `FREQ=DAILY|WEEKLY|MONTHLY|YEARLY` plus RFC 5545 parts such as `BYDAY`,
+`COUNT`, `UNTIL`, `INTERVAL`. `BYHOUR`, `BYMINUTE` and `BYSECOND` are refused.
+
+#### `set_task_done({ id, done: boolean }) → void`
+
+For one-off tasks. Errors: unknown ID; `a repeating task is ticked off one date at
+a time`.
+
+#### `set_occurrence_done({ id, date, done }) → void`
+
+For one date of a repeating task. Errors: unknown ID or not a task; nothing
+repeating with that ID; `the series does not occur on <date>`.
+
+#### `skip_occurrence({ id, date }) → void`
+
+Cancel one date of a repeating task or event. Errors as above. There is no command
+to undo it (**⚠ 5**).
+
+#### `delete_task({ id }) → void`, `delete_event({ id }) → void`
+
+Deletes the record, or the whole series with its exceptions and ticks. Deletion
+wins over a concurrent edit on another device. Error: `nothing with id <id>`.
+
+### Pairing and devices
+
+#### `start_pairing() → PairingOffer`
+
+All platforms. Opens a 5-minute window for one device. Calling again replaces the
+code. `qr_svg` is an SVG document on desktop and `""` on Android.
+
+Errors: the networking error, if networking is off.
+
+The window closes when a device pairs, after 5 wrong attempts, after 5 minutes,
+or on `cancel_pairing`. Expiry and cancelling send **no event** (**⚠ 6**): read
+`pairing_active` from a snapshot.
+
+#### `cancel_pairing() → void`
+
+Errors: storage errors only.
+
+#### `pair({ code: string }) → string`
+
+Join using another device's code; returns that device's name. Case, spaces and
+dashes in the code are ignored. Takes seconds, up to about 20 when nothing
+answers, and cannot be cancelled (**⚠ 7**).
+
+Errors (beginnings):
+
+| Message | Cause |
+|---|---|
+| `not a pairing code (should start with SS1)` | wrong text |
+| `pairing code is damaged or incomplete`, `pairing code is incomplete` | truncated |
+| `that is this device's own pairing code` | |
+| `that device has been revoked` | |
+| `could not reach the other device: …` | not on the same network, firewall, app closed |
+| `pairing timed out…` | |
+| `pairing failed: the other device does not know the secret` | |
+| `the other device rejected the pairing code`, `the other device ended pairing…` | code used or expired |
+| the networking error | networking off |
+
+#### `add_address({ peerId, address }) → void`
+
+`address`: `ip`, `host`, with optional `:port`, IPv6 as `[..]:port`. Retries
+unreachable peers at once. Errors: invalid address or port; `no paired peer with
+id …`.
+
+#### `remove_address({ peerId, address }) → void`
+
+Removes a typed-in address. Unknown peer or address: succeeds silently (**⚠ 8**).
+
+#### `remove_peer({ peerId }) → void`
+
+"Unpair": this device only forgets the peer. Unknown ID succeeds silently
+(**⚠ 8**).
+
+#### `revoke_peer({ peerId }) → void`
+
+All platforms. Shuts the peer out of **every** paired device, permanently; it can
+only come back with a new identity. Ask the user twice. Errors: `no paired peer
+with id …`; data newer than the app.
+
+A revoked peer disappears from `peers`. There is no list of revoked devices
+(**⚠ 9**).
+
+### Settings
+
+#### `set_discovery({ mode: DiscoveryMode }) → void`
+
+`lan`: only what LAN discovery finds. `auto`: known addresses after a few seconds
+without a connection. `known`: both at once. All platforms. No event (**⚠ 10**).
+
+#### `set_name({ name: string }) → void`
+
+Error: `the name cannot be empty` (after trimming). No event (**⚠ 10**). Peers
+learn the new name within about 5 seconds.
+
+#### `refresh() → void`
+
+Retry unreachable peers now. Call when the app returns to the foreground. Never
+fails; does nothing if networking is off.
+
+## Events
+
+Listen with `listen(name, handler)`. There are two channels.
+
+### `core-event`
+
+Payload: an object tagged by `type`.
+
+| `type` | Other fields | When |
+|---|---|---|
+| `listening` | `port` | Networking started. Sent during startup, usually before the UI listens. |
+| `peer_found` | `peer_id`, `name`, `addr`, `via` | A paired peer appeared in LAN discovery, or its addresses changed. `addr` may be several, joined by `", "` (**⚠ 11**). `via` is `"mDNS"`. |
+| `paired` | `peer_id`, `name` | Pairing succeeded, on both sides. |
+| `connected` | `peer_id`, `name`, `path`, `addr` | |
+| `disconnected` | `peer_id`, `name`, `reason` | **Not** followed by `peers_changed` (**⚠ 12**). |
+| `sync_started` | `peer_id`, `name` | Exchange began, or the two fell out of step again. |
+| `sync_finished` | `peer_id`, `name` | Both have the same data. |
+| `revoked` | `peer_id`, `name` | A peer was revoked, here or elsewhere, and removed. |
+| `tasks_changed` | | The data changed: tasks **or events**, locally, by sync, or by the CLI (**⚠ 13**). |
+| `peers_changed` | | Peers or their addresses changed. |
+| `info` | `message` | Declared but never sent (**⚠ 14**). |
+| `error` | `message` | Something failed in the background. Includes `this device has been revoked by another device`, which has no other sign (**⚠ 9**). |
+
+### `log`
+
+Payload: `LogLine`. Sent for every core event **except** `tasks_changed` and
+`peers_changed`; `message` is its readable form. A revoked device that keeps
+trying is reported once per ten minutes, not on every attempt.
+
+## Startup
+
+1. The shell opens the data directory, reading or creating the identity and data
+   key. **If this fails** (locked keystore, lost key, damaged file), the app
+   does not start and the UI is never loaded (**⚠ 15**).
+2. It starts networking. If that fails (for example the port is taken), the app
+   runs anyway and `snapshot.network_error` says why.
+3. The web view loads. Events sent before this are gone.
+
+The UI should then:
+
+1. `listen("log")` and `listen("core-event")`, holding back log lines.
+2. `log_lines()`, then add the held lines not already in it, matching on
+   `time` and `message` (**⚠ 16**).
+3. `format_locale()`.
+4. `snapshot({ today })`.
+
+The snapshot carries all initial state: settings, tasks, events and peers.
+
+## Live updates
+
+Events say **that** something changed; they do not carry the new data. On any
+`core-event`, fetch a new `snapshot`.
+
+Also fetch one:
+
+- after every command that changes something (several send no event);
+- about every 3 seconds, for what has no event: pairing expiry, `synced`,
+  relative times, and the change of `today` at midnight;
+- when the app returns to the foreground, after calling `refresh()`.
+
+Events can be dropped without notice if they arrive faster than they are
+forwarded (**⚠ 17**), so periodic snapshots are the safety net.
+
+## Outside this API
+
+These use web platform features directly.
+
+- **Camera** (`getUserMedia`), Android only. The page must be served from
+  `http://tauri.localhost` or `localhost`. Android asks for permission on first
+  use; denial rejects with `NotAllowedError`.
+- **Clipboard**, to copy the pairing code.
+- **Today and the current zone:** `Date` and
+  `Intl.DateTimeFormat().resolvedOptions().timeZone`.
+
+## Open points
+
+| ⚠ | Point |
+|---|---|
+| 1 | Errors are prose. The old UI matches `/could not reach\|timed out/` to add a hint, which breaks if wording changes. |
+| 2 | `end` for all-day events is inclusive by the old UI's and the expansion's convention; nothing states or enforces it. A timed end with an all-day start is accepted. |
+| 3 | Task order is by creation, not due date. |
+| 4 | All finished tasks and past events are returned every time. |
+| 5 | No command to restore a skipped date, or to move or rename one (the core and CLI can). Also none to edit a title or time of a task or event. |
+| 6 | Pairing expiry and cancellation are not announced. |
+| 7 | `pair` cannot be cancelled or report progress. |
+| 8 | `remove_peer` and `remove_address` ignore unknown IDs, `add_address` and `revoke_peer` report them. |
+| 9 | Revoked devices cannot be listed, and "this device was revoked" is only an `error` text, lost on restart. |
+| 10 | `set_name` and `set_discovery` send no event, so a change made elsewhere (CLI) is only seen by polling. |
+| 11 | `peer_found.addr` is a joined string rather than a list. |
+| 12 | `disconnected` does not send `peers_changed`, though `connected` does. |
+| 13 | `tasks_changed` also covers events and revocations. |
+| 14 | The `info` event is never emitted. |
+| 15 | No way for the UI to show a startup failure such as a locked keyring. |
+| 16 | Log lines have no ID; two identical lines in one millisecond look the same. |
+| 17 | The shell skips events it lags behind on, without telling the UI. |
