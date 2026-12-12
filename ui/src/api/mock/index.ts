@@ -1,0 +1,488 @@
+// A stand-in backend with fake data, behaving as docs/ui-api.md describes,
+// including its quirks (which commands send no event, for instance). Nothing
+// is saved. Control it from the browser console through `mock`.
+
+import { createEvents, type Backend, type CoreEvent, type Commands } from "../backend";
+import type { DiscoveryMode, Item, LogLine, PeerStatus, Snapshot } from "..";
+import * as data from "./data";
+import { addDays, dateKey, occurrenceDays, parseWhen, when } from "./time";
+
+const CHANNELS = { core: "core-event", log: "log" };
+const PAIRING_MS = 5 * 60_000;
+
+const listeners = new Map<string, Set<(payload: unknown) => void>>();
+let log: LogLine[] = [];
+
+interface State {
+  name: string;
+  discovery: DiscoveryMode;
+  tasks: data.Task[];
+  events: data.CalendarEvent[];
+  peers: PeerStatus[];
+  pairingUntil: number;
+  networkError: string | null;
+  keyWarning: string | null;
+}
+let state: State;
+let latency = 80;
+const failures = new Map<keyof Commands, string>();
+
+function send(channel: string, payload: unknown) {
+  for (const handler of listeners.get(channel) ?? []) handler(structuredClone(payload));
+}
+
+/** The readable form the shell puts in the log. */
+function describe(e: CoreEvent): string {
+  switch (e.type) {
+    case "listening":
+      return `listening on UDP port ${e.port}`;
+    case "peer_found":
+      return `peer found: ${e.name} at ${e.addr} (${e.via})`;
+    case "paired":
+      return `paired with ${e.name} (${e.peer_id})`;
+    case "connected":
+      return `connected to ${e.name} via ${{ lan: "LAN", tailnet: "Tailnet", manual: "Manual" }[e.path]} (${e.addr})`;
+    case "disconnected":
+      return `disconnected from ${e.name}: ${e.reason}`;
+    case "sync_started":
+      return `sync with ${e.name} started`;
+    case "sync_finished":
+      return `sync with ${e.name} finished`;
+    case "revoked":
+      return `${e.name} was revoked and removed`;
+    case "info":
+      return e.message;
+    case "error":
+      return `error: ${e.message}`;
+    default:
+      return e.type.replace("_", " ");
+  }
+}
+
+function emit(event: CoreEvent) {
+  if (event.type !== "tasks_changed" && event.type !== "peers_changed") {
+    const line = { time: Date.now(), message: describe(event), error: event.type === "error" };
+    log = [...log, line].slice(-300);
+    send(CHANNELS.log, line);
+  }
+  send(CHANNELS.core, event);
+}
+
+const changed = () => emit({ type: "tasks_changed" });
+const peersChanged = () => emit({ type: "peers_changed" });
+
+function reset() {
+  const today = new Date();
+  state = {
+    name: "Study PC",
+    discovery: "auto",
+    tasks: data.tasks(today),
+    events: data.events(today),
+    peers: data.peers(Date.now()),
+    pairingUntil: 0,
+    networkError: null,
+    keyWarning: null,
+  };
+  const ago = (ms: number, message: string, error = false) => ({ time: Date.now() - ms, message, error });
+  log = [
+    { time: 0, message: "private key: OS keystore; data key: OS keystore", error: false },
+    ago(3_600_000, "listening on UDP port 47600"),
+    ago(900_000, "Lost phone was revoked and removed"),
+    ago(300_000, "connected to School laptop via Tailnet (100.64.0.7:47600)"),
+    ago(60_000, "error: cannot reach Old tablet: 192.168.1.40:47600: timed out", true),
+    ago(12_000, "sync with Pixel phone finished"),
+  ];
+}
+reset();
+
+// --- what the lists show, as in the core ----------------------------------
+
+function item(
+  record: { id: string; title: string; rrule: string | null },
+  fields: Partial<Item>,
+): Item {
+  return {
+    id: record.id,
+    date: null,
+    title: record.title,
+    when: null,
+    end: null,
+    rrule: record.rrule,
+    done: false,
+    changed: false,
+    ...fields,
+  };
+}
+
+/** The dates of a series as items, cancelled ones left out. */
+function expand(record: data.Task | data.CalendarEvent, from: Date, to: Date): Item[] {
+  const start = "start" in record ? record.start : record.due;
+  if (!start || !record.rrule) return [];
+  const first = new Date(start.utc_ms);
+  const time = start.all_day ? undefined : first.toTimeString().slice(0, 5);
+  const length = "end" in record && record.end ? record.end.utc_ms - start.utc_ms : null;
+  return occurrenceDays(addDays(first, 0), record.rrule, addDays(to, 30))
+    .map((day) => {
+      const date = dateKey(day);
+      const exception = record.exceptions.get(date);
+      if (exception?.cancelled) return null;
+      const at = exception?.start ?? when(day, time);
+      return item(record, {
+        date,
+        title: exception?.title ?? record.title,
+        when: at,
+        end: length === null ? null : { ...at, utc_ms: at.utc_ms + length },
+        done: "doneDates" in record && record.doneDates.has(date),
+        changed: exception !== undefined,
+      });
+    })
+    .filter((i): i is Item => i !== null)
+    .filter((i) => i.when!.utc_ms >= from.getTime() && i.when!.utc_ms < addDays(to, 1).getTime())
+    .sort((a, b) => a.when!.utc_ms - b.when!.utc_ms);
+}
+
+function taskItems(today: Date): Item[] {
+  return state.tasks.flatMap((task) => {
+    if (!task.rrule) return [item(task, { title: task.title, when: task.due, done: task.done })];
+    const shown: Item[] = [];
+    for (const occurrence of expand(task, addDays(today, -7), addDays(today, 800))) {
+      if (occurrence.when!.utc_ms < today.getTime()) {
+        if (!occurrence.done) shown.push(occurrence);
+        continue;
+      }
+      shown.push(occurrence);
+      if (!occurrence.done) break;
+    }
+    return shown;
+  });
+}
+
+function eventItems(today: Date): Item[] {
+  return state.events
+    .flatMap((event) =>
+      event.rrule
+        ? expand(event, today, addDays(today, 60)).slice(0, 5)
+        : [item(event, { when: event.start, end: event.end })],
+    )
+    .sort((a, b) => a.when!.utc_ms - b.when!.utc_ms);
+}
+
+// --- commands --------------------------------------------------------------
+
+function findTask(id: string) {
+  const task = state.tasks.find((t) => t.id === id);
+  if (!task) throw `nothing with id ${id}`;
+  return task;
+}
+
+function series(id: string, date: string) {
+  const record = [...state.tasks, ...state.events].find((r) => r.id === id);
+  if (!record?.rrule) throw `nothing repeating with id ${id}`;
+  const day = new Date(parseWhen(date).utc_ms);
+  const start = "start" in record ? record.start : record.due!;
+  if (!occurrenceDays(addDays(new Date(start.utc_ms), 0), record.rrule, day).some((d) => dateKey(d) === date)) {
+    throw `the series does not occur on ${date}`;
+  }
+  return record;
+}
+
+function checkRule(rrule: string | null) {
+  if (rrule && !/(^|;)FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;|$)/.test(rrule)) {
+    throw "an RRULE needs FREQ=DAILY, WEEKLY, MONTHLY or YEARLY";
+  }
+}
+
+const offline = () => {
+  if (state.networkError) throw state.networkError;
+};
+
+function addPeer(name: string): PeerStatus {
+  const peer: PeerStatus = {
+    id: data.newId(),
+    name,
+    online: true,
+    path: "lan",
+    addr: "192.168.1.50:47600",
+    synced: true,
+    newer_format: false,
+    last_sync: Date.now(),
+    addresses: [{ addr: "192.168.1.50:47600", tailnet: false }],
+    manual_addresses: [],
+  };
+  state.peers.push(peer);
+  emit({ type: "paired", peer_id: peer.id, name });
+  peersChanged();
+  return peer;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Pairing outcomes chosen by what the pasted code contains. */
+async function pair(code: string): Promise<string> {
+  offline();
+  const clean = code.replace(/[\s-]/g, "").toUpperCase();
+  if (!clean.startsWith("SS1")) throw "not a pairing code (should start with SS1)";
+  if (clean.length < 8) throw "pairing code is incomplete";
+  if (clean.includes("SELF")) throw "that is this device's own pairing code";
+  if (clean.includes("REVOKED")) throw "that device has been revoked";
+  await sleep(latency && 1500);
+  if (clean.includes("OFFLINE")) throw "could not reach the other device: 192.168.1.50:47600: timed out";
+  if (clean.includes("EXPIRED")) throw "the other device ended pairing (code expired or already used?)";
+  return addPeer("New device").name;
+}
+
+/** A picture that looks like a QR code. It does not scan. */
+function fakeQr(): string {
+  let cells = "";
+  for (let y = 0; y < 25; y++) {
+    for (let x = 0; x < 25; x++) {
+      if ((x * 7 + y * 13 + x * y) % 3 === 0) cells += `M${x} ${y}h1v1h-1z`;
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 25" width="220" height="220"><path d="${cells}"/></svg>`;
+}
+
+const handlers = {
+  async snapshot(today: string): Promise<Snapshot> {
+    const day = new Date(parseWhen(today).utc_ms);
+    return {
+      device_id: "mockdevice000000",
+      name: state.name,
+      port: 47600,
+      discovery: state.discovery,
+      tasks: taskItems(day),
+      events: eventItems(day),
+      peers: state.networkError ? [] : state.peers,
+      pairing_active: Date.now() < state.pairingUntil,
+      network_error: state.networkError,
+      key_warning: state.keyWarning,
+    };
+  },
+  async logLines() {
+    return log;
+  },
+  async formatLocale() {
+    return null;
+  },
+  async addTask(title: string, due: string | null, rrule: string | null) {
+    if (!title.trim()) throw "a task needs a title";
+    checkRule(rrule);
+    if (rrule && !due) throw "a repeating task needs a date";
+    state.tasks.push(data.newTask(title.trim(), due ? parseWhen(due) : null, rrule || null));
+    changed();
+    return null;
+  },
+  async addEvent(title: string, start: string, end: string | null, rrule: string | null) {
+    if (!title.trim()) throw "an event needs a title";
+    const from = parseWhen(start);
+    const to = end ? parseWhen(end) : null;
+    if (to && to.utc_ms < from.utc_ms) throw "an event cannot end before it starts";
+    checkRule(rrule);
+    state.events.push(data.newEvent(title.trim(), from, to, rrule || null));
+    changed();
+    return null;
+  },
+  async deleteTask(id: string) {
+    findTask(id);
+    state.tasks = state.tasks.filter((t) => t.id !== id);
+    changed();
+    return null;
+  },
+  async deleteEvent(id: string) {
+    if (!state.events.some((e) => e.id === id)) throw `nothing with id ${id}`;
+    state.events = state.events.filter((e) => e.id !== id);
+    changed();
+    return null;
+  },
+  async setTaskDone(id: string, done: boolean) {
+    const task = findTask(id);
+    if (task.rrule) throw "a repeating task is ticked off one date at a time";
+    task.done = done;
+    changed();
+    return null;
+  },
+  async setOccurrenceDone(id: string, date: string, done: boolean) {
+    findTask(id);
+    const task = series(id, date) as data.Task;
+    if (done) task.doneDates.add(date);
+    else task.doneDates.delete(date);
+    changed();
+    return null;
+  },
+  async skipOccurrence(id: string, date: string) {
+    series(id, date).exceptions.set(date, { cancelled: true });
+    changed();
+    return null;
+  },
+  async startPairing() {
+    offline();
+    state.pairingUntil = Date.now() + PAIRING_MS;
+    return { code: "SS1MOCKCODEPASTEANYSS1TEXTONTHEOTHERSIDE234567", qr_svg: fakeQr() };
+  },
+  async cancelPairing() {
+    state.pairingUntil = 0;
+    return null;
+  },
+  pair,
+  async setDiscovery(mode: DiscoveryMode) {
+    state.discovery = mode;
+    return null;
+  },
+  async setName(name: string) {
+    if (!name.trim()) throw "the name cannot be empty";
+    state.name = name.trim();
+    return null;
+  },
+  async addAddress(peerId: string, address: string) {
+    if (!/^[\w.[\]:-]+$/.test(address.trim())) throw `invalid address "${address.trim()}"`;
+    const peer = state.peers.find((p) => p.id === peerId);
+    if (!peer) throw `no paired peer with id ${peerId}`;
+    if (!peer.manual_addresses.includes(address.trim())) peer.manual_addresses.push(address.trim());
+    peersChanged();
+    return null;
+  },
+  async removeAddress(peerId: string, address: string) {
+    const peer = state.peers.find((p) => p.id === peerId);
+    if (peer) peer.manual_addresses = peer.manual_addresses.filter((a) => a !== address);
+    peersChanged();
+    return null;
+  },
+  async removePeer(peerId: string) {
+    state.peers = state.peers.filter((p) => p.id !== peerId);
+    peersChanged();
+    return null;
+  },
+  async revokePeer(peerId: string) {
+    const peer = state.peers.find((p) => p.id === peerId);
+    if (!peer) throw `no paired peer with id ${peerId}`;
+    state.peers = state.peers.filter((p) => p !== peer);
+    emit({ type: "revoked", peer_id: peer.id, name: peer.name });
+    peersChanged();
+    changed();
+    return null;
+  },
+  async refresh() {},
+} satisfies Commands;
+
+/** Adds the delay, the forced failures and the copying of a real call. */
+const commands = Object.fromEntries(
+  Object.entries(handlers).map(([name, handler]) => [
+    name,
+    async (...args: unknown[]) => {
+      await sleep(latency);
+      const failure = failures.get(name as keyof Commands);
+      if (failure !== undefined) {
+        failures.delete(name as keyof Commands);
+        throw failure;
+      }
+      return structuredClone(await (handler as (...a: unknown[]) => Promise<unknown>)(...args));
+    },
+  ]),
+) as unknown as Commands;
+
+export const mockBackend: Backend = {
+  commands,
+  events: createEvents(async <T>(channel: string, handler: (payload: T) => void) => {
+    const set = listeners.get(channel) ?? new Set();
+    listeners.set(channel, set);
+    set.add(handler as (payload: unknown) => void);
+    return () => void set.delete(handler as (payload: unknown) => void);
+  }, CHANNELS),
+};
+
+// --- console controls ------------------------------------------------------
+
+function peerCalled(name: string): PeerStatus {
+  const peer = state.peers.find((p) => p.name.toLowerCase().includes(name.toLowerCase()));
+  if (!peer) throw new Error(`no peer called ${name}: ${state.peers.map((p) => p.name).join(", ")}`);
+  return peer;
+}
+
+export const controls = {
+  help() {
+    console.info(
+      [
+        'mock.peerOffline("pixel")        mock.peerOnline("tablet", "lan" | "tailnet" | "manual")',
+        'mock.newerFormat("laptop")       mock.revoke("tablet")   // as if done on another device',
+        'mock.remoteTask("title")         mock.remoteEvent("title")',
+        "mock.pairingUsed()               // someone enters the code this device shows",
+        'mock.error("text")               mock.networkError("text" | null)    mock.keyWarning(true)',
+        'mock.failNext("addTask", "text") mock.latency(2000)',
+        "mock.empty()                     mock.reset()",
+        "Pairing codes to paste: SS1 plus OFFLINE, EXPIRED, REVOKED, SELF, or anything else to succeed.",
+      ].join("\n"),
+    );
+  },
+  peerOffline(name: string) {
+    const peer = peerCalled(name);
+    Object.assign(peer, { online: false, path: null, addr: null, synced: false });
+    // No peers_changed here: the real shell does not send one either.
+    emit({ type: "disconnected", peer_id: peer.id, name: peer.name, reason: "timed out" });
+  },
+  peerOnline(name: string, path: "lan" | "tailnet" | "manual" = "lan") {
+    const peer = peerCalled(name);
+    const addr = path === "tailnet" ? "100.64.0.40:47600" : "192.168.1.40:47600";
+    Object.assign(peer, { online: true, path, addr, synced: false });
+    emit({ type: "connected", peer_id: peer.id, name: peer.name, path, addr });
+    peersChanged();
+    emit({ type: "sync_started", peer_id: peer.id, name: peer.name });
+    setTimeout(() => {
+      Object.assign(peer, { synced: true, last_sync: Date.now() });
+      emit({ type: "sync_finished", peer_id: peer.id, name: peer.name });
+    }, 1200);
+  },
+  newerFormat(name: string) {
+    const peer = peerCalled(name);
+    Object.assign(peer, { newer_format: true, synced: false });
+    emit({ type: "error", message: `not syncing with ${peer.name}: it uses data format 5, this app understands 4. Update this app.` });
+  },
+  revoke(name: string) {
+    const peer = peerCalled(name);
+    state.peers = state.peers.filter((p) => p !== peer);
+    emit({ type: "revoked", peer_id: peer.id, name: peer.name });
+    peersChanged();
+  },
+  remoteTask(title = "Added on another device") {
+    state.tasks.push(data.newTask(title, when(addDays(new Date(), 1))));
+    changed();
+  },
+  remoteEvent(title = "Added on another device") {
+    state.events.push(data.newEvent(title, when(addDays(new Date(), 1), "12:00")));
+    changed();
+  },
+  pairingUsed(name = "New device") {
+    if (Date.now() >= state.pairingUntil) throw new Error("no code is being shown");
+    state.pairingUntil = 0;
+    addPeer(name);
+  },
+  error(message = "something went wrong in the background") {
+    emit({ type: "error", message });
+  },
+  networkError(message: string | null = "cannot listen on UDP port 47600 (already running?)") {
+    state.networkError = message;
+    peersChanged();
+  },
+  keyWarning(on = true) {
+    state.keyWarning = on ? "The key to your data is stored next to it, so encryption protects little on this device. Set up or unlock a keystore." : null;
+    peersChanged();
+  },
+  failNext(command: keyof Commands, message = "writing tasks.automerge: no space left on device") {
+    failures.set(command, message);
+  },
+  latency(ms: number) {
+    latency = ms;
+  },
+  empty() {
+    Object.assign(state, { tasks: [], events: [], peers: [] });
+    changed();
+    peersChanged();
+  },
+  reset() {
+    reset();
+    failures.clear();
+    changed();
+    peersChanged();
+  },
+};
+
+(globalThis as { mock?: typeof controls }).mock = controls;

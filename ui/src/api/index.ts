@@ -1,10 +1,21 @@
 // The UI's only way to the backend. Import from here, never from
 // @tauri-apps/api or ./bindings directly.
 
+import { chooseBackend } from "./choose";
 import { tauriBackend } from "./tauri";
 import type { Backend } from "./backend";
 
-export const api: Backend = tauriBackend;
+export const backendKind = chooseBackend(
+  globalThis.location?.search ?? "",
+  import.meta.env.VITE_BACKEND,
+  "__TAURI_INTERNALS__" in globalThis,
+);
+
+// Release builds leave the mock out unless they ask for it by VITE_BACKEND.
+export const api: Backend =
+  backendKind === "mock" && (import.meta.env.DEV || import.meta.env.VITE_BACKEND === "mock")
+    ? (await import("./mock")).mockBackend
+    : tauriBackend;
 
 export type { Backend, Commands, CoreEvent, CoreEventOf, CoreEventType, Events, Unlisten } from "./backend";
 // Values only travel from the shell to the UI, so these are the shapes as sent.
