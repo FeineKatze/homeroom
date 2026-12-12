@@ -202,7 +202,7 @@ pub(crate) fn end_of(series_start: &When, series_end: &When, start: &When) -> Op
     })
 }
 
-struct Series<'a> {
+pub(crate) struct Series<'a> {
     id: &'a str,
     title: &'a str,
     start: &'a When,
@@ -212,7 +212,12 @@ struct Series<'a> {
 
 /// The occurrences shown in `from..=to`, with exceptions applied. A moved
 /// occurrence counts where it has moved to.
-fn expand(series: &Series<'_>, records: &impl Records, from: Date, to: Date) -> Result<Vec<Item>> {
+pub(crate) fn expand(
+    series: &Series<'_>,
+    records: &impl Records,
+    from: Date,
+    to: Date,
+) -> Result<Vec<Item>> {
     let item = |date: Date, when: When, exception: Option<&Exception>| {
         let moved = exception.and_then(|e| e.start.clone());
         let end = exception.and_then(|e| e.end.clone()).or_else(|| {
@@ -285,6 +290,44 @@ fn one_off(id: &str, title: &str, when: Option<When>) -> Item {
     }
 }
 
+pub(crate) fn task_series(task: &Task) -> Option<Series<'_>> {
+    let (rrule, due) = task.rrule.as_deref().zip(task.due.as_ref())?;
+    Some(Series {
+        id: &task.id,
+        title: &task.title,
+        start: due,
+        end: None,
+        rrule,
+    })
+}
+
+pub(crate) fn event_series(event: &CalendarEvent) -> Option<Series<'_>> {
+    Some(Series {
+        id: &event.id,
+        title: &event.title,
+        start: &event.start,
+        end: event.end.as_ref(),
+        rrule: event.rrule.as_deref()?,
+    })
+}
+
+/// The line for a record that does not repeat.
+pub(crate) fn single_task(task: &Task) -> Item {
+    Item {
+        done: task.done,
+        rrule: task.rrule.clone(),
+        ..one_off(&task.id, &task.title, task.due.clone())
+    }
+}
+
+pub(crate) fn single_event(event: &CalendarEvent) -> Item {
+    Item {
+        end: event.end.clone(),
+        rrule: event.rrule.clone(),
+        ..one_off(&event.id, &event.title, Some(event.start.clone()))
+    }
+}
+
 /// What to show on `today`.
 ///
 /// Every one-off record is listed. A repeating task shows what was left undone
@@ -298,17 +341,7 @@ pub(crate) fn agenda(
 ) -> Agenda {
     let mut agenda = Agenda::default();
     for task in tasks {
-        let series = task
-            .rrule
-            .as_deref()
-            .zip(task.due.as_ref())
-            .map(|(rrule, due)| Series {
-                id: &task.id,
-                title: &task.title,
-                start: due,
-                end: None,
-                rrule,
-            });
+        let series = task_series(task);
         let (from, to) = (shift(today, -OVERDUE_DAYS), shift(today, TASK_HORIZON_DAYS));
         // A rule that cannot be expanded leaves the task listed once.
         match series.map(|s| expand(&s, records, from, to)) {
@@ -332,31 +365,17 @@ pub(crate) fn agenda(
                     }
                 }
             }
-            _ => agenda.tasks.push(Item {
-                done: task.done,
-                rrule: task.rrule.clone(),
-                ..one_off(&task.id, &task.title, task.due.clone())
-            }),
+            _ => agenda.tasks.push(single_task(task)),
         }
     }
     for event in events {
-        let series = event.rrule.as_deref().map(|rrule| Series {
-            id: &event.id,
-            title: &event.title,
-            start: &event.start,
-            end: event.end.as_ref(),
-            rrule,
-        });
+        let series = event_series(event);
         let to = shift(today, EVENT_HORIZON_DAYS);
         match series.map(|s| expand(&s, records, today, to)) {
             Some(Ok(items)) => agenda
                 .events
                 .extend(items.into_iter().take(EVENTS_PER_SERIES)),
-            _ => agenda.events.push(Item {
-                end: event.end.clone(),
-                rrule: event.rrule.clone(),
-                ..one_off(&event.id, &event.title, Some(event.start.clone()))
-            }),
+            _ => agenda.events.push(single_event(event)),
         }
     }
     agenda

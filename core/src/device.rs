@@ -17,6 +17,7 @@ use crate::{
     edit::Change,
     error::{ErrorCode, code_of, coded, fail, recode},
     identity::{Fingerprint, Identity},
+    query::{DateRange, ItemPage, PageRequest, TaskStatus},
     recur::{Agenda, Item},
     revoke::{Revocation, RevokedDevice},
     secrets::SecretStore,
@@ -256,6 +257,25 @@ impl Device {
     /// Tasks and events as they should be listed on `today` (`YYYY-MM-DD`).
     pub fn agenda(&self, today: &str) -> Result<Agenda> {
         Ok(self.doc().doc.agenda(parse_date(today)?))
+    }
+
+    /// A page of tasks. `from` and `to` go together; see [`TaskDoc::list_tasks`].
+    pub fn list_tasks(
+        &self,
+        today: &str,
+        range: Option<(&str, &str)>,
+        status: TaskStatus,
+        page: PageRequest,
+    ) -> Result<ItemPage> {
+        let range = range.map(|(from, to)| date_range(from, to)).transpose()?;
+        let today = parse_date(today)?;
+        self.doc().doc.list_tasks(today, range, status, page)
+    }
+
+    /// A page of the events between two dates.
+    pub fn list_events(&self, from: &str, to: &str, page: PageRequest) -> Result<ItemPage> {
+        let range = date_range(from, to)?;
+        self.doc().doc.list_events(range, page)
     }
 
     /// A task or event as stored.
@@ -668,6 +688,13 @@ fn unknown_peer(id: &str) -> anyhow::Error {
         ErrorCode::UnknownPeer,
         format!("no paired peer with id {id}"),
     )
+}
+
+fn date_range(from: &str, to: &str) -> Result<DateRange> {
+    Ok(DateRange {
+        from: parse_date(from)?,
+        to: parse_date(to)?,
+    })
 }
 
 fn parse_date(date: &str) -> Result<jiff::civil::Date> {

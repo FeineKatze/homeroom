@@ -3,7 +3,7 @@
 // is saved. Control it from the browser console through `mock`.
 
 import { createEvents, type Backend, type CoreEvent, type Commands } from "../backend";
-import type { AppError, ErrorCode, DiscoveryMode, Item, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, When } from "..";
+import type { AppError, ErrorCode, DiscoveryMode, Item, ItemPage, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, TaskStatus, When } from "..";
 import * as data from "./data";
 import { addDays, appError, dateKey, occurrenceDays, parseWhen, when } from "./time";
 
@@ -195,15 +195,23 @@ function taskItems(today: Date): Item[] {
   });
 }
 
-function eventItems(today: Date): Item[] {
-  return state.events
-    .flatMap((event) =>
-      event.rrule
-        ? expand(event, today, addDays(today, 60)).slice(0, 5)
-        : [item(event, { when: event.start, end: event.end })],
-    )
-    .sort((a, b) => a.when!.utc_ms - b.when!.utc_ms);
+/** By time, undated last, one page of it. */
+function page(items: Item[], offset: number, limit: number): ItemPage {
+  if (limit < 1 || limit > 500) throw appError("invalid_range", "a page holds 1 to 500 entries");
+  const time = (i: Item) => i.when?.utc_ms ?? Number.MAX_SAFE_INTEGER;
+  const sorted = [...items].sort((a, b) => time(a) - time(b));
+  return { items: sorted.slice(offset, offset + limit), total: sorted.length };
 }
+
+function dateRange(from: string, to: string): [Date, Date] {
+  const [a, b] = [new Date(parseWhen(from).utc_ms), new Date(parseWhen(to).utc_ms)];
+  if (b < a || b > addDays(a, 1100)) {
+    throw appError("invalid_range", "a range runs forwards, over at most 1100 days");
+  }
+  return [a, b];
+}
+
+const dayOf = (w: When) => dateKey(new Date(w.utc_ms));
 
 // --- editing ---------------------------------------------------------------
 
@@ -345,15 +353,54 @@ const handlers = {
     state.networkError = null;
     return startupStatus();
   },
-  async snapshot(today: string): Promise<Snapshot> {
-    const day = new Date(parseWhen(today).utc_ms);
+  async listTasks(
+    today: string,
+    from: string | null,
+    to: string | null,
+    status: TaskStatus,
+    offset: number,
+    limit: number,
+  ): Promise<ItemPage> {
+    let items: Item[];
+    if (from !== null && to !== null) {
+      const [first, last] = dateRange(from, to);
+      items = state.tasks.flatMap((task) => {
+        if (task.rrule) return expand(task, first, last);
+        const day = task.due && dayOf(task.due);
+        if (!day || day < from || day > to) return [];
+        return [item(task, { when: task.due, done: task.done })];
+      });
+    } else if (from === null && to === null) {
+      items = taskItems(new Date(parseWhen(today).utc_ms));
+    } else {
+      throw appError("invalid_range", "give both from and to, or neither");
+    }
+    return page(
+      items.filter((i) => status === "all" || i.done === (status === "done")),
+      offset,
+      limit,
+    );
+  },
+  async listEvents(from: string, to: string, offset: number, limit: number): Promise<ItemPage> {
+    const [first, last] = dateRange(from, to);
+    const items = state.events.flatMap((event) =>
+      event.rrule
+        ? // A month back covers any occurrence still going on.
+          expand(event, addDays(first, -31), last)
+        : [item(event, { when: event.start, end: event.end })],
+    );
+    return page(
+      items.filter((i) => dayOf(i.when!) <= to && dayOf(i.end ?? i.when!) >= from),
+      offset,
+      limit,
+    );
+  },
+  async snapshot(): Promise<Snapshot> {
     return {
       device_id: "mockdevice000000",
       name: state.name,
       port: 47600,
       discovery: state.discovery,
-      tasks: taskItems(day),
-      events: eventItems(day),
       peers: state.networkError ? [] : state.peers,
       pairing_active: Date.now() < state.pairingUntil,
       this_device_revoked: state.thisDeviceRevoked,

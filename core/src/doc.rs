@@ -21,6 +21,7 @@ use crate::{
     edit::{self, Change},
     error::{ErrorCode, fail},
     now_ms,
+    query::{self, DateRange, ItemPage, PageRequest, TaskStatus},
     recur::{self, Agenda, Exception, Item, Records},
     revoke::Revocation,
     time::{When, check_rrule},
@@ -661,6 +662,20 @@ impl TaskDoc {
     /// Tasks and events as they should be listed on `today`.
     pub fn agenda(&self, today: Date) -> Agenda {
         recur::agenda(&self.tasks(), &self.events(), self, today)
+    }
+
+    pub fn list_tasks(
+        &self,
+        today: Date,
+        range: Option<DateRange>,
+        status: TaskStatus,
+        page: PageRequest,
+    ) -> Result<ItemPage> {
+        query::tasks(&self.tasks(), self, today, range, status, page)
+    }
+
+    pub fn list_events(&self, range: DateRange, page: PageRequest) -> Result<ItemPage> {
+        query::events(&self.events(), self, range, page)
     }
 
     fn due(&self, obj: &ObjId) -> Option<When> {

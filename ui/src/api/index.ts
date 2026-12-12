@@ -26,6 +26,7 @@ export type {
   DiscoveryMode,
   ErrorCode,
   Item_Serialize as Item,
+  ItemPage_Serialize as ItemPage,
   Kind,
   LogLine,
   PairingEnd,
@@ -35,6 +36,7 @@ export type {
   Snapshot_Serialize as Snapshot,
   StartupStatus_Serialize as StartupStatus,
   StoredItem_Serialize as StoredItem,
+  TaskStatus,
   StoredAddr,
   When_Serialize as When,
 } from "./bindings";

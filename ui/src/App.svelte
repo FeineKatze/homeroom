@@ -5,6 +5,8 @@
   import { api, backendKind, toAppError, type Snapshot } from "./api";
 
   let snapshot = $state<Snapshot>();
+  let tasks = $state(0);
+  let events = $state(0);
   let error = $state("");
   /** The data could not be opened at all. */
   let startupFailed = $state(false);
@@ -18,7 +20,10 @@
         return;
       }
       const today = new Date().toLocaleDateString("sv"); // YYYY-MM-DD, local
-      snapshot = await api.commands.snapshot(today);
+      const inTwoWeeks = new Date(Date.now() + 14 * 86_400_000).toLocaleDateString("sv");
+      tasks = (await api.commands.listTasks(today, null, null, "open", 0, 1)).total;
+      events = (await api.commands.listEvents(today, inTwoWeeks, 0, 1)).total;
+      snapshot = await api.commands.snapshot();
       error = "";
     } catch (e) {
       error = toAppError(e).message;
@@ -46,8 +51,8 @@
     {/if}
   {:else if snapshot}
     <p>
-      Placeholder. {backendKind} backend: {snapshot.name}, {snapshot.tasks.length} tasks,
-      {snapshot.events.length} events, {snapshot.peers.length} peers.
+      Placeholder. {backendKind} backend: {snapshot.name}, {tasks} open tasks, {events} events in
+      two weeks, {snapshot.peers.length} peers.
     </p>
   {:else}
     <p>Loading…</p>

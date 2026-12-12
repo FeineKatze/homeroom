@@ -6,7 +6,14 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	snapshot: (today: string, options?: InvokeOptions) => __TAURI_INVOKE<Snapshot_Serialize>("snapshot", { today }, options),
+	snapshot: (options?: InvokeOptions) => __TAURI_INVOKE<Snapshot_Serialize>("snapshot", undefined, options),
+	/**
+	 * A page of tasks: those due from `from` to `to`, or without both, the ones
+	 * current on `today`.
+	 */
+	listTasks: (today: string, from: string | null, to: string | null, status: TaskStatus, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<ItemPage_Serialize>("list_tasks", { today, from, to, status, offset, limit }, options),
+	/** A page of the events between two dates. */
+	listEvents: (from: string, to: string, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<ItemPage_Serialize>("list_events", { from, to, offset, limit }, options),
 	logLines: (options?: InvokeOptions) => __TAURI_INVOKE<LogLine[]>("log_lines", undefined, options),
 	/** `due` is wall-clock time in zone `tz`, as the date and time inputs give it. */
 	addTask: (title: string, due: string | null, rrule: string | null, tz: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_task", { title, due, rrule, tz }, options),
@@ -112,7 +119,7 @@ export type DiscoveryMode =
 "known";
 
 /**  What went wrong. Codes are part of the UI API: add, never rename. */
-export type ErrorCode = "empty_title" | "empty_name" | "invalid_date" | "unknown_time_zone" | "invalid_rrule" | "date_required" | "end_before_start" | "invalid_input" | "invalid_address" | "not_found" | "not_repeating" | "not_an_occurrence" | "repeating_task" | "newer_data" | "unknown_peer" | "peer_revoked" | "network_unavailable" | "peer_unreachable" | "connection_rejected" | "invalid_pairing_code" | "own_pairing_code" | "pairing_timeout" | "pairing_rejected" | "keystore_unavailable" | "key_missing" | "data_damaged" | "storage" | 
+export type ErrorCode = "empty_title" | "empty_name" | "invalid_date" | "unknown_time_zone" | "invalid_rrule" | "date_required" | "end_before_start" | "invalid_input" | "invalid_range" | "invalid_address" | "not_found" | "not_repeating" | "not_an_occurrence" | "repeating_task" | "newer_data" | "unknown_peer" | "peer_revoked" | "network_unavailable" | "peer_unreachable" | "connection_rejected" | "invalid_pairing_code" | "own_pairing_code" | "pairing_timeout" | "pairing_rejected" | "keystore_unavailable" | "key_missing" | "data_damaged" | "storage" | 
 /**  Anything not expected to happen. */
 "internal";
 
@@ -137,6 +144,23 @@ this_device: boolean } |
 
 /**  One line of the agenda: a one-off record, or one occurrence of a series. */
 export type Item = Item_Serialize | Item_Deserialize;
+
+/**  Part of a list. */
+export type ItemPage = ItemPage_Serialize | ItemPage_Deserialize;
+
+/**  Part of a list. */
+export type ItemPage_Deserialize = {
+	items: Item_Deserialize[],
+	/**  How many there are in all, not only on this page. */
+	total: number,
+};
+
+/**  Part of a list. */
+export type ItemPage_Serialize = {
+	items: Item_Serialize[],
+	/**  How many there are in all, not only on this page. */
+	total: number,
+};
 
 /**  One line of the agenda: a one-off record, or one occurrence of a series. */
 export type Item_Deserialize = {
@@ -267,8 +291,6 @@ export type Snapshot_Deserialize = {
 	name: string,
 	port: number,
 	discovery: DiscoveryMode,
-	tasks: Item_Deserialize[],
-	events: Item_Deserialize[],
 	peers: PeerStatus_Deserialize[],
 	pairing_active: boolean,
 	/**  Another device revoked this one: nothing will sync with it again. */
@@ -282,8 +304,6 @@ export type Snapshot_Serialize = {
 	name: string,
 	port: number,
 	discovery: DiscoveryMode,
-	tasks: Item_Serialize[],
-	events: Item_Serialize[],
 	peers: PeerStatus_Serialize[],
 	pairing_active: boolean,
 	/**  Another device revoked this one: nothing will sync with it again. */
@@ -344,6 +364,8 @@ export type StoredItem_Serialize = {
 	/**  Only tasks that do not repeat are done as a whole. */
 	done: boolean,
 };
+
+export type TaskStatus = "all" | "open" | "done";
 
 export type When = When_Serialize | When_Deserialize;
 

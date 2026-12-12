@@ -5,7 +5,8 @@ import { dateKey } from "./time";
 
 const { commands } = mockBackend;
 const today = dateKey(new Date());
-const events = async () => (await commands.snapshot(today)).events;
+const later = dateKey(new Date(Date.now() + 60 * 86_400_000));
+const events = async () => (await commands.listEvents(today, later, 0, 500)).items;
 
 beforeAll(() => controls.latency(0));
 
@@ -35,4 +36,16 @@ test("an edit changes only what it names", async () => {
   expect(after.title).toBe("Orthodontist");
   expect(after.when).toEqual(before.when);
   expect(after.end).toEqual(before.end);
+});
+
+test("lists come in pages over a range", async () => {
+  const all = await commands.listEvents(today, later, 0, 500);
+  const second = await commands.listEvents(today, later, 2, 2);
+  expect(second.total).toBe(all.total);
+  expect(second.items).toEqual(all.items.slice(2, 4));
+  await expect(commands.listEvents(later, today, 0, 10)).rejects.toMatchObject({
+    code: "invalid_range",
+  });
+  const open = await commands.listTasks(today, null, null, "open", 0, 500);
+  expect(open.items.some((i) => i.done)).toBe(false);
 });

@@ -10,8 +10,9 @@ use std::{
 mod locale;
 
 use schoolsync_core::{
-    AppError, Change, Device, DiscoveryMode, ErrorCode, Event, Item, NewEvent, NewTask, Node,
-    NodeOptions, PeerStatus, RevokedDevice, StoredItem, When, secrets,
+    AppError, Change, Device, DiscoveryMode, ErrorCode, Event, Item, ItemPage, NewEvent, NewTask,
+    Node, NodeOptions, PageRequest, PeerStatus, RevokedDevice, StoredItem, TaskStatus, When,
+    secrets,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
@@ -21,6 +22,8 @@ macro_rules! commands {
     ($($with:tt)+) => {
         $($with)+![
             snapshot,
+            list_tasks,
+            list_events,
             log_lines,
             add_task,
             add_event,
@@ -141,8 +144,6 @@ struct Snapshot {
     name: String,
     port: u16,
     discovery: DiscoveryMode,
-    tasks: Vec<Item>,
-    events: Vec<Item>,
     peers: Vec<PeerStatus>,
     pairing_active: bool,
     /// Another device revoked this one: nothing will sync with it again.
@@ -169,23 +170,65 @@ fn format_locale() -> Option<String> {
 }
 
 #[tauri::command]
-fn snapshot(state: State<'_, AppState>, today: String) -> Result<Snapshot, AppError> {
+fn snapshot(state: State<'_, AppState>) -> Result<Snapshot, AppError> {
     let running = state.running()?;
     let settings = running.device.settings();
-    let agenda = running.device.agenda(&today).map_err(text)?;
     Ok(Snapshot {
         device_id: running.device.id().to_string(),
         name: settings.name,
         port: settings.port,
         discovery: settings.discovery,
-        tasks: agenda.tasks,
-        events: agenda.events,
         peers: running.node.as_ref().map(Node::peers).unwrap_or_default(),
         pairing_active: running.device.pairing_window_open(),
         this_device_revoked: running.device.this_device_revoked(),
         key_warning: running.device.data_key_warning(),
         network_error: running.node.as_ref().err().cloned(),
     })
+}
+
+/// A page of tasks: those due from `from` to `to`, or without both, the ones
+/// current on `today`.
+#[tauri::command]
+fn list_tasks(
+    state: State<'_, AppState>,
+    today: String,
+    from: Option<String>,
+    to: Option<String>,
+    status: TaskStatus,
+    offset: u32,
+    limit: u32,
+) -> Result<ItemPage, AppError> {
+    let running = state.running()?;
+    let range = match (from.as_deref(), to.as_deref()) {
+        (Some(from), Some(to)) => Some((from, to)),
+        (None, None) => None,
+        _ => {
+            return Err(AppError::new(
+                ErrorCode::InvalidRange,
+                "give both from and to, or neither",
+            ));
+        }
+    };
+    running
+        .device
+        .list_tasks(&today, range, status, PageRequest { offset, limit })
+        .map_err(text)
+}
+
+/// A page of the events between two dates.
+#[tauri::command]
+fn list_events(
+    state: State<'_, AppState>,
+    from: String,
+    to: String,
+    offset: u32,
+    limit: u32,
+) -> Result<ItemPage, AppError> {
+    let running = state.running()?;
+    running
+        .device
+        .list_events(&from, &to, PageRequest { offset, limit })
+        .map_err(text)
 }
 
 #[tauri::command]

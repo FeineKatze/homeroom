@@ -112,8 +112,6 @@ interface Snapshot {
   name: string;              // this device
   port: number;              // UDP
   discovery: DiscoveryMode;
-  tasks: Item[];
-  events: Item[];
   peers: PeerStatus[];       // empty if networking is off
   pairing_active: boolean;   // a code is waiting to be used
   this_device_revoked: boolean;  // another device shut this one out
@@ -130,24 +128,38 @@ interface LogLine { time: number; message: string; error: boolean }
 
 ### Reading
 
-#### `snapshot({ today: string }) → Snapshot`
+#### `snapshot() → Snapshot`
 
-The whole state. All platforms. `today` is the device's current date; it decides
-which occurrences are listed.
+Settings, peers and state, without the lists. All platforms.
 
-Errors: `invalid_date`.
+#### `list_tasks({ today, from, to, status, offset, limit }) → ItemPage`
 
-What the lists hold:
+```ts
+type TaskStatus = "all" | "open" | "done";
+interface ItemPage { items: Item[]; total: number }  // total: before paging
+```
 
-- **Tasks:** every one-off task, done or not. For a repeating task: unfinished
-  dates of the last 7 days, then the next date (and the one after it once that is
-  done). Looks up to 800 days ahead. Cancelled dates are absent.
-- **Events:** every one-off event, past ones included. For a repeating event: the
-  next 5 dates within 60 days, from `today`.
-- **Order:** events by start time. Tasks in creation order, a series' dates
-  together (**⚠ 3**).
+- **Without a range** (`from` and `to` both `null`): what is current on `today`.
+  Every one-off task, done or not; for a repeating task the unfinished dates of
+  the last 7 days, then the next date (and the one after it once that is done),
+  looking up to 800 days ahead.
+- **With a range** (both dates, inclusive): everything due in it, **every** date
+  of a repeating task included. Undated tasks are left out.
 
-There is no paging. After years of use both lists are long (**⚠ 4**).
+Sorted by due time, undated last; equal ones by creation. Cancelled dates are
+absent. `limit` is 1 to 500.
+
+Errors: `invalid_date`, `invalid_range` (backwards, over 1100 days, only one end,
+or a bad `limit`).
+
+#### `list_events({ from, to, offset, limit }) → ItemPage`
+
+Every event touching the range, inclusive, by start time: one that began earlier
+and is still going on is included, and every date of a repeating event. Errors as
+above.
+
+Paging is by position, so a change between two pages can shift an entry. After
+`tasks_changed`, fetch the visible pages again.
 
 #### `log_lines() → LogLine[]`
 
@@ -363,6 +375,7 @@ unknown code like `internal`.
 | `end_before_start` | |
 | `invalid_input` | a combination that makes no sense, such as an end for a task |
 | `invalid_address` | a typed peer address |
+| `invalid_range` | a list query's dates or page size |
 | `not_found` | no task or event with that ID |
 | `not_repeating`, `not_an_occurrence` | no such series, or no such date in it |
 | `repeating_task` | ticked as a whole instead of by date |
@@ -449,14 +462,14 @@ The UI should then:
 2. `log_lines()`, then add the held lines not already in it, matching on
    `time` and `message` (**⚠ 16**).
 3. `format_locale()`.
-4. `snapshot({ today })`.
+4. `snapshot()`, and the lists the screen shows.
 
-The snapshot carries all initial state: settings, tasks, events and peers.
+The snapshot carries settings and peers; `list_tasks` and `list_events` the rest.
 
 ## Live updates
 
 Events say **that** something changed; they do not carry the new data. On any
-`core-event`, fetch a new `snapshot`.
+`core-event`, fetch `snapshot` and the visible lists again.
 
 Also fetch one:
 
@@ -484,8 +497,6 @@ These use web platform features directly.
 | ⚠ | Point |
 |---|---|
 | 2 | `end` for all-day events is inclusive by the old UI's and the expansion's convention; nothing states or enforces it. A timed end with an all-day start is accepted. |
-| 3 | Task order is by creation, not due date. |
-| 4 | All finished tasks and past events are returned every time. |
 | 5 | The recurrence rule of an existing series cannot be changed. |
 | 7 | `pair` cannot be cancelled or report progress. |
 | 11 | `peer_found.addr` is a joined string rather than a list. |

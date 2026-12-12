@@ -51,8 +51,6 @@ interface Snapshot {
   name: string;
   port: number;
   discovery: "lan" | "auto" | "known";
-  tasks: Item[];
-  events: Item[];
   peers: Peer[];
   pairing_active: boolean;
   network_error: AppError | null;
@@ -278,7 +276,12 @@ let shownPeers = "";
 let shownEvents = "";
 
 async function render() {
-  const s = await invoke<Snapshot>("snapshot", { today: today() });
+  const s = await invoke<Snapshot>("snapshot");
+  const page = { offset: 0, limit: 500 };
+  const list = (command: string, args: object) =>
+    invoke<{ items: Item[] }>(command, { ...page, ...args }).then((p) => p.items);
+  const taskList = await list("list_tasks", { today: today(), from: null, to: null, status: "all" });
+  const eventList = await list("list_events", { from: today(), to: inDays(60) });
   $("self").textContent = `${s.name} · ${s.device_id} · port ${s.port}`;
   $<HTMLSelectElement>("discovery").value = s.discovery;
   if (s.network_error) {
@@ -290,15 +293,15 @@ async function render() {
   $("key-warning").textContent = s.key_warning;
 
   // Rebuild lists only when they change, so focus and clicks are not lost.
-  const tasks = JSON.stringify(s.tasks);
+  const tasks = JSON.stringify(taskList);
   if (tasks !== shownTasks) {
     shownTasks = tasks;
-    $("tasks").replaceChildren(...s.tasks.map(taskItem));
+    $("tasks").replaceChildren(...taskList.map(taskItem));
   }
-  const events = JSON.stringify(s.events);
+  const events = JSON.stringify(eventList);
   if (events !== shownEvents) {
     shownEvents = events;
-    $("events").replaceChildren(...s.events.map(eventItem));
+    $("events").replaceChildren(...eventList.map(eventItem));
   }
   // The timestamp bucket refreshes "5s ago" labels.
   const peers = JSON.stringify([s.peers, Math.floor(Date.now() / 10000)]);
@@ -352,7 +355,12 @@ const field = (id: string) => $<HTMLInputElement>(id);
 
 /** Today as a date input writes it, in local time. */
 function today(): string {
+  return inDays(0);
+}
+
+function inDays(days: number): string {
   const d = new Date();
+  d.setDate(d.getDate() + days);
   const two = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }

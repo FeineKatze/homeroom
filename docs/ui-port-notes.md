@@ -1,7 +1,8 @@
 # What to carry over from the old UI
 
 Behaviour in `legacy-ui/` worth keeping in the new UI. None of it is ported yet.
-Line numbers are those of the archived files. For what the backend does, see
+Line numbers are those of the files as first archived (commit f7a335d); since
+then the old UI has had small patches to keep up with the API. For what the backend does, see
 [ui-api.md](ui-api.md).
 
 ## Scanning a QR code
@@ -87,8 +88,8 @@ package (`legacy-ui/package.json`), which `ui/` does not have yet.
   (`main.ts:492-512`).
 - **Errors stay in the form**, not in the passing banner (`showJoinError`,
   `main.ts:478`), and the code stays filled in. For "could not reach" or "timed
-  out" it adds "Check that both devices are on the same network." This matches on
-  the error text (ui-api.md ⚠1).
+  out" it adds "Check that both devices are on the same network." In the new UI,
+  decide by the error code: `peer_unreachable` or `pairing_timeout`.
 
 ## Peers
 
@@ -125,7 +126,7 @@ package (`legacy-ui/package.json`), which `ui/` does not have yet.
   `expanded`, `main.ts:182`). Svelte's keyed `{#each}` does most of this; key
   occurrences by `id` **and** `date`.
 - After a command, take a new snapshot rather than editing local state. Not every
-  change sends an event (`run`, `main.ts:83`; ui-api.md ⚠10).
+  change sends an event (`run`, `main.ts:83`).
 
 ## Android and web view workarounds
 

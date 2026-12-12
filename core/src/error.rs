@@ -21,6 +21,7 @@ pub enum ErrorCode {
     DateRequired,
     EndBeforeStart,
     InvalidInput,
+    InvalidRange,
     InvalidAddress,
     // Records.
     NotFound,
