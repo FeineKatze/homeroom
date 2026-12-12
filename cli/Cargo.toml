@@ -1,10 +1,10 @@
 [package]
-name = "schoolsync-cli"
+name = "school-cli"
 version.workspace = true
 edition.workspace = true
 
 [[bin]]
-name = "schoolsync"
+name = "homeroom-cli"
 path = "src/main.rs"
 
 [dependencies]

@@ -27,7 +27,7 @@ jobs:
       - name: Test core and CLI
         run: cargo test --locked
       - name: Build CLI
-        run: cargo build --release --locked -p schoolsync-cli
+        run: cargo build --release --locked -p school-cli
       - name: Build app
         working-directory: app
         run: |
@@ -38,7 +38,7 @@ jobs:
           name: linux
           if-no-files-found: error
           path: |
-            target/release/schoolsync
+            target/release/homeroom-cli
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage
 
@@ -53,7 +53,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build CLI
-        run: cargo build --release --locked -p schoolsync-cli
+        run: cargo build --release --locked -p school-cli
       - name: Build app
         working-directory: app
         run: |
@@ -64,7 +64,7 @@ jobs:
           name: windows
           if-no-files-found: error
           path: |
-            target/release/schoolsync.exe
+            target/release/homeroom-cli.exe
             target/release/bundle/nsis/*.exe
 
   android:

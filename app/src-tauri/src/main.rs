@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    schoolsync_app_lib::run()
+    school_app_lib::run()
 }

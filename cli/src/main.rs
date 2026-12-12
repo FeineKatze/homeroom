@@ -9,7 +9,7 @@ use schoolsync_core::{
 };
 
 #[derive(Parser)]
-#[command(name = "schoolsync", about = "Peer-to-peer task sync (prototype)")]
+#[command(name = "homeroom-cli", about = "Homeroom without a window")]
 struct Args {
     /// Where identity, peers and tasks are stored.
     #[arg(long, global = true)]
@@ -125,7 +125,7 @@ async fn main() -> Result<()> {
 
     let data_dir = match &args.data_dir {
         Some(d) => d.clone(),
-        None => directories::ProjectDirs::from("dev", "schoolsync", "schoolsync")
+        None => directories::ProjectDirs::from("io.github", "feinekatze", "schoolapp")
             .context("no home directory; pass --data-dir")?
             .data_dir()
             .to_path_buf(),
@@ -317,7 +317,7 @@ async fn pair_code(device: Arc<Device>, options: NodeOptions) -> Result<()> {
             // Most likely `run` owns the port. It reads the pairing window from
             // the data directory, so we only need to create the code.
             eprintln!("{e:#}");
-            eprintln!("Assuming `schoolsync run` is active; it will accept the pairing.");
+            eprintln!("Assuming `homeroom-cli run` is active; it will accept the pairing.");
             let options = NodeOptions {
                 client_only: true,
                 ..options
@@ -326,7 +326,7 @@ async fn pair_code(device: Arc<Device>, options: NodeOptions) -> Result<()> {
         }
     };
     println!("{}", node.pairing_code()?);
-    eprintln!("On the other device: schoolsync pair <code>   (valid for 5 minutes, once)");
+    eprintln!("On the other device: homeroom-cli pair <code>   (valid for 5 minutes, once)");
 
     if serving {
         let wait = async {

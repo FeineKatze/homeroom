@@ -1,21 +1,21 @@
-# SchoolSync (prototype)
+# Homeroom
 
-Proof of concept for peer-to-peer sync between paired devices, for a later
-school/productivity app. No server, no account: devices pair once, then sync a
-task list directly over the LAN or over Tailscale.
+A school app (tasks and calendar) with no server and no account: paired devices
+sync directly, over the LAN or Tailscale. Built on a sync prototype whose results
+are in [docs/prototype/](docs/prototype/).
 
 | Directory | What it is |
 |---|---|
 | `core/` | All logic: identity, pairing, discovery, transport, sync, storage. No UI dependencies. |
-| `cli/` | `schoolsync`, a headless front end for testing. |
+| `cli/` | `homeroom-cli`, a headless front end for testing. |
 | `app/` | Tauri 2 app (desktop + Android) with a plain HTML/TypeScript frontend. |
 
 ## Quick start: two instances on one machine
 
 ```sh
 cargo build
-alias a='target/debug/schoolsync --data-dir /tmp/ss-a --loopback'
-alias b='target/debug/schoolsync --data-dir /tmp/ss-b --loopback'
+alias a='target/debug/homeroom-cli --data-dir /tmp/ss-a --loopback'
+alias b='target/debug/homeroom-cli --data-dir /tmp/ss-b --loopback'
 
 a --port 47601 init --name alpha
 b --port 47602 init --name beta
@@ -94,7 +94,7 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
 
 `scripts/build-all.sh` builds Linux, Windows and the Android APK into `out/`
 (or name one: `scripts/build-all.sh android`), once the tools below are
-installed. See `docs/testing-walkthrough.md` for testing on real devices.
+installed. See `docs/prototype/testing-walkthrough.md` for testing on real devices.
 
 ### Linux (Arch)
 
@@ -102,17 +102,17 @@ installed. See `docs/testing-walkthrough.md` for testing on real devices.
 sudo pacman -S --needed rust nodejs npm base-devel webkit2gtk-4.1 \
     openssl libappindicator-gtk3 librsvg
 
-cargo build --release          # CLI: target/release/schoolsync
+cargo build --release          # CLI: target/release/homeroom-cli
 cargo test                     # core and CLI
 
 cd app
 npm install
 npm run tauri dev              # run with hot reload
-npm run tauri build -- --no-bundle   # target/release/schoolsync-app
+npm run tauri build -- --no-bundle   # target/release/homeroom
 ```
 
 A second app instance on the same machine:
-`SCHOOLSYNC_DATA_DIR=/tmp/ss-app2 SCHOOLSYNC_PORT=47700 target/release/schoolsync-app`
+`SCHOOLAPP_DATA_DIR=/tmp/ss-app2 SCHOOLAPP_PORT=47700 target/release/homeroom`
 
 If you run a firewall, allow UDP 47600 (sync) and UDP 5353 (mDNS), e.g.
 `sudo ufw allow 47600/udp && sudo ufw allow 5353/udp`.
@@ -128,14 +128,14 @@ rustup default stable
 rustup target add x86_64-pc-windows-gnu
 export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
 
-cargo build --release --target x86_64-pc-windows-gnu -p schoolsync-cli
+cargo build --release --target x86_64-pc-windows-gnu -p school-cli
 
 cd app && npm install
 npm run tauri build -- --target x86_64-pc-windows-gnu --no-bundle
 ```
 
 Output is in `target/x86_64-pc-windows-gnu/release/`. Copy
-`schoolsync-app.exe` **and `WebView2Loader.dll`** to the Windows machine
+`homeroom.exe` **and `WebView2Loader.dll`** to the Windows machine
 (Windows 10/11 already has the WebView2 runtime). Allow the app through the
 Windows firewall when asked, on private networks.
 
@@ -172,10 +172,10 @@ For an installer, build natively on Windows (MSVC build tools, Rust, Node):
 release APK needs your own key:
 
 ```sh
-keytool -genkeypair -v -keystore ~/schoolsync.jks -alias schoolsync \
+keytool -genkeypair -v -keystore ~/app.jks -alias app \
     -keyalg RSA -keysize 2048 -validity 10000
 npm run tauri android build -- --apk --target aarch64
-"$ANDROID_HOME"/build-tools/*/apksigner sign --ks ~/schoolsync.jks --out schoolsync.apk \
+"$ANDROID_HOME"/build-tools/*/apksigner sign --ks ~/app.jks --out homeroom.apk \
     src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
 ```
 
@@ -233,7 +233,7 @@ clients (guest and school networks often do).
    *Tailnet* on the receiving side).
 
 Without a second network, you can simulate blocked mDNS with the CLI:
-`schoolsync --no-mdns --discovery auto run` on both, plus `add-address`.
+`homeroom-cli --no-mdns --discovery auto run` on both, plus `add-address`.
 
 ### 3. Offline edits, then reconnect
 
@@ -254,7 +254,13 @@ directories and ports: LAN discovery, known address with mDNS disabled, auto
 fallback, offline merge across restarts, and TLS rejection of unpaired or
 unexpected certificates. The mDNS tests need multicast to work on the machine.
 
-## Known limits of the prototype
+## Changing the name
+
+`scripts/rename.sh "New Name"` changes the display name and program names. The
+app ID (`io.github.feinekatze.schoolapp`) does not contain the name, so data and
+pairings survive a rename. Internal names in `core/` still say `schoolsync`.
+
+## Known limits
 
 - Unpairing is one-sided: the other device keeps the entry and gets refused.
   Use *Revoke* for a lost or stolen device.

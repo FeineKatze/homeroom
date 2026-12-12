@@ -1,10 +1,10 @@
 [package]
-name = "schoolsync-app"
+name = "school-app"
 version.workspace = true
 edition.workspace = true
 
 [lib]
-name = "schoolsync_app_lib"
+name = "school_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

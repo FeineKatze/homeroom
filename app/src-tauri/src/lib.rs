@@ -298,7 +298,7 @@ fn default_name() -> String {
 
 fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
     // The environment variables allow a second instance on one machine.
-    let data_dir = match std::env::var_os("SCHOOLSYNC_DATA_DIR") {
+    let data_dir = match std::env::var_os("SCHOOLAPP_DATA_DIR") {
         Some(dir) => PathBuf::from(dir),
         None => app.path().app_data_dir()?,
     };
@@ -307,7 +307,7 @@ fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
         &default_name(),
         secrets::os_store(),
     )?);
-    if let Some(port) = std::env::var("SCHOOLSYNC_PORT")
+    if let Some(port) = std::env::var("SCHOOLAPP_PORT")
         .ok()
         .and_then(|p| p.parse().ok())
     {

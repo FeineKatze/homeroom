@@ -3411,7 +3411,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "schoolsync-app"
+name = "school-app"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -3427,7 +3427,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "schoolsync-cli"
+name = "school-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",

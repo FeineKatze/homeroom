@@ -1,4 +1,4 @@
-package dev.schoolsync.prototype
+package io.github.feinekatze.schoolapp
 
 import android.content.Context
 import android.content.pm.PackageManager
@@ -21,7 +21,7 @@ class MainActivity : TauriActivity() {
   override fun onResume() {
     super.onResume()
     val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-    val lock = multicastLock ?: wifi.createMulticastLock("schoolsync-mdns").also {
+    val lock = multicastLock ?: wifi.createMulticastLock("app-mdns").also {
       it.setReferenceCounted(false)
       multicastLock = it
     }

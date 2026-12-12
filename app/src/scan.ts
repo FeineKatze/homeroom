@@ -45,7 +45,7 @@ export function scanner(
           found(result.data);
           return;
         }
-        status("That QR code is not a SchoolSync pairing code.");
+        status("That QR code is not a pairing code from this app.");
       }
     }
     timer = window.setTimeout(scanFrame, 150);

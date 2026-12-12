@@ -1,8 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "SchoolSync",
+  "productName": "Homeroom",
+  "mainBinaryName": "homeroom",
   "version": "0.1.0",
-  "identifier": "dev.schoolsync.prototype",
+  "identifier": "io.github.feinekatze.schoolapp",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -10,7 +11,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "SchoolSync", "width": 960, "height": 720 }],
+    "windows": [{ "title": "Homeroom", "width": 960, "height": 720 }],
     "security": {
       "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
     }

@@ -29,10 +29,10 @@ build_test() {
 
 build_linux() {
     frontend || return
-    cargo build --release --locked -p schoolsync-cli || return
+    cargo build --release --locked -p school-cli || return
     (cd app && npm run tauri build -- --no-bundle) || return
     mkdir -p out/linux
-    cp "$target_dir/release/schoolsync" "$target_dir/release/schoolsync-app" out/linux/
+    cp "$target_dir/release/homeroom-cli" "$target_dir/release/homeroom" out/linux/
 }
 
 build_windows() {
@@ -41,10 +41,10 @@ build_windows() {
     have_std $t || need "Rust for Windows (rustup target add $t)" || return
     export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
     frontend || return
-    cargo build --release --locked --target $t -p schoolsync-cli || return
+    cargo build --release --locked --target $t -p school-cli || return
     (cd app && npm run tauri build -- --target $t --no-bundle) || return
     mkdir -p out/windows
-    cp "$target_dir/$t/release/"{schoolsync.exe,schoolsync-app.exe,WebView2Loader.dll} out/windows/
+    cp "$target_dir/$t/release/"{homeroom-cli.exe,homeroom.exe,WebView2Loader.dll} out/windows/
 }
 
 build_android() {
@@ -64,7 +64,7 @@ build_android() {
     (cd app && npm run tauri android build -- --debug --apk --target aarch64) || return
     mkdir -p out/android
     cp app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk \
-        out/android/schoolsync-debug.apk
+        out/android/homeroom-debug.apk
 }
 
 results=()
