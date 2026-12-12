@@ -16,6 +16,8 @@ pub mod discovery;
 pub mod doc;
 mod events;
 pub mod identity;
+#[cfg(test)]
+mod large;
 mod node;
 pub mod pairing;
 mod recur;

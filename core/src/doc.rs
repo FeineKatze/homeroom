@@ -287,11 +287,7 @@ impl TaskDoc {
             format!("{EXCEPTION_PREFIX}{id}:"),
             format!("{DONE_PREFIX}{id}:"),
         ];
-        let keys: Vec<String> = self
-            .doc
-            .keys(ROOT)
-            .filter(|key| per_date.iter().any(|p| key.starts_with(p)))
-            .collect();
+        let keys: Vec<String> = per_date.iter().flat_map(|p| self.keys_with(p)).collect();
         for key in keys {
             self.doc.delete(ROOT, key)?;
         }
@@ -356,17 +352,27 @@ impl TaskDoc {
 
     /// The first occurrence time and rule of a repeating task or event.
     fn series(&self, id: &str) -> Result<(When, String)> {
-        self.tasks()
-            .into_iter()
-            .filter(|t| t.id == id)
-            .find_map(|t| t.due.zip(t.rrule))
-            .or_else(|| {
-                self.events()
-                    .into_iter()
-                    .filter(|e| e.id == id)
-                    .find_map(|e| Some((e.start, e.rrule?)))
-            })
+        let task = self.record(TASK_PREFIX, id).ok().and_then(|obj| {
+            let rule = self.string(&obj, "rrule")?;
+            Some((self.due(&obj)?, rule))
+        });
+        let event = || {
+            let obj = self.record(EVENT_PREFIX, id).ok()?;
+            let span: Span = serde_json::from_str(&self.string(&obj, "time")?).ok()?;
+            Some((span.start, self.string(&obj, "rrule")?))
+        };
+        task.or_else(event)
             .ok_or_else(|| anyhow!("nothing repeating with id {id}"))
+    }
+
+    /// Root keys starting with `prefix`, without looking at the others.
+    fn keys_with(&self, prefix: &str) -> Vec<String> {
+        // Keys are sorted, so they are all next to each other.
+        self.doc
+            .map_range(ROOT, prefix.to_string()..)
+            .map(|item| item.key.to_string())
+            .take_while(|key| key.starts_with(prefix))
+            .collect()
     }
 
     fn check_occurrence(&self, id: &str, date: Date) -> Result<()> {
@@ -488,8 +494,8 @@ impl TaskDoc {
 impl Records for TaskDoc {
     fn exceptions(&self, id: &str) -> Vec<(Date, Exception)> {
         let prefix = format!("{EXCEPTION_PREFIX}{id}:");
-        self.doc
-            .keys(ROOT)
+        self.keys_with(&prefix)
+            .into_iter()
             .filter_map(|key| {
                 let date = key.strip_prefix(&prefix)?.parse().ok()?;
                 let json = self.string(&ROOT, &key)?;

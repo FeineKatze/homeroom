@@ -2,7 +2,7 @@
 
 A school app (tasks and calendar) with no server and no account: paired devices
 sync directly, over the LAN or Tailscale. Built on a sync prototype whose results
-are in [docs/prototype/](docs/prototype/).
+are in [docs/prototype/](docs/prototype/). Device checks: [docs/testing-homeroom.md](docs/testing-homeroom.md).
 
 | Directory | What it is |
 |---|---|
@@ -262,6 +262,26 @@ parsing) and integration tests that start real nodes with separate data
 directories and ports: LAN discovery, known address with mDNS disabled, auto
 fallback, offline merge across restarts, and TLS rejection of unpaired or
 unexpected certificates. The mDNS tests need multicast to work on the machine.
+
+## Large documents
+
+Synthetic school data: per year 600 tasks, 200 appointments, 30 weekly lessons
+with exceptions and 3 daily habits ticked off. Measured on the Linux PC in a
+release build; a phone will be slower and has not been measured.
+
+| Years | Tasks | Events | File | Save | Load | List | One edit | First sync | Largest message |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 603 | 230 | 26 KiB | 2ms | 9ms | 28ms | 2ms | 32 KiB | 29 KiB |
+| 3 | 1809 | 690 | 75 KiB | 6ms | 28ms | 86ms | 7ms | 95 KiB | 85 KiB |
+| 5 | 3015 | 1150 | 126 KiB | 8ms | 33ms | 121ms | 10ms | 159 KiB | 143 KiB |
+
+"List" is working out what to show, which happens on every refresh. The frame
+limit for a message is 16 MiB. Real titles compress less well than these, and
+edits from several devices add history. To repeat the measurement:
+
+```sh
+cargo test --release -p schoolsync-core large -- --ignored --nocapture
+```
 
 ## Changing the name
 
