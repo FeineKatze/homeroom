@@ -1,6 +1,7 @@
 //! A device's local state. Everything here works without a network.
 
 use std::{
+    collections::HashSet,
     path::Path,
     sync::{Mutex, MutexGuard},
     time::SystemTime,
@@ -14,6 +15,7 @@ use crate::{
     discovery::DiscoveryMode,
     doc::{Task, TaskDoc},
     identity::{Fingerprint, Identity},
+    revoke::Revocation,
     store::{DOC_FILE, PendingPairing, Settings, Store, TrustedPeer},
 };
 
@@ -35,6 +37,7 @@ pub struct Device {
     events: broadcast::Sender<Event>,
     /// Bumped on every document change; sync sessions watch it.
     changed: watch::Sender<u64>,
+    revoked: Mutex<HashSet<Fingerprint>>,
 }
 
 impl Device {
@@ -60,13 +63,21 @@ impl Device {
             let stamp = stamp(&path);
             (identity, DocState { doc, stamp })
         };
-        Ok(Self {
+        let revoked = store
+            .revoked()?
+            .iter()
+            .map(|hex| Fingerprint::from_hex(hex))
+            .collect::<Result<_>>()?;
+        let device = Self {
             identity,
             store,
             doc: Mutex::new(doc),
             events: broadcast::channel(256).0,
             changed: watch::channel(0).0,
-        })
+            revoked: Mutex::new(revoked),
+        };
+        device.apply_revocations();
+        Ok(device)
     }
 
     pub fn id(&self) -> &str {
@@ -177,6 +188,8 @@ impl Device {
     }
 
     fn notify_changed(&self) {
+        // First, so that sessions woken below no longer trust revoked peers.
+        self.apply_revocations();
         self.changed.send_modify(|v| *v += 1);
         self.emit(Event::TasksChanged);
     }
@@ -214,6 +227,80 @@ impl Device {
         Ok(())
     }
 
+    // --- revocation -------------------------------------------------------
+
+    fn revoked_set(&self) -> MutexGuard<'_, HashSet<Fingerprint>> {
+        self.revoked.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn is_revoked(&self, fp: Fingerprint) -> bool {
+        self.revoked_set().contains(&fp)
+    }
+
+    /// Revoke a paired device for every device sharing this document. It
+    /// cannot be paired again unless it creates a new identity.
+    pub fn revoke_peer(&self, id: &str) -> Result<()> {
+        let peer = self
+            .peer(id)
+            .ok_or_else(|| anyhow!("no paired peer with id {id}"))?;
+        let target = Fingerprint::from_hex(&peer.fingerprint)?;
+        let revocation = Revocation::sign(&self.identity, target, crate::now_ms())?;
+        {
+            let mut state = self.doc();
+            state.doc.add_revocation(&revocation)?;
+            self.persist(&mut state)?;
+        }
+        self.notify_changed();
+        Ok(())
+    }
+
+    /// Act on revocations in the document that we have not seen yet.
+    fn apply_revocations(&self) {
+        let entries = self.doc().doc.revocations();
+        let mut new = Vec::new();
+        for entry in entries {
+            match entry.verify() {
+                Ok((target, _)) if !self.is_revoked(target) => new.push(target),
+                Ok(_) => {}
+                Err(e) => tracing::warn!("ignoring a revocation: {e:#}"),
+            }
+        }
+        if new.is_empty() {
+            return;
+        }
+        self.revoked_set().extend(new.iter().copied());
+        if new.contains(&self.identity.fingerprint) {
+            self.emit(Event::Error {
+                message: "this device has been revoked by another device".into(),
+            });
+        }
+        let hex: Vec<String> = new.iter().map(|f| f.to_hex()).collect();
+        let removed = self.store.add_revoked(&hex).and_then(|()| {
+            self.store.update_peers(|peers| {
+                let (gone, kept) = std::mem::take(peers)
+                    .into_iter()
+                    .partition::<Vec<_>, _>(|p| hex.contains(&p.fingerprint));
+                *peers = kept;
+                gone
+            })
+        });
+        match removed {
+            Ok(gone) => {
+                for p in gone {
+                    self.emit(Event::Revoked {
+                        peer_id: p.id,
+                        name: p.name,
+                    });
+                    self.emit(Event::PeersChanged);
+                }
+            }
+            // Still refused: the in-memory set is checked on every connection.
+            Err(e) => self.emit(Event::Error {
+                message: format!("saving revocation: {e:#}"),
+            }),
+        }
+    }
+
     // --- peers ------------------------------------------------------------
 
     pub fn peers(&self) -> Vec<TrustedPeer> {
@@ -233,6 +320,9 @@ impl Device {
     }
 
     pub(crate) fn peer_by_fingerprint(&self, fp: Fingerprint) -> Option<TrustedPeer> {
+        if self.is_revoked(fp) {
+            return None;
+        }
         let hex = fp.to_hex();
         self.peers().into_iter().find(|p| p.fingerprint == hex)
     }
@@ -247,6 +337,9 @@ impl Device {
 
     /// Add a peer, or replace it if it was paired before.
     pub(crate) fn trust_peer(&self, mut peer: TrustedPeer) -> Result<()> {
+        if self.is_revoked(Fingerprint::from_hex(&peer.fingerprint)?) {
+            return Err(anyhow!("{} has been revoked", peer.name));
+        }
         self.store.update_peers(|peers| {
             if let Some(i) = peers.iter().position(|p| p.id == peer.id) {
                 peer.keep_knowledge_of(&peers[i]);

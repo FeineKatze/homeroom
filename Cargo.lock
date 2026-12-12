@@ -3227,6 +3227,7 @@ dependencies = [
  "mdns-sd",
  "quinn",
  "rcgen",
+ "ring",
  "rustls",
  "serde",
  "serde_json",

@@ -178,6 +178,11 @@ fn remove_peer(state: State<'_, AppState>, peer_id: String) -> Result<(), String
     state.device.remove_peer(&peer_id).map_err(text)
 }
 
+#[tauri::command]
+fn revoke_peer(state: State<'_, AppState>, peer_id: String) -> Result<(), String> {
+    state.device.revoke_peer(&peer_id).map_err(text)
+}
+
 /// Retry unreachable peers now.
 #[tauri::command]
 fn refresh(state: State<'_, AppState>) {
@@ -290,6 +295,7 @@ pub fn run() {
             add_address,
             remove_address,
             remove_peer,
+            revoke_peer,
             refresh,
         ])
         .run(tauri::generate_context!())

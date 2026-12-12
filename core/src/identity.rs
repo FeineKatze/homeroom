@@ -61,7 +61,7 @@ impl Identity {
         )
     }
 
-    fn from_parts(cert_der: Vec<u8>, key_der: Vec<u8>) -> Result<Self> {
+    pub(crate) fn from_parts(cert_der: Vec<u8>, key_der: Vec<u8>) -> Result<Self> {
         Ok(Self {
             device_id: device_id_of_cert(&cert_der)?,
             fingerprint: Fingerprint::of_cert(&cert_der),
@@ -93,6 +93,24 @@ impl Identity {
                 Ok(id)
             }
         }
+    }
+
+    /// ECDSA signature with the identity key.
+    pub(crate) fn sign(&self, message: &[u8]) -> Result<Vec<u8>> {
+        use ring::signature::{
+            ECDSA_P256_SHA256_ASN1_SIGNING, ECDSA_P384_SHA384_ASN1_SIGNING, EcdsaKeyPair,
+        };
+        let rng = ring::rand::SystemRandom::new();
+        // Which curve depends on the rcgen version that created the identity.
+        let key = EcdsaKeyPair::from_pkcs8(&ECDSA_P384_SHA384_ASN1_SIGNING, &self.key_der, &rng)
+            .or_else(|_| {
+                EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &self.key_der, &rng)
+            })
+            .map_err(|e| anyhow!("identity key: {e}"))?;
+        let signature = key
+            .sign(&rng, message)
+            .map_err(|_| anyhow!("signing failed"))?;
+        Ok(signature.as_ref().to_vec())
     }
 
     pub fn cert(&self) -> CertificateDer<'static> {

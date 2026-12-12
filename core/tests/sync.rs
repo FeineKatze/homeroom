@@ -269,6 +269,82 @@ async fn a_newer_peer_is_not_synced() {
     node_b.shutdown().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revoked_device_is_rejected() {
+    let a = TestDevice::new("alpha", DiscoveryMode::Lan);
+    let b = TestDevice::new("beta", DiscoveryMode::Lan);
+    let node_a = a.start(true).await;
+    let node_b = b.start(true).await;
+    pair(&node_a, &node_b).await;
+    wait_until("connection", || online(&node_a) && online(&node_b)).await;
+
+    a.device.revoke_peer(b.device.id()).unwrap();
+    a.device.add_task("after revocation", None).unwrap();
+
+    assert!(a.device.peers().is_empty());
+    wait_until("disconnect", || !online(&node_b)).await;
+    let a_addr: SocketAddr = a.loopback().parse().unwrap();
+    let error = raw_connect(&b.device, &a.device, a_addr).await.unwrap_err();
+    assert!(
+        matches!(&error, quinn::ConnectionError::ConnectionClosed(_)),
+        "expected a TLS alert, got {error:?}"
+    );
+    // A new pairing code does not let it back in.
+    let code = node_a.pairing_code().unwrap();
+    assert!(node_b.pair(&code).await.is_err());
+    assert!(a.device.peers().is_empty());
+    assert!(b.titles().is_empty(), "nothing may reach a revoked device");
+
+    // Still refused after a restart.
+    node_a.shutdown().await;
+    let reopened = Device::open(a.dir.path(), "unused").unwrap();
+    assert!(reopened.is_revoked(b.device.identity.fingerprint));
+    node_b.shutdown().await;
+}
+
+/// A revokes T. C is never connected to A and only hears of it through B.
+#[tokio::test(flavor = "multi_thread")]
+async fn revocation_travels_through_a_third_device() {
+    let [a, b, c, t] =
+        ["alpha", "beta", "gamma", "target"].map(|name| TestDevice::new(name, DiscoveryMode::Lan));
+    let node_a = a.start(true).await;
+    let node_b = b.start(true).await;
+    let node_c = c.start(true).await;
+    let node_t = t.start(true).await;
+    for (shows, joins) in [
+        (&node_a, &node_b),
+        (&node_b, &node_c),
+        (&node_a, &node_t),
+        (&node_c, &node_t),
+    ] {
+        joins.pair(&shows.pairing_code().unwrap()).await.unwrap();
+    }
+    wait_until("C connected to T", || {
+        node_c
+            .peers()
+            .iter()
+            .any(|p| p.id == t.device.id() && p.online)
+    })
+    .await;
+    assert!(
+        c.device.peer(a.device.id()).is_none(),
+        "A and C are not paired"
+    );
+
+    a.device.revoke_peer(t.device.id()).unwrap();
+
+    wait_until("C drops T", || c.device.peer(t.device.id()).is_none()).await;
+    assert!(b.device.is_revoked(t.device.identity.fingerprint));
+    let c_addr: SocketAddr = c.loopback().parse().unwrap();
+    assert!(raw_connect(&t.device, &c.device, c_addr).await.is_err());
+    // The others are unaffected.
+    assert!(c.device.peer(b.device.id()).is_some());
+
+    for node in [node_a, node_b, node_c, node_t] {
+        node.shutdown().await;
+    }
+}
+
 /// Both sides edit while apart, restart from disk, and reconnect.
 #[tokio::test(flavor = "multi_thread")]
 async fn offline_edits_merge_on_reconnect() {

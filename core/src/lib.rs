@@ -18,6 +18,7 @@ mod events;
 pub mod identity;
 mod node;
 pub mod pairing;
+pub mod revoke;
 mod store;
 pub mod tls;
 mod wire;

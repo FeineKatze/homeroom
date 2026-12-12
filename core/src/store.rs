@@ -5,6 +5,7 @@
 //! exclusive file lock and files are replaced atomically.
 
 use std::{
+    collections::BTreeSet,
     fs::{self, File, OpenOptions},
     io::{ErrorKind, Write},
     net::{IpAddr, SocketAddr},
@@ -24,6 +25,7 @@ pub(crate) const DOC_FILE: &str = "tasks.automerge";
 const SETTINGS_FILE: &str = "settings.json";
 const PEERS_FILE: &str = "peers.json";
 const PAIRING_FILE: &str = "pairing.json";
+const REVOKED_FILE: &str = "revoked.json";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -192,6 +194,19 @@ impl Store {
         let result = f(&mut peers);
         self.write_json(PEERS_FILE, &peers)?;
         Ok(result)
+    }
+
+    /// Fingerprints revoked so far. Kept apart from the document, so that
+    /// removing an entry there cannot undo a revocation.
+    pub fn revoked(&self) -> Result<BTreeSet<String>> {
+        Ok(self.read_json(REVOKED_FILE)?.unwrap_or_default())
+    }
+
+    pub fn add_revoked(&self, fingerprints: &[String]) -> Result<()> {
+        let _lock = self.lock()?;
+        let mut all = self.revoked()?;
+        all.extend(fingerprints.iter().cloned());
+        self.write_json(REVOKED_FILE, &all)
     }
 
     pub fn pending_pairing(&self) -> Result<Option<PendingPairing>> {

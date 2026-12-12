@@ -72,8 +72,10 @@ enum Command {
     Delete { id: String },
     /// Add an address to try for a peer, as host or host:port.
     AddAddress { peer: String, address: String },
-    /// Unpair a device.
+    /// Unpair a device, on this device only.
     RemovePeer { peer: String },
+    /// Permanently shut a device out, on every paired device.
+    Revoke { peer: String },
     /// Sync until interrupted, logging what happens.
     Run,
 }
@@ -196,6 +198,11 @@ async fn main() -> Result<()> {
         Command::RemovePeer { peer } => {
             let peer = resolve(&peer, device.peers().into_iter().map(|p| p.id))?;
             device.remove_peer(&peer)?;
+        }
+        Command::Revoke { peer } => {
+            let peer = resolve(&peer, device.peers().into_iter().map(|p| p.id))?;
+            device.revoke_peer(&peer)?;
+            println!("Revoked. The others learn of it when they next sync with this device.");
         }
         Command::Run => {
             eprintln!("device {} ({})", device.settings().name, device.id());

@@ -42,6 +42,7 @@ without a network.
 | `peers` | Paired devices, their addresses and last sync. |
 | `add-task <title> [--due D]`, `list`, `done <id> [--undo]`, `delete <id>` | Tasks. These work while `run` is active; it picks the change up. |
 | `add-address <peer> <host[:port]>`, `remove-peer <peer>` | An ID prefix is enough. |
+| `revoke <peer>` | Shut a lost device out of every paired device, permanently. |
 | `run` | Sync until Ctrl-C, logging events. `RUST_LOG=schoolsync_core=debug` for more. |
 
 Flags: `--data-dir`, `--port` and `--discovery {lan,auto,known}` (both saved in
@@ -56,6 +57,10 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
   sides prove they know the secret with an HMAC over both fingerprints and fresh
   nonces. Codes work once, expire after 5 minutes, and die after 5 wrong
   guesses.
+- **Revocation.** *Revoke* writes a signed entry into the shared document.
+  Each device that receives it forgets the revoked peer and refuses it during
+  the TLS handshake. It spreads only as devices sync, and any paired device can
+  revoke any other. A revoked device keeps the data it already had.
 - **Transport.** QUIC on UDP port **47600** by default, TLS 1.3 with mutual
   authentication against pinned fingerprints. Unpaired certificates are refused
   during the handshake. (While a pairing code is active, unknown certificates
@@ -236,6 +241,9 @@ unexpected certificates. The mDNS tests need multicast to work on the machine.
 ## Known limits of the prototype
 
 - Unpairing is one-sided: the other device keeps the entry and gets refused.
+  Use *Revoke* for a lost or stolen device.
+- There is no owner device. A stolen device that has not been revoked yet can
+  revoke your others.
 - Anyone who sees a pairing code can use it first, within its 5 minutes.
 - mDNS announces the device ID and certificate fingerprint to the local network.
 - The private key and tasks are stored unencrypted in the app data directory.

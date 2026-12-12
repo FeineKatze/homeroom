@@ -41,6 +41,11 @@ pub enum Event {
         peer_id: String,
         name: String,
     },
+    /// A paired device was revoked, here or elsewhere, and is now refused.
+    Revoked {
+        peer_id: String,
+        name: String,
+    },
     /// The task list changed (locally or by sync).
     TasksChanged,
     /// The set of paired peers or their addresses changed.
@@ -73,6 +78,7 @@ impl fmt::Display for Event {
             }
             Self::SyncStarted { name, .. } => write!(f, "sync with {name} started"),
             Self::SyncFinished { name, .. } => write!(f, "sync with {name} finished"),
+            Self::Revoked { name, .. } => write!(f, "{name} was revoked and removed"),
             Self::TasksChanged => f.write_str("tasks changed"),
             Self::PeersChanged => f.write_str("peers changed"),
             Self::Info { message } => f.write_str(message),

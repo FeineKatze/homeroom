@@ -14,15 +14,18 @@ use automerge::{
 use data_encoding::HEXLOWER;
 use serde::{Deserialize, Serialize};
 
-use crate::now_ms;
+use crate::{now_ms, revoke::Revocation};
 
 const TASK_PREFIX: &str = "task:";
+const REVOKE_PREFIX: &str = "revoke:";
 const SCHEMA_KEY: &str = "schema_version";
 
 /// The newest document layout this build understands. Raise it whenever an
 /// older build would misread or damage what a newer one writes. A document
 /// without the field is version 1.
-pub const SCHEMA_VERSION: u32 = 1;
+///
+/// * 2: signed revocations, which older builds would not enforce.
+pub const SCHEMA_VERSION: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Task {
@@ -113,6 +116,28 @@ impl TaskDoc {
     pub(crate) fn set_schema_version(&mut self, version: u32) {
         self.doc.put(ROOT, SCHEMA_KEY, i64::from(version)).unwrap();
         self.doc.commit();
+    }
+
+    /// Allowed even on a document from a newer build: it is about safety.
+    pub fn add_revocation(&mut self, revocation: &Revocation) -> Result<()> {
+        let key = format!("{REVOKE_PREFIX}{}", revocation.key_suffix()?);
+        self.doc
+            .put(ROOT, key, serde_json::to_string(revocation)?)?;
+        self.stamp_schema()?;
+        self.doc.commit();
+        Ok(())
+    }
+
+    /// Entries as written. The caller must verify them.
+    pub fn revocations(&self) -> Vec<Revocation> {
+        self.doc
+            .keys(ROOT)
+            .filter(|k| k.starts_with(REVOKE_PREFIX))
+            .filter_map(|k| {
+                let text = self.doc.get(ROOT, k).ok()??.0.as_str()?.to_string();
+                serde_json::from_str(&text).ok()
+            })
+            .collect()
     }
 
     pub fn add(&mut self, title: &str, due: Option<&str>) -> Result<Task> {

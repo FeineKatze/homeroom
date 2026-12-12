@@ -143,15 +143,20 @@ function peerItem(peer: Peer) {
     await run("add_address", { peerId: peer.id, address });
   };
 
-  const unpair = el("button", { className: "link", textContent: "Unpair" });
-  unpair.onclick = () => {
-    // Two clicks: window.confirm is not available in every web view.
-    if (unpair.dataset.armed) run("remove_peer", { peerId: peer.id });
-    else {
-      unpair.dataset.armed = "1";
-      unpair.textContent = "Click again to unpair";
-    }
+  // Two clicks: window.confirm is not available in every web view.
+  const confirmed = (label: string, warning: string, command: string) => {
+    const button = el("button", { className: "link", textContent: label });
+    button.onclick = () => {
+      if (button.dataset.armed) run(command, { peerId: peer.id });
+      else {
+        button.dataset.armed = "1";
+        button.textContent = warning;
+      }
+    };
+    return button;
   };
+  const unpair = confirmed("Unpair", "Click again to unpair (this device only)", "remove_peer");
+  const revoke = confirmed("Revoke", "Click again: permanent, on all devices", "revoke_peer");
 
   const details = el(
     "details",
@@ -159,7 +164,7 @@ function peerItem(peer: Peer) {
     el("summary", { className: "muted", textContent: "Addresses" }),
     addresses,
     form,
-    unpair,
+    el("div", { className: "row" }, unpair, revoke),
   );
   details.ontoggle = () => (details.open ? expanded.add(peer.id) : expanded.delete(peer.id));
 

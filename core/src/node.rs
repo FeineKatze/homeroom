@@ -190,7 +190,8 @@ impl Node {
             // Strangers get through TLS only while a pairing code is active,
             // and then only the pairing protocol will talk to them.
             Arc::new(move |fp| {
-                device.peer_by_fingerprint(fp).is_some() || device.pairing_window_open()
+                !device.is_revoked(fp)
+                    && (device.peer_by_fingerprint(fp).is_some() || device.pairing_window_open())
             })
         };
         let server = if options.client_only {
@@ -502,6 +503,9 @@ impl Inner {
         let code = PairingCode::decode(code)?;
         if code.fingerprint == self.device.identity.fingerprint {
             bail!("that is this device's own pairing code");
+        }
+        if self.device.is_revoked(code.fingerprint) {
+            bail!("that device has been revoked");
         }
         let candidates = code
             .addresses
@@ -939,6 +943,12 @@ impl Inner {
 
         loop {
             changes.borrow_and_update();
+            // Checked before anything is sent: a change that revokes or
+            // unpairs this peer must not reach it.
+            if self.device.peer(peer_id).is_none() {
+                conn.close(CLOSE_REMOVED.into(), b"unpaired");
+                return Ok(());
+            }
             while let Some(m) = self
                 .device
                 .with_doc_for_sync(|d| Ok((false, d.generate_sync_message(&mut state))))?
@@ -974,11 +984,13 @@ impl Inner {
 
             tokio::select! {
                 message = incoming.recv() => match message {
-                    Some(Ok(Message::Sync(bytes))) => {
+                    Some(Ok(Message::Sync(bytes))) if self.device.peer(peer_id).is_some() => {
                         self.device.with_doc_for_sync(|d| {
                             Ok((d.receive_sync_message(&mut state, &bytes)?, ()))
                         })?;
                     }
+                    // Ignore it; the top of the loop closes the connection.
+                    Some(Ok(Message::Sync(_))) => {}
                     Some(Ok(Message::Hello(info))) => self.update_peer_info(peer_id, &info)?,
                     Some(Err(e)) => return Err(e),
                     None => return Ok(()),
