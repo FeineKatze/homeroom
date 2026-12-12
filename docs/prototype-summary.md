@@ -24,22 +24,32 @@ cross it. This is not an app fault, but school and home networks can be split
 the same way. Tailscale, or adding the laptop's address by hand on the phone,
 should get across it (neither was tried in that setup).
 
-## Automated tests (`cargo test`, 24 passing)
+### Later checks
 
-**Unit (15)**
+- **Three devices** synced.
+- **Tailscale on only some devices:** the phone first could not reach the PC,
+  because it had never received the PC's tailnet address: addresses were only
+  exchanged when connecting. Reconnecting on the LAN with Tailscale on fixed it.
+  Addresses are now also sent when they change, and pairing again keeps known
+  tailnet addresses. This fix has not yet been tried on the real devices.
+
+## Automated tests (`cargo test`, 27 passing)
+
+**Unit (17)**
 - Pairing: correct secret; wrong secret; forged proof; proof bound to the
   certificates; code round trip; damaged codes.
 - Merge: tasks from two unrelated documents; concurrent offline edits;
   same-field conflict converges; delete beats edit; save and load.
-- Addresses: tailnet ranges; manual address parsing; `tailscale status`
+- Addresses: pairing again keeps tailnet and typed addresses; tailnet ranges; manual address parsing; `tailscale status`
   parsing, including logged out.
 
-**Integration (9)**, real nodes in one process with separate data directories:
+**Integration (10)**, real nodes in one process with separate data directories:
 - LAN discovery, pairing, live add, toggle and delete, events.
 - Known address with mDNS off; LAN-only mode does not dial it.
 - Auto mode falls back after the startup delay.
 - Auto mode redials at once after a dropped connection.
 - Offline edits merge after restart.
+- A change to a device's details reaches a connected peer.
 - A change from a second process on the same data directory is synced.
 - TLS rejects unpaired and unexpected certificates, and removed peers.
 - A pairing code works once; five wrong guesses kill it.
@@ -52,7 +62,6 @@ mocked backend.
 - **Windows:** confirmed working on a laptop; the three scenarios were not run
   one by one there.
 - **GitHub Actions:** linted, never run.
-- **Three or more devices**, including changes passing through a middle device.
 - **Large documents** or long histories.
 - **Android versions** other than the one phone; whether it ran Android 17,
   with the local network permission, is not recorded.

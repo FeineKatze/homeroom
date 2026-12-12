@@ -35,6 +35,8 @@ use crate::{
 
 const SERVER_NAME: &str = "schoolsync.local";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+/// How often a session checks whether our name or addresses changed.
+const INFO_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_PAIRING_FAILURES: u32 = 5;
 const CLOSE_NORMAL: u32 = 0;
@@ -377,10 +379,18 @@ impl Inner {
         incoming: quinn::Incoming,
         remote: SocketAddr,
     ) -> Result<()> {
-        let conn = timeout(CONNECT_TIMEOUT, incoming)
+        let conn = match timeout(CONNECT_TIMEOUT, incoming)
             .await
             .context("TLS handshake timed out")?
-            .context("rejected")?;
+        {
+            Ok(conn) => conn,
+            // A dialer racing several addresses gives up on all but one.
+            Err(e) if abandoned(&e) => {
+                tracing::debug!("{remote} abandoned a connection attempt");
+                return Ok(());
+            }
+            Err(e) => return Err(e).context("rejected"),
+        };
         let cert = tls::peer_certificate(&conn)?;
         let fingerprint = Fingerprint::of_cert(&cert);
         match tls::alpn_of(&conn).as_deref() {
@@ -846,6 +856,25 @@ impl Inner {
         Ok(())
     }
 
+    /// Store what a connected peer says about itself.
+    fn update_peer_info(&self, peer_id: &str, info: &DeviceInfo) -> Result<()> {
+        let Some(old) = self.device.peer(peer_id) else {
+            return Ok(());
+        };
+        let mut new = old.clone();
+        new.name = info.name.clone();
+        new.update_addresses(&info.addresses, info.port);
+        if new.name != old.name || new.addresses != old.addresses {
+            self.device.update_peer(peer_id, |p| {
+                p.name = new.name;
+                p.port = new.port;
+                p.addresses = new.addresses;
+            })?;
+            self.device.emit(Event::PeersChanged);
+        }
+        Ok(())
+    }
+
     /// Run Automerge's sync protocol until the connection ends. The same loop
     /// covers the initial catch-up and pushing later changes live.
     async fn sync(
@@ -869,6 +898,12 @@ impl Inner {
                 }
             }
         });
+
+        // Addresses change while connected, e.g. when Tailscale is switched
+        // on, and the peer needs them for after this connection is gone. The
+        // first tick is immediate.
+        let mut info_check = tokio::time::interval(INFO_CHECK_INTERVAL);
+        let mut sent_info = None;
 
         let mut state = sync::State::new();
         let mut changes = self.device.watch_changes();
@@ -923,11 +958,18 @@ impl Inner {
                             Ok((d.receive_sync_message(&mut state, &bytes)?, ()))
                         })?;
                     }
-                    Some(Ok(Message::Hello(_))) => bail!("unexpected second hello"),
+                    Some(Ok(Message::Hello(info))) => self.update_peer_info(peer_id, &info)?,
                     Some(Err(e)) => return Err(e),
                     None => return Ok(()),
                 },
                 changed = changes.changed() => changed?,
+                _ = info_check.tick() => {
+                    let info = self.my_info();
+                    if sent_info.as_ref() != Some(&info) {
+                        Message::Hello(info.clone()).write(&mut send).await?;
+                        sent_info = Some(info);
+                    }
+                }
                 _ = conn.closed() => return Ok(()),
             }
         }
@@ -942,6 +984,16 @@ async fn read_hello(recv: &mut quinn::RecvStream) -> Result<DeviceInfo> {
         Message::Hello(info) => Ok(info),
         Message::Sync(_) => bail!("peer skipped hello"),
     }
+}
+
+/// Did the other side drop the attempt on purpose, as opposed to a TLS or
+/// network failure?
+fn abandoned(error: &quinn::ConnectionError) -> bool {
+    matches!(
+        error,
+        quinn::ConnectionError::ConnectionClosed(c)
+            if c.error_code == quinn::TransportErrorCode::APPLICATION_ERROR
+    )
 }
 
 fn closed_with(conn: &quinn::Connection, code: u32) -> bool {

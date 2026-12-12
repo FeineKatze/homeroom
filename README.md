@@ -197,9 +197,10 @@ clients (guest and school networks often do).
 ### 2. mDNS blocked or different networks, Tailscale fallback
 
 1. Install Tailscale on both devices and sign in to the same tailnet.
-2. Pair while Tailscale is running on both (or let them connect once on a LAN
-   afterwards), so each stores the other's `tailnet:` address. Check under
-   *Addresses* in the Devices panel.
+2. Pair them, or let paired devices connect on a LAN, while Tailscale is running
+   on both, so each stores the other's `tailnet:` address. Switching Tailscale on
+   during a connection is enough; the address arrives within a few seconds. Check
+   under *Addresses* in the Devices panel before going on.
 3. Set Discovery to **Auto** on both.
 4. Separate them: turn off Wi-Fi on the phone so it uses mobile data, with
    Tailscale still on.

@@ -14,7 +14,7 @@ const KIND_SYNC: u8 = 1;
 const KIND_PAIRING: u8 = 2;
 
 /// What a device tells a peer about itself.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceInfo {
     pub name: String,
     /// Port it listens on.
@@ -24,7 +24,8 @@ pub struct DeviceInfo {
 }
 
 pub(crate) enum Message {
-    /// First message in both directions on a sync connection.
+    /// First message in both directions on a sync connection, and sent again
+    /// whenever the contents change.
     Hello(DeviceInfo),
     /// An Automerge sync protocol message.
     Sync(Vec<u8>),

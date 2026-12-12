@@ -76,6 +76,16 @@ pub struct TrustedPeer {
 }
 
 impl TrustedPeer {
+    /// When pairing again, keep what the old entry knew that the new one
+    /// cannot: typed addresses, and tailnet addresses if Tailscale happens to
+    /// be off right now.
+    pub(crate) fn keep_knowledge_of(&mut self, old: &TrustedPeer) {
+        self.manual_addresses = old.manual_addresses.clone();
+        let ips: Vec<IpAddr> = self.addresses.iter().map(|a| a.addr.ip()).collect();
+        self.addresses = old.addresses.clone();
+        self.update_addresses(&ips, self.port);
+    }
+
     /// Replace the stored addresses with a fresh list from the peer.
     ///
     /// Old tailnet addresses are kept if the new list has none: the peer may
@@ -222,4 +232,53 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
         fs::rename(&tmp, path)
     };
     write().with_context(|| format!("writing {}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn peer(ips: &[&str]) -> TrustedPeer {
+        let mut p = TrustedPeer {
+            id: "p".into(),
+            name: "phone".into(),
+            fingerprint: String::new(),
+            port: 47600,
+            addresses: Vec::new(),
+            manual_addresses: Vec::new(),
+            last_sync: None,
+            last_path: None,
+            last_addr: None,
+        };
+        let ips: Vec<IpAddr> = ips.iter().map(|i| i.parse().unwrap()).collect();
+        p.update_addresses(&ips, 47600);
+        p
+    }
+
+    fn addrs(p: &TrustedPeer) -> Vec<String> {
+        p.addresses
+            .iter()
+            .map(|a| a.addr.ip().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn pairing_again_keeps_tailnet_and_manual_addresses() {
+        let mut old = peer(&["192.168.1.2", "100.64.0.7"]);
+        old.manual_addresses.push("10.0.0.9".into());
+
+        let mut again = peer(&["10.42.0.5"]);
+        again.keep_knowledge_of(&old);
+
+        assert_eq!(addrs(&again), ["10.42.0.5", "100.64.0.7"]);
+        assert_eq!(again.manual_addresses, ["10.0.0.9"]);
+    }
+
+    #[test]
+    fn newer_tailnet_addresses_replace_old_ones() {
+        let old = peer(&["100.64.0.7"]);
+        let mut again = peer(&["100.64.0.8"]);
+        again.keep_knowledge_of(&old);
+        assert_eq!(addrs(&again), ["100.64.0.8"]);
+    }
 }

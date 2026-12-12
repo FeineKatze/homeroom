@@ -209,6 +209,27 @@ async fn auto_mode_redials_known_addresses_at_once_after_a_drop() {
     node_b.shutdown().await;
 }
 
+/// What a peer says about itself is resent when it changes. A name change
+/// stands in for an address change, which a test cannot cause.
+#[tokio::test(flavor = "multi_thread")]
+async fn changes_reach_a_connected_peer() {
+    let a = TestDevice::new("alpha", DiscoveryMode::Lan);
+    let b = TestDevice::new("beta", DiscoveryMode::Lan);
+    let node_a = a.start(true).await;
+    let node_b = b.start(true).await;
+    pair(&node_a, &node_b).await;
+    wait_until("connection", || online(&node_a) && online(&node_b)).await;
+
+    a.device
+        .update_settings(|s| s.name = "renamed".into())
+        .unwrap();
+    wait_until("new name", || node_b.peers()[0].name == "renamed").await;
+    assert!(online(&node_b));
+
+    node_a.shutdown().await;
+    node_b.shutdown().await;
+}
+
 /// Both sides edit while apart, restart from disk, and reconnect.
 #[tokio::test(flavor = "multi_thread")]
 async fn offline_edits_merge_on_reconnect() {

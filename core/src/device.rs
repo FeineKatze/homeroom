@@ -248,7 +248,7 @@ impl Device {
     pub(crate) fn trust_peer(&self, mut peer: TrustedPeer) -> Result<()> {
         self.store.update_peers(|peers| {
             if let Some(i) = peers.iter().position(|p| p.id == peer.id) {
-                peer.manual_addresses = std::mem::take(&mut peers[i].manual_addresses);
+                peer.keep_knowledge_of(&peers[i]);
                 peers[i] = peer;
             } else {
                 peers.push(peer);
