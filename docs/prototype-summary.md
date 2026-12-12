@@ -34,24 +34,55 @@ should get across it (neither was tried in that setup).
   Addresses are now also sent when they change, and pairing again keeps known
   tailnet addresses. Confirmed working on the three real devices.
 
-## Since the first device tests
+## Built since the first device tests
 
-- Schema version (now 3) in the document and handshake.
-- Device revocation: signed entries, refused at the TLS layer.
-- Private key in the OS keystore, migrating existing key files.
-- `tailscale status` discovery works without stored addresses.
-- Tasks and events with UTC instant, IANA zone and optional RRULE.
+| Area | What |
+|---|---|
+| Versions | Schema version (now 3) in the document and handshake |
+| Revocation | Signed entries, refused at the TLS layer, spread through other devices |
+| Keys | Private key in the OS keystore; existing key files are migrated |
+| Discovery | `tailscale status` works without stored addresses; `probe-tailscale` |
+| Data | Tasks and events with UTC instant, IANA zone, optional RRULE |
+| QR | Scanning on Android with `jsQR`; pasting still works; desktop shows the code |
+| UI | Events section, optional task date, HH/MM boxes on desktop, system date format, two-line lists, pairing errors beside the button |
+| Log | A repeatedly rejected connection is reported once per ten minutes |
+| Tools | `scripts/build-all.sh` for Linux, Windows and Android |
 
-All of this passed on the real devices with `docs/testing-walkthrough.md`, apart
-from the restart checks. QR scanning on Android came afterwards and is covered
-by `docs/testing-round-2.md`.
+## Checked on real devices (PC, Android phone, Windows laptop)
 
-## Automated tests (`cargo test`, 48 passing)
+| Check | Result |
+|---|---|
+| Upgrade keeps identity and pairings | Passed |
+| Key in the OS keystore | Passed on all three |
+| Camera in the Android web view, including permission denied | Passed |
+| Tasks and events sync; time zone change | Passed |
+| LAN, offline merge, hand-over through a middle device | Passed |
+| Tailscale fallback (about 10 s) and `probe-tailscale` | Passed |
+| Revocation, including through the PC, and re-adding the laptop | Passed |
+| QR scan, cancel, pasting | Passed |
+| Laptop shows a code, phone scans it | Scanned; pairing timed out because the devices were on different networks |
+| Optional dates, time entry, two-line lists, clearing on cancel, pairing error | Passed |
+| Date format | Windows passed (day/month/year) |
 
-**Unit (33):** pairing handshake and codes; merging of tasks and events; schema
-versions and read-only newer data; revocation signatures; key storage,
+## Still to check
+
+- **Restarting** each device with the key in the keystore (walkthrough part 4).
+- **Linux date format** after setting `LC_TIME` to `de_DE.UTF-8`.
+- **Android date format:** it follows the phone's language, which showed
+  month/day/year. Not tried with a German setting.
+- **Latest change:** HH/MM limits and scrolling to the camera (commit `a055688`).
+- **Scanning an unrelated QR code** (tested only with a generated one).
+- **One log line per rejected device** after a revocation.
+- **Windows:** the first three network scenarios were never run one by one.
+- **GitHub Actions:** linted, never run.
+- **Large documents** or long histories.
+
+## Automated tests (`cargo test --workspace`, 49 passing)
+
+**Core unit (33):** pairing handshake and codes; merging of tasks and events;
+schema versions and read-only newer data; revocation signatures; key storage,
 migration and locked keystores (against a fake store); times, zones and RRULE
-syntax; address and Tailscale parsing.
+syntax; address and Tailscale parsing; holding back repeated log lines.
 
 **Integration (15):** real nodes with separate data directories: LAN discovery
 and live sync; known addresses; auto fallback at startup and after a drop;
@@ -59,13 +90,20 @@ offline merge across restarts; changes through a middle device; newer peers not
 synced; revocation, including through a third device; discovery from a stand-in
 `tailscale status` alone; TLS rejection; single-use pairing codes.
 
-## Not tested
+**App (1):** reading the system's locale name. The UI was checked with throwaway
+scripts that are not in the repository.
 
-- QR scanning on a real device, and restarting with the key in the keystore.
-- **Windows:** confirmed working on a laptop; the three scenarios were not run
-  one by one there.
-- **GitHub Actions:** linted, never run.
-- **Large documents** or long histories.
+## Important to know
+
+- **Update all devices together.** Builds with different schema versions do not
+  sync.
+- **The keystore must be unlocked** for the app to start once the key is in it.
+- **Both devices must reach each other to pair:** same network, or Tailscale.
+  Guest, hotspot and router networks are often separate.
+- **The testing files hold real IP addresses.** Remove them before publishing
+  the repository.
+- **Delete `~/schoolsync-backup`** if it still exists: it holds the private key
+  unencrypted.
 
 ## Carry over to the real app
 
