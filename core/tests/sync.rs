@@ -29,6 +29,19 @@ fn free_port() -> u16 {
         .port()
 }
 
+/// A node that was just shut down can hold its port a moment longer, so a
+/// restart on the same port may have to wait.
+async fn start_node(device: &Arc<Device>, options: NodeOptions) -> Node {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        match Node::start(device.clone(), options.clone()).await {
+            Ok(node) => return node,
+            Err(e) if Instant::now() > deadline => panic!("cannot start a node: {e:#}"),
+            Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+        }
+    }
+}
+
 struct TestDevice {
     dir: TempDir,
     device: Arc<Device>,
@@ -53,8 +66,8 @@ impl TestDevice {
     }
 
     async fn start_with_delay(&self, mdns: bool, fallback_delay: Duration) -> Node {
-        Node::start(
-            self.device.clone(),
+        start_node(
+            &self.device,
             NodeOptions {
                 mdns,
                 tailscale_cli: None,
@@ -64,7 +77,6 @@ impl TestDevice {
             },
         )
         .await
-        .unwrap()
     }
 
     fn titles(&self) -> Vec<String> {
@@ -447,8 +459,8 @@ async fn tailscale_status_alone_finds_a_peer() {
     )
     .unwrap();
     let command = vec!["sh".to_string(), script.display().to_string()];
-    let node_b = Node::start(
-        b.device.clone(),
+    let node_b = start_node(
+        &b.device,
         NodeOptions {
             mdns: false,
             tailscale_cli: Some(command),
@@ -456,8 +468,7 @@ async fn tailscale_status_alone_finds_a_peer() {
             ..NodeOptions::default()
         },
     )
-    .await
-    .unwrap();
+    .await;
 
     assert_eq!(
         node_b.probe_tailscale(a.device.id()).await.unwrap(),
