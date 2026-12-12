@@ -4,17 +4,11 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "dev": "npm --prefix ../ui run dev",
+    "build": "npm --prefix ../ui run build",
     "tauri": "tauri"
   },
-  "dependencies": {
-    "@tauri-apps/api": "^2.13.0",
-    "jsqr": "^1.4.0"
-  },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.13.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "@tauri-apps/cli": "^2.13.0"
   }
 }

@@ -16,7 +16,8 @@ slug() { tr 'A-Z ' 'a-z-' <<<"$1"; }
 
 files=(
     app/src-tauri/tauri.conf.json
-    app/index.html
+    ui/index.html
+    legacy-ui/index.html
     app/src-tauri/gen/android/app/src/main/res/values/strings.xml
     cli/Cargo.toml
     cli/src/main.rs

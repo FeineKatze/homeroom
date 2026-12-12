@@ -5,6 +5,7 @@
 #   scripts/build-all.sh android             just one (or several)
 #   scripts/build-all.sh test linux          run the tests first
 #
+# UI=legacy builds the archived frontend in legacy-ui/ instead of ui/.
 # Honours ANDROID_HOME, NDK_HOME and JAVA_HOME if set.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -19,8 +20,18 @@ need() {
     return 1
 }
 
+ui_dir=ui
+config=()
+if [ "${UI:-}" = legacy ]; then
+    ui_dir=legacy-ui
+    config=(--config "$root/legacy-ui/tauri.legacy.conf.json")
+fi
+
 frontend() {
-    (cd app && { [ -d node_modules ] || npm ci; })
+    local dir
+    for dir in app "$ui_dir"; do
+        (cd "$dir" && { [ -d node_modules ] || npm ci; }) || return
+    done
 }
 
 build_test() {
@@ -30,7 +41,7 @@ build_test() {
 build_linux() {
     frontend || return
     cargo build --release --locked -p school-cli || return
-    (cd app && npm run tauri build -- --no-bundle) || return
+    (cd app && npm run tauri build -- --no-bundle "${config[@]}") || return
     mkdir -p out/linux
     cp "$target_dir/release/homeroom-cli" "$target_dir/release/homeroom" out/linux/
 }
@@ -42,7 +53,7 @@ build_windows() {
     export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
     frontend || return
     cargo build --release --locked --target $t -p school-cli || return
-    (cd app && npm run tauri build -- --target $t --no-bundle) || return
+    (cd app && npm run tauri build -- --target $t --no-bundle "${config[@]}") || return
     mkdir -p out/windows
     cp "$target_dir/$t/release/"{homeroom-cli.exe,homeroom.exe,WebView2Loader.dll} out/windows/
 }
@@ -61,7 +72,7 @@ build_android() {
         need "nothing, but stop 'tauri android dev' first: it holds the build lock" || return
     fi
     frontend || return
-    (cd app && npm run tauri android build -- --debug --apk --target aarch64) || return
+    (cd app && npm run tauri android build -- --debug --apk --target aarch64 "${config[@]}") || return
     mkdir -p out/android
     cp app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk \
         out/android/homeroom-debug.apk

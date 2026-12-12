@@ -32,6 +32,7 @@ jobs:
         working-directory: app
         run: |
           npm ci
+          npm ci --prefix ../ui
           npm run tauri build -- --bundles deb,appimage
       - uses: actions/upload-artifact@v7
         with:
@@ -58,6 +59,7 @@ jobs:
         working-directory: app
         run: |
           npm ci
+          npm ci --prefix ../ui
           npm run tauri build -- --bundles nsis
       - uses: actions/upload-artifact@v7
         with:
@@ -88,6 +90,7 @@ jobs:
         run: |
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           npm ci
+          npm ci --prefix ../ui
           npm run tauri android build -- --debug --apk --target aarch64
       - uses: actions/upload-artifact@v7
         with:

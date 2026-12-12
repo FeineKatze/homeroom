@@ -8,7 +8,9 @@ are in [docs/prototype/](docs/prototype/). Device checks: [docs/testing-homeroom
 |---|---|
 | `core/` | All logic: identity, pairing, discovery, transport, sync, storage. No UI dependencies. |
 | `cli/` | `homeroom-cli`, a headless front end for testing. |
-| `app/` | Tauri 2 app (desktop + Android) with a plain HTML/TypeScript frontend. |
+| `app/` | The Tauri 2 shell (desktop + Android). |
+| `ui/` | The new frontend, being built. A placeholder for now. |
+| `legacy-ui/` | The old plain HTML/TypeScript frontend, kept for reference. `UI=legacy scripts/build-all.sh` builds the app with it. |
 
 ## Quick start: two instances on one machine
 
@@ -115,7 +117,7 @@ cargo build --release          # CLI: target/release/homeroom-cli
 cargo test                     # core and CLI
 
 cd app
-npm install
+npm install && npm install --prefix ../ui
 npm run tauri dev              # run with hot reload
 npm run tauri build -- --no-bundle   # target/release/homeroom
 ```
@@ -139,7 +141,7 @@ export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
 
 cargo build --release --target x86_64-pc-windows-gnu -p school-cli
 
-cd app && npm install
+cd app && npm install && npm install --prefix ../ui
 npm run tauri build -- --target x86_64-pc-windows-gnu --no-bundle
 ```
 
@@ -170,7 +172,7 @@ For an installer, build natively on Windows (MSVC build tools, Rust, Node):
    ```
 4. Build and install:
    ```sh
-   cd app && npm install
+   cd app && npm install && npm install --prefix ../ui
    npm run tauri android build -- --debug --apk --target aarch64
    adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
    ```
