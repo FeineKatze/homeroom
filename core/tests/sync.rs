@@ -230,6 +230,45 @@ async fn changes_reach_a_connected_peer() {
     node_b.shutdown().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_newer_peer_is_not_synced() {
+    let a = TestDevice::new("alpha", DiscoveryMode::Lan);
+    let b = TestDevice::new("beta", DiscoveryMode::Lan);
+    a.device.add_task("from the future", None).unwrap();
+    let node_a = Node::start(
+        a.device.clone(),
+        NodeOptions {
+            tailscale_cli: false,
+            include_loopback: true,
+            schema_version: schoolsync_core::doc::SCHEMA_VERSION + 1,
+            ..NodeOptions::default()
+        },
+    )
+    .await
+    .unwrap();
+    let node_b = b.start(true).await;
+    let mut events = b.device.subscribe();
+    pair(&node_a, &node_b).await;
+
+    wait_until("warning", || {
+        node_b.peers().iter().any(|p| p.online && p.newer_format)
+    })
+    .await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(
+        b.titles().is_empty(),
+        "must not take data from a newer peer"
+    );
+    let mut warned = false;
+    while let Ok(e) = events.try_recv() {
+        warned |= matches!(e, Event::Error { message } if message.contains("data format"));
+    }
+    assert!(warned);
+
+    node_a.shutdown().await;
+    node_b.shutdown().await;
+}
+
 /// Both sides edit while apart, restart from disk, and reconnect.
 #[tokio::test(flavor = "multi_thread")]
 async fn offline_edits_merge_on_reconnect() {

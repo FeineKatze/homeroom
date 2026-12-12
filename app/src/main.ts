@@ -19,6 +19,7 @@ interface Peer {
   path: Path | null;
   addr: string | null;
   synced: boolean;
+  newer_format: boolean;
   last_sync: number | null;
   addresses: { addr: string; tailnet: boolean }[];
   manual_addresses: string[];
@@ -105,8 +106,13 @@ const drafts = new Map<string, string>();
 const expanded = new Set<string>();
 
 function peerItem(peer: Peer) {
+  const progress = peer.newer_format
+    ? " · not syncing: update this app"
+    : peer.synced
+      ? ""
+      : " · syncing…";
   const status = peer.online
-    ? `online via ${PATH_LABEL[peer.path!]} (${peer.addr})${peer.synced ? "" : " · syncing…"}`
+    ? `online via ${PATH_LABEL[peer.path!]} (${peer.addr})${progress}`
     : "offline";
   const last = peer.last_sync ? `last sync ${ago(peer.last_sync)}` : "never synced";
 

@@ -298,6 +298,7 @@ mod tests {
             name: name.into(),
             port: 47600,
             addresses: vec!["192.168.1.2".parse().unwrap()],
+            schema_version: 1,
         }
     }
 

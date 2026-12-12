@@ -17,6 +17,12 @@ use serde::{Deserialize, Serialize};
 use crate::now_ms;
 
 const TASK_PREFIX: &str = "task:";
+const SCHEMA_KEY: &str = "schema_version";
+
+/// The newest document layout this build understands. Raise it whenever an
+/// older build would misread or damage what a newer one writes. A document
+/// without the field is version 1.
+pub const SCHEMA_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Task {
@@ -69,6 +75,46 @@ impl TaskDoc {
         }
     }
 
+    /// The version of the newest build that has written to this document.
+    pub fn schema_version(&self) -> u32 {
+        // Devices that never synced each write the field, so take the highest
+        // of the conflicting values, not Automerge's arbitrary winner.
+        self.doc
+            .get_all(ROOT, SCHEMA_KEY)
+            .into_iter()
+            .flatten()
+            .filter_map(|(value, _)| value.as_i64())
+            .max()
+            .map_or(1, |v| v.clamp(1, u32::MAX as i64) as u32)
+    }
+
+    /// Fail if a newer build has written to this document.
+    pub fn check_writable(&self) -> Result<()> {
+        let found = self.schema_version();
+        if found > SCHEMA_VERSION {
+            return Err(anyhow!(
+                "the data is in format {found}, this app understands {SCHEMA_VERSION}: \
+                 update the app to make changes"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Record our version, as part of the change being made.
+    fn stamp_schema(&mut self) -> Result<()> {
+        let written = self.doc.get(ROOT, SCHEMA_KEY)?.is_some();
+        if !written || self.schema_version() < SCHEMA_VERSION {
+            self.doc.put(ROOT, SCHEMA_KEY, i64::from(SCHEMA_VERSION))?;
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_schema_version(&mut self, version: u32) {
+        self.doc.put(ROOT, SCHEMA_KEY, i64::from(version)).unwrap();
+        self.doc.commit();
+    }
+
     pub fn add(&mut self, title: &str, due: Option<&str>) -> Result<Task> {
         let mut random = [0u8; 8];
         getrandom::fill(&mut random).map_err(|e| anyhow!("random: {e}"))?;
@@ -85,6 +131,7 @@ impl TaskDoc {
         }
         self.doc.put(&obj, "created_at", now as i64)?;
         self.doc.put(&obj, "updated_at", now as i64)?;
+        self.stamp_schema()?;
         self.doc.commit();
 
         Ok(Task {
@@ -108,6 +155,7 @@ impl TaskDoc {
         let obj = self.task_obj(id)?;
         self.doc.put(&obj, "done", done)?;
         self.doc.put(&obj, "updated_at", now_ms() as i64)?;
+        self.stamp_schema()?;
         self.doc.commit();
         Ok(())
     }
@@ -116,6 +164,7 @@ impl TaskDoc {
         let obj = self.task_obj(id)?;
         self.doc.put(&obj, "title", title)?;
         self.doc.put(&obj, "updated_at", now_ms() as i64)?;
+        self.stamp_schema()?;
         self.doc.commit();
         Ok(())
     }
@@ -124,6 +173,7 @@ impl TaskDoc {
     pub fn delete(&mut self, id: &str) -> Result<()> {
         self.task_obj(id)?;
         self.doc.delete(ROOT, format!("{TASK_PREFIX}{id}"))?;
+        self.stamp_schema()?;
         self.doc.commit();
         Ok(())
     }
@@ -288,6 +338,22 @@ mod tests {
 
         assert!(a.tasks().is_empty());
         assert!(b.tasks().is_empty());
+    }
+
+    #[test]
+    fn schema_version_is_recorded_and_the_newest_wins() {
+        let mut a = TaskDoc::new();
+        assert_eq!(a.schema_version(), 1);
+        a.add("x", None).unwrap();
+        let mut b = TaskDoc::new();
+        b.set_schema_version(SCHEMA_VERSION + 1);
+
+        sync(&mut a, &mut b);
+
+        for doc in [&a, &b] {
+            assert_eq!(doc.schema_version(), SCHEMA_VERSION + 1);
+            assert!(doc.check_writable().is_err());
+        }
     }
 
     #[test]

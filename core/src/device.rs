@@ -147,6 +147,7 @@ impl Device {
     fn edit<R>(&self, f: impl FnOnce(&mut TaskDoc) -> Result<R>) -> Result<R> {
         let result = {
             let mut state = self.doc();
+            state.doc.check_writable()?;
             let result = f(&mut state.doc)?;
             self.persist(&mut state)?;
             result
@@ -321,4 +322,27 @@ impl Device {
 fn stamp(path: &Path) -> FileStamp {
     let meta = std::fs::metadata(path).ok()?;
     Some((meta.modified().ok()?, meta.len()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn newer_data_is_read_only() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let device = Device::open(dir.path(), "x").unwrap();
+        let task = device.add_task("written by us", None).unwrap();
+        device
+            .with_doc_for_sync(|d| {
+                d.set_schema_version(crate::doc::SCHEMA_VERSION + 1);
+                Ok((true, ()))
+            })
+            .unwrap();
+
+        assert!(device.add_task("no", None).is_err());
+        assert!(device.set_task_done(&task.id, true).is_err());
+        assert!(device.delete_task(&task.id).is_err());
+        assert_eq!(device.tasks().len(), 1);
+    }
 }

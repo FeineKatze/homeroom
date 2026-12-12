@@ -26,6 +26,7 @@ use crate::{
     discovery::{
         Candidate, DiscoveryMode, KnownAddressLocator, MdnsLocator, PeerLocator, parse_host_port,
     },
+    doc::SCHEMA_VERSION,
     identity::{Fingerprint, device_id_of_cert},
     pairing::{self, PairingCode, RespondError},
     store::{StoredAddr, TrustedPeer},
@@ -57,6 +58,8 @@ pub struct NodeOptions {
     /// Only make outgoing connections, from a random port. For one-off
     /// pairing while another process may own the configured port.
     pub client_only: bool,
+    /// The data format announced to peers. Only tests change it.
+    pub schema_version: u32,
     /// Additional discovery methods.
     pub extra_locators: Vec<Arc<dyn PeerLocator>>,
 }
@@ -69,6 +72,7 @@ impl Default for NodeOptions {
             include_loopback: false,
             fallback_delay: Duration::from_secs(5),
             client_only: false,
+            schema_version: SCHEMA_VERSION,
             extra_locators: Vec::new(),
         }
     }
@@ -86,6 +90,8 @@ pub struct PeerStatus {
     pub addr: Option<String>,
     /// Online and both sides have the same document.
     pub synced: bool,
+    /// Online, but nothing is synced because it uses a newer data format.
+    pub newer_format: bool,
     /// Unix milliseconds.
     pub last_sync: Option<u64>,
     pub addresses: Vec<StoredAddr>,
@@ -99,6 +105,7 @@ struct Session {
     remote: SocketAddr,
     initiated_by_us: bool,
     synced: bool,
+    newer_format: bool,
 }
 
 struct DialState {
@@ -296,6 +303,7 @@ impl Node {
                     path: s.map(|s| s.path),
                     addr: s.map(|s| s.remote.to_string()),
                     synced: s.is_some_and(|s| s.synced),
+                    newer_format: s.is_some_and(|s| s.newer_format),
                     id: p.id,
                     name: p.name,
                     last_sync: p.last_sync,
@@ -353,6 +361,7 @@ impl Inner {
             name: self.device.settings().name,
             port: self.port,
             addresses: local_ips(self.options.include_loopback),
+            schema_version: self.options.schema_version,
         }
     }
 
@@ -544,6 +553,7 @@ impl Inner {
             path: None,
             addr: None,
             synced: false,
+            newer_format: false,
             last_sync: None,
             addresses: peer.addresses,
             manual_addresses: peer.manual_addresses,
@@ -801,7 +811,9 @@ impl Inner {
             remote,
             initiated_by_us,
             synced: false,
+            newer_format: hello.schema_version > self.options.schema_version,
         };
+        let newer_format = session.newer_format;
         if !self.register(&peer_id, session) {
             conn.close(CLOSE_DUPLICATE.into(), b"duplicate");
             return Ok(());
@@ -826,6 +838,15 @@ impl Inner {
                 addr: remote.to_string(),
             });
             self.device.emit(Event::PeersChanged);
+            if newer_format {
+                self.error(format!(
+                    "not syncing with {name}: it uses data format {}, this app \
+                     understands {}. Update this app.",
+                    hello.schema_version, self.options.schema_version
+                ));
+                // Stay connected, so the peer shows as online with the reason.
+                return hold(recv).await;
+            }
             self.sync(&conn, send, recv, &peer_id, &name, serial).await
         }
         .await;
@@ -973,6 +994,13 @@ impl Inner {
                 _ = conn.closed() => return Ok(()),
             }
         }
+    }
+}
+
+/// Read and discard until the connection ends.
+async fn hold(mut recv: quinn::RecvStream) -> Result<()> {
+    loop {
+        Message::read(&mut recv).await?;
     }
 }
 

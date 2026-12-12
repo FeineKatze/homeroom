@@ -21,6 +21,14 @@ pub struct DeviceInfo {
     pub port: u16,
     /// Current interface addresses.
     pub addresses: Vec<IpAddr>,
+    /// Newest document layout it understands. Builds that predate the field
+    /// understand 1.
+    #[serde(default = "first_schema")]
+    pub schema_version: u32,
+}
+
+fn first_schema() -> u32 {
+    1
 }
 
 pub(crate) enum Message {
