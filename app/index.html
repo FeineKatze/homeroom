@@ -30,12 +30,18 @@
           <span class="when">
             From
             <input id="event-start-date" type="date" aria-label="Start date" />
-            <input id="event-start-time" class="time" aria-label="Start time (empty: all day)" />
+            <input id="event-start-time" type="time" aria-label="Start time (empty: all day)" />
+            <span id="event-start-hm" class="hm" hidden>
+              <input id="event-start-hour" inputmode="numeric" maxlength="2" placeholder="HH" aria-label="Start hour (empty: all day)" />:<input id="event-start-minute" inputmode="numeric" maxlength="2" placeholder="MM" aria-label="Start minute" />
+            </span>
           </span>
           <span class="when">
             to
             <input id="event-end-date" type="date" aria-label="End date (optional)" />
-            <input id="event-end-time" class="time" aria-label="End time (optional)" />
+            <input id="event-end-time" type="time" aria-label="End time (optional)" />
+            <span id="event-end-hm" class="hm" hidden>
+              <input id="event-end-hour" inputmode="numeric" maxlength="2" placeholder="HH" aria-label="End hour (optional)" />:<input id="event-end-minute" inputmode="numeric" maxlength="2" placeholder="MM" aria-label="End minute" />
+            </span>
           </span>
           <select id="event-repeat" aria-label="Repeat">
             <option value="">Once</option>
@@ -68,6 +74,7 @@
 
         <form id="join" class="panel" hidden>
           <textarea id="join-code" rows="4" placeholder="Paste the code (SS1…)" aria-label="Pairing code" required></textarea>
+          <p id="join-error" class="error" role="alert" hidden></p>
           <video id="scan-view" playsinline muted hidden></video>
           <p id="scan-status" class="muted" role="status"></p>
           <div class="row">

@@ -7,6 +7,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+mod locale;
+
 use schoolsync_core::{
     CalendarEvent, Device, DiscoveryMode, Event, NewEvent, NewTask, Node, NodeOptions, PeerStatus,
     Task, When, secrets,
@@ -60,6 +62,11 @@ struct PairingOffer {
 
 fn text(e: anyhow::Error) -> String {
     format!("{e:#}")
+}
+
+#[tauri::command]
+fn format_locale() -> Option<String> {
+    locale::format_locale()
 }
 
 #[tauri::command]
@@ -361,6 +368,7 @@ pub fn run() {
             remove_peer,
             revoke_peer,
             refresh,
+            format_locale,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the app");

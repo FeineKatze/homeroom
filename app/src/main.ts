@@ -106,23 +106,45 @@ function ago(ms: number): string {
 /** The zone that the date and time inputs are meant in. */
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+/** The system's regional format; unset means the web view's own. */
+let formatLocale: string | undefined;
+
+const DATE: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit", year: "numeric" };
+
 /** A timed value is shown in this device's zone. A date stays the same date. */
 function formatWhen(when: When): string {
+  const at = new Date(when.utc_ms);
   return when.all_day
-    ? new Date(when.utc_ms).toLocaleDateString(undefined, { timeZone: when.tz })
-    : new Date(when.utc_ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    ? at.toLocaleDateString(formatLocale, { ...DATE, timeZone: when.tz })
+    : at.toLocaleString(formatLocale, { ...DATE, hour: "2-digit", minute: "2-digit" });
+}
+
+const REPEATS: Record<string, string> = {
+  "FREQ=DAILY": "Daily",
+  "FREQ=WEEKLY": "Weekly",
+  "FREQ=MONTHLY": "Monthly",
+  "FREQ=YEARLY": "Yearly",
+};
+
+/** The name on its own line, so that long details cannot squeeze it. */
+function record(title: string, details: string) {
+  return el(
+    "span",
+    { className: "title" },
+    title,
+    ...(details ? [el("span", { className: "muted details", textContent: details })] : []),
+  );
 }
 
 function eventItem(event: CalendarEvent) {
   const remove = el("button", { textContent: "✕", ariaLabel: `Delete ${event.title}` });
   remove.onclick = () => run("delete_event", { id: event.id });
   const end = event.end ? ` – ${formatWhen(event.end)}` : "";
-  const repeats = event.rrule ? ` · repeats (${event.rrule})` : "";
+  const repeats = event.rrule ? ` · ${REPEATS[event.rrule] ?? event.rrule}` : "";
   return el(
     "li",
     { className: "task" },
-    el("span", { className: "title", textContent: event.title }),
-    el("span", { className: "muted", textContent: formatWhen(event.start) + end + repeats }),
+    record(event.title, formatWhen(event.start) + end + repeats),
     remove,
   );
 }
@@ -136,8 +158,7 @@ function taskItem(task: Task) {
     "li",
     { className: task.done ? "task done" : "task" },
     box,
-    el("span", { className: "title", textContent: task.title }),
-    el("span", { className: "muted", textContent: task.due ? formatWhen(task.due) : "" }),
+    record(task.title, task.due ? formatWhen(task.due) : ""),
     remove,
   );
 }
@@ -302,10 +323,34 @@ function today(): string {
 }
 
 // Android has a good time picker. The Linux web view's is hard to use, so
-// desktop gets a plain text field.
-for (const input of document.querySelectorAll<HTMLInputElement>("input.time")) {
-  if (isAndroid) input.type = "time";
-  else input.placeholder = "HH:MM";
+// desktop gets a box for the hour and one for the minute.
+for (const prefix of ["event-start", "event-end"]) {
+  field(`${prefix}-time`).hidden = !isAndroid;
+  $(`${prefix}-hm`).hidden = isAndroid;
+  const hour = field(`${prefix}-hour`);
+  const minute = field(`${prefix}-minute`);
+  hour.oninput = () => {
+    if (hour.value.length === 2) minute.focus();
+  };
+  minute.onkeydown = (e) => {
+    if (e.key === "Backspace" && !minute.value) {
+      e.preventDefault();
+      hour.focus();
+    }
+  };
+}
+
+/** `HH:MM`, or nothing if no time was entered. */
+function timeValue(prefix: string): string {
+  if (isAndroid) return field(`${prefix}-time`).value;
+  const hour = field(`${prefix}-hour`).value.trim();
+  const minute = field(`${prefix}-minute`).value.trim();
+  if (!hour && !minute) return "";
+  const valid = (text: string, max: number) => /^\d{1,2}$/.test(text) && Number(text) <= max;
+  if (!valid(hour, 23) || !valid(minute || "0", 59)) {
+    throw new Error(`Not a time: hours go from 0 to 23, minutes from 0 to 59.`);
+  }
+  return `${hour.padStart(2, "0")}:${(minute || "0").padStart(2, "0")}`;
 }
 
 /** A disabled input is left out of the form, so a task needs no date. */
@@ -329,13 +374,10 @@ $("add-task").onsubmit = async (e) => {
 
 /** `date` or `dateTtime`, from a pair of inputs. Null if both are empty. */
 function dateTime(prefix: string, fallbackDate = ""): string | null {
-  const time = field(`${prefix}-time`).value.trim();
+  const time = timeValue(prefix);
   const date = field(`${prefix}-date`).value || (time ? fallbackDate : "");
   if (!date) return null;
-  if (!time) return date;
-  const match = /^(\d{1,2})(?::(\d{2}))?$/.exec(time);
-  if (!match) throw new Error(`Write the time as HH:MM, not “${time}”.`);
-  return `${date}T${match[1].padStart(2, "0")}:${match[2] ?? "00"}`;
+  return time ? `${date}T${time}` : date;
 }
 
 const resetEventDates = () => (field("event-start-date").value = today());
@@ -402,8 +444,15 @@ $("enter-code").onclick = () => {
   $("join").hidden = false;
   $("join-code").focus();
 };
+function showJoinError(text: string) {
+  $("join-error").textContent = text;
+  $("join-error").hidden = !text;
+}
+
 $("close-join").onclick = () => {
   stopScanning();
+  $<HTMLTextAreaElement>("join-code").value = "";
+  showJoinError("");
   $("join").hidden = true;
 };
 $("scan").hidden = !navigator.userAgent.includes("Android");
@@ -416,10 +465,17 @@ $("join").onsubmit = async (e) => {
   const code = $<HTMLTextAreaElement>("join-code");
   button.disabled = true;
   button.textContent = "Pairing…";
-  if (await run("pair", { code: code.value })) {
+  showJoinError("");
+  try {
+    await invoke("pair", { code: code.value });
     code.value = "";
     $("join").hidden = true;
+  } catch (error) {
+    const unreachable = /could not reach|timed out/i.test(String(error));
+    const hint = unreachable ? " Check that both devices are on the same network." : "";
+    showJoinError(`${error}.${hint}`);
   }
+  await render();
   button.disabled = false;
   button.textContent = "Pair";
 };
@@ -447,6 +503,13 @@ document.addEventListener("visibilitychange", () => {
 });
 
 async function start() {
+  const locale = await invoke<string | null>("format_locale");
+  // An unusual system setting must not break every date.
+  try {
+    if (locale) formatLocale = Intl.DateTimeFormat.supportedLocalesOf(locale)[0];
+  } catch {
+    formatLocale = undefined;
+  }
   // Collect events that arrive while the backlog loads, to avoid duplicates.
   let pending: LogLine[] | null = [];
   await listen<LogLine>("log", (e) => (pending ? pending.push(e.payload) : appendLog(e.payload)));

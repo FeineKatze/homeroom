@@ -62,10 +62,17 @@ textarea {
   align-items: center;
   gap: 6px;
 }
-.row .when input.time {
+.row .when .hm input {
   flex: none;
   min-width: 0;
-  width: 6.5em;
+  width: 2.5em;
+  text-align: center;
+}
+.task .details {
+  display: block;
+}
+.error {
+  color: #d44;
 }
 /* Without this some web views squeeze the text into a column. */
 .row select {
