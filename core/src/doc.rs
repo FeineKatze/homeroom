@@ -12,16 +12,21 @@ use automerge::{
     transaction::Transactable,
 };
 use data_encoding::HEXLOWER;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     now_ms,
+    recur::{self, Agenda, Exception, Records},
     revoke::Revocation,
     time::{When, check_rrule},
 };
 
 const TASK_PREFIX: &str = "task:";
 const EVENT_PREFIX: &str = "event:";
+// Per-date records of a series: `<prefix><id>:<date>`, each a single value.
+const EXCEPTION_PREFIX: &str = "except:";
+const DONE_PREFIX: &str = "done:";
 const REVOKE_PREFIX: &str = "revoke:";
 const SCHEMA_KEY: &str = "schema_version";
 
@@ -31,7 +36,8 @@ const SCHEMA_KEY: &str = "schema_version";
 ///
 /// * 2: signed revocations, which older builds would not enforce.
 /// * 3: due dates with time zones, recurrence and calendar events.
-pub const SCHEMA_VERSION: u32 = 3;
+/// * 4: exceptions to a series and per-date completion.
+pub const SCHEMA_VERSION: u32 = 4;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Task {
@@ -203,6 +209,9 @@ impl TaskDoc {
         }
         if let Some(rule) = new.rrule {
             check_rrule(rule)?;
+            if new.due.is_none() {
+                return Err(anyhow!("a repeating task needs a date"));
+            }
         }
         let (id, obj, now) = self.create(TASK_PREFIX, new.title)?;
         self.doc.put(&obj, "done", false)?;
@@ -274,12 +283,27 @@ impl TaskDoc {
     fn remove(&mut self, prefix: &str, id: &str) -> Result<()> {
         self.record(prefix, id)?;
         self.doc.delete(ROOT, format!("{prefix}{id}"))?;
+        let per_date = [
+            format!("{EXCEPTION_PREFIX}{id}:"),
+            format!("{DONE_PREFIX}{id}:"),
+        ];
+        let keys: Vec<String> = self
+            .doc
+            .keys(ROOT)
+            .filter(|key| per_date.iter().any(|p| key.starts_with(p)))
+            .collect();
+        for key in keys {
+            self.doc.delete(ROOT, key)?;
+        }
         self.stamp_schema()?;
         self.doc.commit();
         Ok(())
     }
 
     pub fn set_done(&mut self, id: &str, done: bool) -> Result<()> {
+        if self.string(&self.task_obj(id)?, "rrule").is_some() {
+            return Err(anyhow!("a repeating task is ticked off one date at a time"));
+        }
         let obj = self.task_obj(id)?;
         self.doc.put(&obj, "done", done)?;
         self.doc.put(&obj, "updated_at", now_ms() as i64)?;
@@ -328,6 +352,68 @@ impl TaskDoc {
             .collect();
         events.sort_by(|a, b| (a.start.utc_ms, &a.id).cmp(&(b.start.utc_ms, &b.id)));
         events
+    }
+
+    /// The first occurrence time and rule of a repeating task or event.
+    fn series(&self, id: &str) -> Result<(When, String)> {
+        self.tasks()
+            .into_iter()
+            .filter(|t| t.id == id)
+            .find_map(|t| t.due.zip(t.rrule))
+            .or_else(|| {
+                self.events()
+                    .into_iter()
+                    .filter(|e| e.id == id)
+                    .find_map(|e| Some((e.start, e.rrule?)))
+            })
+            .ok_or_else(|| anyhow!("nothing repeating with id {id}"))
+    }
+
+    fn check_occurrence(&self, id: &str, date: Date) -> Result<()> {
+        let (start, rule) = self.series(id)?;
+        if recur::occurrences(&start, &rule, date, date)?.is_empty() {
+            return Err(anyhow!("the series does not occur on {date}"));
+        }
+        Ok(())
+    }
+
+    /// Cancel, move or rename one occurrence; `None` restores it.
+    pub fn set_exception(
+        &mut self,
+        id: &str,
+        date: Date,
+        exception: Option<&Exception>,
+    ) -> Result<()> {
+        self.check_occurrence(id, date)?;
+        let key = format!("{EXCEPTION_PREFIX}{id}:{date}");
+        match exception {
+            Some(e) => {
+                for when in [&e.start, &e.end].into_iter().flatten() {
+                    when.validate()?;
+                }
+                self.doc.put(ROOT, key, serde_json::to_string(e)?)?;
+            }
+            None => self.doc.delete(ROOT, key)?,
+        }
+        self.stamp_schema()?;
+        self.doc.commit();
+        Ok(())
+    }
+
+    pub fn set_occurrence_done(&mut self, id: &str, date: Date, done: bool) -> Result<()> {
+        self.task_obj(id)?;
+        self.check_occurrence(id, date)?;
+        // Unticking writes `false`, so that it wins over an older tick.
+        self.doc
+            .put(ROOT, format!("{DONE_PREFIX}{id}:{date}"), done)?;
+        self.stamp_schema()?;
+        self.doc.commit();
+        Ok(())
+    }
+
+    /// Tasks and events as they should be listed on `today`.
+    pub fn agenda(&self, today: Date) -> Agenda {
+        recur::agenda(&self.tasks(), &self.events(), self, today)
     }
 
     fn due(&self, obj: &ObjId) -> Option<When> {
@@ -396,6 +482,26 @@ impl TaskDoc {
         let before = self.heads();
         self.doc.sync().receive_sync_message(state, message)?;
         Ok(self.heads() != before)
+    }
+}
+
+impl Records for TaskDoc {
+    fn exceptions(&self, id: &str) -> Vec<(Date, Exception)> {
+        let prefix = format!("{EXCEPTION_PREFIX}{id}:");
+        self.doc
+            .keys(ROOT)
+            .filter_map(|key| {
+                let date = key.strip_prefix(&prefix)?.parse().ok()?;
+                let json = self.string(&ROOT, &key)?;
+                Some((date, serde_json::from_str(&json).ok()?))
+            })
+            .collect()
+    }
+
+    fn done_on(&self, id: &str, date: Date) -> bool {
+        self.scalar(&ROOT, &format!("{DONE_PREFIX}{id}:{date}"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
     }
 }
 

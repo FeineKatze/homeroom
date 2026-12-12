@@ -40,7 +40,8 @@ without a network.
 | `pair-code` | Show a one-time code and wait. Also works while `run` is active. |
 | `pair <code>` | Join using another device's code. |
 | `peers` | Paired devices, their addresses and last sync. |
-| `add-task <title> [--due D] [--tz Z] [--repeat R]`, `done <id> [--undo]` | Tasks. |
+| `add-task <title> [--due D] [--tz Z] [--repeat R]`, `done <id> [--date D] [--undo]` | Tasks. `--date` picks the occurrence of a repeating one. |
+| `except <id> <date> --cancel\|--restore\|--start D\|--end D\|--title T` | Change one date of a series. |
 | `add-event <title> --start D [--end D] [--tz Z] [--repeat R]` | Calendar events. |
 | `list`, `delete <id>` | Both. All of these work while `run` is active; it picks the change up. |
 | `add-address <peer> <host[:port]>`, `remove-peer <peer>` | An ID prefix is enough. |
@@ -85,8 +86,12 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
   connection drops (LAN addresses are tried slightly first). *Always try known
   addresses*: both immediately.
 - **Data.** Records are root keys, `task:<id>` and `event:<id>`. Times are a UTC
-  instant plus an IANA zone, with an all-day flag for plain dates. Recurrence is
-  stored as an RRULE string and shown, but not expanded into occurrences.
+  instant plus an IANA zone, with an all-day flag for plain dates.
+- **Recurrence.** A series is one record with an RRULE (daily at most). It is
+  expanded when shown, in wall-clock time. A change to one date is its own
+  record, `except:<id>:<date>`, and so is ticking off one date of a task,
+  `done:<id>:<date>`. The app can skip a date; moving or renaming one is done
+  with the CLI. Monthly on the 31st skips shorter months, as RFC 5545 says.
 - **At rest.** The document file is encrypted (ChaCha20-Poly1305) with a random
   per-device key kept in the OS keystore. With a locked keystore the app does not
   start, and leaves the data alone. Without any keystore the key is a file next

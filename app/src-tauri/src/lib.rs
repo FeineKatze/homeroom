@@ -10,8 +10,8 @@ use std::{
 mod locale;
 
 use schoolsync_core::{
-    CalendarEvent, Device, DiscoveryMode, Event, NewEvent, NewTask, Node, NodeOptions, PeerStatus,
-    Task, When, secrets,
+    Device, DiscoveryMode, Event, Exception, Item, NewEvent, NewTask, Node, NodeOptions,
+    PeerStatus, When, secrets,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
@@ -46,8 +46,8 @@ struct Snapshot {
     name: String,
     port: u16,
     discovery: DiscoveryMode,
-    tasks: Vec<Task>,
-    events: Vec<CalendarEvent>,
+    tasks: Vec<Item>,
+    events: Vec<Item>,
     peers: Vec<PeerStatus>,
     pairing_active: bool,
     network_error: Option<String>,
@@ -71,20 +71,21 @@ fn format_locale() -> Option<String> {
 }
 
 #[tauri::command]
-fn snapshot(state: State<'_, AppState>) -> Snapshot {
+fn snapshot(state: State<'_, AppState>, today: String) -> Result<Snapshot, String> {
     let settings = state.device.settings();
-    Snapshot {
+    let agenda = state.device.agenda(&today).map_err(text)?;
+    Ok(Snapshot {
         device_id: state.device.id().to_string(),
         name: settings.name,
         port: settings.port,
         discovery: settings.discovery,
-        tasks: state.device.tasks(),
-        events: state.device.events(),
+        tasks: agenda.tasks,
+        events: agenda.events,
         peers: state.node.as_ref().map(Node::peers).unwrap_or_default(),
         pairing_active: state.device.pairing_window_open(),
         key_warning: state.device.data_key_warning(),
         network_error: state.node.as_ref().err().cloned(),
-    }
+    })
 }
 
 #[tauri::command]
@@ -102,6 +103,7 @@ fn add_task(
     state: State<'_, AppState>,
     title: String,
     due: Option<String>,
+    rrule: Option<String>,
     tz: String,
 ) -> Result<(), String> {
     let title = title.trim();
@@ -118,7 +120,7 @@ fn add_task(
         .add_task(NewTask {
             title,
             due,
-            rrule: None,
+            rrule: rrule.as_deref().filter(|r| !r.is_empty()),
         })
         .map(drop)
         .map_err(text)
@@ -154,6 +156,32 @@ fn add_event(
 #[tauri::command]
 fn delete_event(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state.device.delete_event(&id).map_err(text)
+}
+
+#[tauri::command]
+fn set_occurrence_done(
+    state: State<'_, AppState>,
+    id: String,
+    date: String,
+    done: bool,
+) -> Result<(), String> {
+    state
+        .device
+        .set_occurrence_done(&id, &date, done)
+        .map_err(text)
+}
+
+/// Leave out one date of a repeating task or event.
+#[tauri::command]
+fn skip_occurrence(state: State<'_, AppState>, id: String, date: String) -> Result<(), String> {
+    let cancelled = Exception {
+        cancelled: true,
+        ..Exception::default()
+    };
+    state
+        .device
+        .set_exception(&id, &date, Some(&cancelled))
+        .map_err(text)
 }
 
 #[tauri::command]
@@ -363,6 +391,8 @@ pub fn run() {
             add_event,
             delete_event,
             set_task_done,
+            set_occurrence_done,
+            skip_occurrence,
             delete_task,
             start_pairing,
             cancel_pairing,

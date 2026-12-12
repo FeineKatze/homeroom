@@ -5,7 +5,8 @@ use std::{io::IsTerminal, path::PathBuf, sync::Arc, time::Duration};
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use schoolsync_core::{
-    Device, DiscoveryMode, Event, NewEvent, NewTask, Node, NodeOptions, When, secrets,
+    Device, DiscoveryMode, Event, Exception, NewEvent, NewTask, Node, NodeOptions, When, secrets,
+    time,
 };
 
 #[derive(Parser)]
@@ -90,8 +91,33 @@ enum Command {
         /// Mark it not done instead.
         #[arg(long)]
         undo: bool,
+        /// Which date of a repeating task, YYYY-MM-DD.
+        #[arg(long)]
+        date: Option<String>,
     },
-    /// Delete a task or event.
+    /// Change one date of a repeating task or event.
+    Except {
+        id: String,
+        /// The date the rule gives it, YYYY-MM-DD.
+        date: String,
+        /// Leave this date out.
+        #[arg(long, conflicts_with_all = ["restore", "start", "end", "title"])]
+        cancel: bool,
+        /// Undo an earlier change.
+        #[arg(long, conflicts_with_all = ["start", "end", "title"])]
+        restore: bool,
+        /// Move to YYYY-MM-DD or YYYY-MM-DDTHH:MM.
+        #[arg(long)]
+        start: Option<String>,
+        #[arg(long)]
+        end: Option<String>,
+        #[arg(long)]
+        title: Option<String>,
+        /// IANA time zone of --start and --end.
+        #[arg(long)]
+        tz: Option<String>,
+    },
+    /// Delete a task or event, with all its dates.
     Delete { id: String },
     /// Add an address to try for a peer, as host or host:port.
     AddAddress { peer: String, address: String },
@@ -238,32 +264,61 @@ async fn main() -> Result<()> {
             println!("Added {}", event.id);
         }
         Command::List => {
-            let repeats = |r: Option<String>| r.map(|r| format!("  [{r}]")).unwrap_or_default();
-            for t in device.tasks() {
-                let mark = if t.done { "x" } else { " " };
-                let due = t
-                    .due
-                    .map(|d| format!("  (due {})", d.display()))
-                    .unwrap_or_default();
-                println!("[{mark}] {}  {}{due}{}", t.id, t.title, repeats(t.rrule));
-            }
-            for e in device.events() {
-                let end = e
-                    .end
-                    .map(|end| format!(" to {}", end.display()))
-                    .unwrap_or_default();
-                println!(
-                    "  @ {}  {}  {}{end}{}",
-                    e.id,
-                    e.title,
-                    e.start.display(),
-                    repeats(e.rrule)
-                );
+            let agenda = device.agenda(&time::today())?;
+            for (tasks, items) in [(true, agenda.tasks), (false, agenda.events)] {
+                for i in items {
+                    let mark = match (tasks, i.done) {
+                        (false, _) => "  @",
+                        (true, true) => "[x]",
+                        (true, false) => "[ ]",
+                    };
+                    let date = i.date.map(|d| format!(" {d}")).unwrap_or_default();
+                    let when = i
+                        .when
+                        .map(|w| format!("  {}", w.display()))
+                        .unwrap_or_default();
+                    let end = i
+                        .end
+                        .map(|w| format!(" to {}", w.display()))
+                        .unwrap_or_default();
+                    let rule = i.rrule.map(|r| format!("  [{r}]")).unwrap_or_default();
+                    let changed = if i.changed { "  (changed)" } else { "" };
+                    println!(
+                        "{mark} {}{date}  {}{when}{end}{rule}{changed}",
+                        i.id, i.title
+                    );
+                }
             }
         }
-        Command::Done { id, undo } => {
+        Command::Except {
+            id,
+            date,
+            cancel,
+            restore,
+            start,
+            end,
+            title,
+            tz,
+        } => {
+            let id = resolve(&id, record_ids(&device))?;
+            let parse = |s: String| When::parse(&s, tz.as_deref());
+            let exception = Exception {
+                cancelled: cancel,
+                start: start.map(parse).transpose()?,
+                end: end.map(parse).transpose()?,
+                title,
+            };
+            if !restore && exception == Exception::default() {
+                bail!("say what to change: --cancel, --restore, --start, --end or --title");
+            }
+            device.set_exception(&id, &date, (!restore).then_some(&exception))?;
+        }
+        Command::Done { id, undo, date } => {
             let id = resolve(&id, device.tasks().into_iter().map(|t| t.id))?;
-            device.set_task_done(&id, !undo)?;
+            match date {
+                Some(date) => device.set_occurrence_done(&id, &date, !undo)?,
+                None => device.set_task_done(&id, !undo)?,
+            }
         }
         Command::Delete { id } => {
             let tasks = device.tasks().into_iter().map(|t| t.id);
@@ -375,6 +430,11 @@ async fn interrupted() -> Result<()> {
     #[cfg(not(unix))]
     tokio::signal::ctrl_c().await?;
     Ok(())
+}
+
+fn record_ids(device: &Device) -> impl Iterator<Item = String> {
+    let tasks = device.tasks().into_iter().map(|t| t.id);
+    tasks.chain(device.events().into_iter().map(|e| e.id))
 }
 
 /// Find the one ID starting with `prefix`.

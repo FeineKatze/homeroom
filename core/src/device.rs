@@ -15,6 +15,7 @@ use crate::{
     discovery::DiscoveryMode,
     doc::{CalendarEvent, NewEvent, NewTask, Task, TaskDoc},
     identity::{Fingerprint, Identity},
+    recur::{Agenda, Exception},
     revoke::Revocation,
     secrets::SecretStore,
     store::{DOC_FILE, PendingPairing, Settings, Store, TrustedPeer},
@@ -214,6 +215,22 @@ impl Device {
 
     pub fn delete_event(&self, id: &str) -> Result<()> {
         self.edit(|doc| doc.delete_event(id))
+    }
+
+    /// Tasks and events as they should be listed on `today` (`YYYY-MM-DD`).
+    pub fn agenda(&self, today: &str) -> Result<Agenda> {
+        Ok(self.doc().doc.agenda(parse_date(today)?))
+    }
+
+    /// Cancel, move or rename one date of a series; `None` restores it.
+    pub fn set_exception(&self, id: &str, date: &str, exception: Option<&Exception>) -> Result<()> {
+        let date = parse_date(date)?;
+        self.edit(|doc| doc.set_exception(id, date, exception))
+    }
+
+    pub fn set_occurrence_done(&self, id: &str, date: &str, done: bool) -> Result<()> {
+        let date = parse_date(date)?;
+        self.edit(|doc| doc.set_occurrence_done(id, date, done))
     }
 
     pub fn set_task_done(&self, id: &str, done: bool) -> Result<()> {
@@ -496,6 +513,11 @@ impl Device {
         let _lock = self.store.lock()?;
         self.store.set_pending_pairing(None)
     }
+}
+
+fn parse_date(date: &str) -> Result<jiff::civil::Date> {
+    date.parse()
+        .with_context(|| format!("not a date (YYYY-MM-DD): {date:?}"))
 }
 
 fn stamp(path: &Path) -> FileStamp {

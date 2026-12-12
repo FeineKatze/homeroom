@@ -12,20 +12,16 @@ interface When {
   all_day: boolean;
 }
 
-interface Task {
+/** One line of the agenda; `date` names an occurrence of a series. */
+interface Item {
   id: string;
+  date: string | null;
   title: string;
-  done: boolean;
-  due: When | null;
-  rrule: string | null;
-}
-
-interface CalendarEvent {
-  id: string;
-  title: string;
-  start: When;
+  when: When | null;
   end: When | null;
   rrule: string | null;
+  done: boolean;
+  changed: boolean;
 }
 
 interface Peer {
@@ -46,8 +42,8 @@ interface Snapshot {
   name: string;
   port: number;
   discovery: "lan" | "auto" | "known";
-  tasks: Task[];
-  events: CalendarEvent[];
+  tasks: Item[];
+  events: Item[];
   peers: Peer[];
   pairing_active: boolean;
   network_error: string | null;
@@ -128,39 +124,57 @@ const REPEATS: Record<string, string> = {
 };
 
 /** The name on its own line, so that long details cannot squeeze it. */
-function record(title: string, details: string) {
+function record(item: Item) {
+  const parts = [
+    item.when ? formatWhen(item.when) + (item.end ? ` – ${formatWhen(item.end)}` : "") : "",
+    item.rrule ? (REPEATS[item.rrule] ?? item.rrule) : "",
+    item.changed ? "changed" : "",
+  ].filter(Boolean);
   return el(
     "span",
     { className: "title" },
-    title,
-    ...(details ? [el("span", { className: "muted details", textContent: details })] : []),
+    item.title,
+    ...(parts.length
+      ? [el("span", { className: "muted details", textContent: parts.join(" · ") })]
+      : []),
   );
 }
 
-function eventItem(event: CalendarEvent) {
-  const remove = el("button", { textContent: "✕", ariaLabel: `Delete ${event.title}` });
-  remove.onclick = () => run("delete_event", { id: event.id });
-  const end = event.end ? ` – ${formatWhen(event.end)}` : "";
-  const repeats = event.rrule ? ` · ${REPEATS[event.rrule] ?? event.rrule}` : "";
-  return el(
-    "li",
-    { className: "task" },
-    record(event.title, formatWhen(event.start) + end + repeats),
-    remove,
-  );
+/** For a series: skip this date, or (after a second click) delete all of it. */
+function removeButtons(item: Item, command: "delete_task" | "delete_event") {
+  const remove = el("button", { textContent: "✕", ariaLabel: `Delete ${item.title}` });
+  if (!item.date) {
+    remove.onclick = () => run(command, { id: item.id });
+    return [remove];
+  }
+  const skip = el("button", { className: "link", textContent: "skip" });
+  skip.onclick = () => run("skip_occurrence", { id: item.id, date: item.date });
+  remove.onclick = () => {
+    if (remove.dataset.armed) run(command, { id: item.id });
+    else {
+      remove.dataset.armed = "1";
+      remove.textContent = "Delete all?";
+    }
+  };
+  return [skip, remove];
 }
 
-function taskItem(task: Task) {
+function eventItem(event: Item) {
+  return el("li", { className: "task" }, record(event), ...removeButtons(event, "delete_event"));
+}
+
+function taskItem(task: Item) {
   const box = el("input", { type: "checkbox", checked: task.done, ariaLabel: "Done" });
-  box.onchange = () => run("set_task_done", { id: task.id, done: box.checked });
-  const remove = el("button", { textContent: "✕", ariaLabel: `Delete ${task.title}` });
-  remove.onclick = () => run("delete_task", { id: task.id });
+  box.onchange = () =>
+    task.date
+      ? run("set_occurrence_done", { id: task.id, date: task.date, done: box.checked })
+      : run("set_task_done", { id: task.id, done: box.checked });
   return el(
     "li",
     { className: task.done ? "task done" : "task" },
     box,
-    record(task.title, task.due ? formatWhen(task.due) : ""),
-    remove,
+    record(task),
+    ...removeButtons(task, "delete_task"),
   );
 }
 
@@ -247,7 +261,7 @@ let shownPeers = "";
 let shownEvents = "";
 
 async function render() {
-  const s = await invoke<Snapshot>("snapshot");
+  const s = await invoke<Snapshot>("snapshot", { today: today() });
   $("self").textContent = `${s.name} · ${s.device_id} · port ${s.port}`;
   $<HTMLSelectElement>("discovery").value = s.discovery;
   if (s.network_error) {
@@ -371,6 +385,10 @@ function showTaskDate(shown: boolean) {
   due.hidden = due.disabled = !shown;
   due.value = shown ? today() : "";
   $("task-date-toggle").textContent = shown ? "no date" : "+ date";
+  // Only a task with a date can repeat.
+  const repeat = $<HTMLSelectElement>("task-repeat");
+  repeat.hidden = repeat.disabled = !shown;
+  repeat.value = "";
 }
 $("task-date-toggle").onclick = () => showTaskDate(field("task-due").disabled);
 
@@ -378,7 +396,8 @@ $("add-task").onsubmit = async (e) => {
   e.preventDefault();
   const title = field("task-title");
   const due = field("task-due").value || null;
-  if (await run("add_task", { title: title.value, due, tz: localZone() })) {
+  const rrule = $<HTMLSelectElement>("task-repeat").value || null;
+  if (await run("add_task", { title: title.value, due, rrule, tz: localZone() })) {
     title.value = "";
     showTaskDate(false);
   }

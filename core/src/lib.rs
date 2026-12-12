@@ -18,6 +18,7 @@ mod events;
 pub mod identity;
 mod node;
 pub mod pairing;
+mod recur;
 mod repeats;
 pub mod revoke;
 pub mod secrets;
@@ -33,6 +34,7 @@ pub use discovery::{Candidate, DiscoveryMode, PeerLocator};
 pub use doc::{CalendarEvent, NewEvent, NewTask, Task};
 pub use events::Event;
 pub use node::{Node, NodeOptions, PeerStatus};
+pub use recur::{Agenda, Exception, Item};
 pub use store::{Settings, StoredAddr, TrustedPeer};
 pub use time::When;
 

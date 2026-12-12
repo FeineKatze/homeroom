@@ -34,6 +34,12 @@ pub fn system_zone() -> String {
         .unwrap_or_else(|| "UTC".into())
 }
 
+/// Today's date on this device, as `YYYY-MM-DD`.
+pub fn today() -> String {
+    let zone = TimeZone::system();
+    Timestamp::now().to_zoned_datetime(zone).date().to_string()
+}
+
 impl When {
     /// Read a wall-clock time: `YYYY-MM-DD` (all day) or `YYYY-MM-DDTHH:MM`.
     /// Without `tz`, the device's zone is used.
@@ -79,8 +85,10 @@ impl When {
     }
 }
 
-/// Check the shape of an RFC 5545 recurrence rule, without the `RRULE:`
-/// prefix. The rule is stored, not expanded.
+/// Check a recurrence rule (RFC 5545, without the `RRULE:` prefix).
+///
+/// Occurrences are identified by their date, so a rule may produce at most one
+/// per day.
 pub fn check_rrule(rule: &str) -> Result<()> {
     let mut frequency = false;
     for part in rule.split(';') {
@@ -96,16 +104,20 @@ pub fn check_rrule(rule: &str) -> Result<()> {
         if !well_formed {
             bail!("invalid RRULE part {part:?}");
         }
-        if key == "FREQ" {
-            frequency = matches!(
-                value,
-                "SECONDLY" | "MINUTELY" | "HOURLY" | "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY"
-            );
+        match key {
+            "FREQ" => frequency = matches!(value, "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY"),
+            "BYHOUR" | "BYMINUTE" | "BYSECOND" => {
+                bail!("repeating more than once a day is not supported")
+            }
+            _ => {}
         }
     }
     if !frequency {
-        bail!("an RRULE needs a valid FREQ, e.g. FREQ=WEEKLY");
+        bail!("an RRULE needs FREQ=DAILY, WEEKLY, MONTHLY or YEARLY");
     }
+    // Let the expansion library judge the rest.
+    let start = When::parse("2027-01-01", Some("UTC"))?;
+    crate::recur::rule_set(&start, rule)?;
     Ok(())
 }
 
