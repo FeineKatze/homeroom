@@ -31,7 +31,7 @@ should get across it (neither was tried in that setup).
   because it had never received the PC's tailnet address: addresses were only
   exchanged when connecting. Reconnecting on the LAN with Tailscale on fixed it.
   Addresses are now also sent when they change, and pairing again keeps known
-  tailnet addresses. This fix has not yet been tried on the real devices.
+  tailnet addresses. Confirmed working on the three real devices.
 
 ## Automated tests (`cargo test`, 27 passing)
 
