@@ -428,7 +428,7 @@ async fn tailscale_status_alone_finds_a_peer() {
     let script = b.dir.path().join("fake-tailscale.sh");
     std::fs::write(
         &script,
-        r#"echo '{"Peer":{"k":{"HostName":"a54","TailscaleIPs":["127.0.0.1"],"Online":true}}}'"#,
+        r#"echo '{"Peer":{"k":{"HostName":"phone","TailscaleIPs":["127.0.0.1"],"Online":true}}}'"#,
     )
     .unwrap();
     let command = vec!["sh".to_string(), script.display().to_string()];
