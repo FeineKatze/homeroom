@@ -51,7 +51,12 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
 ## How it works
 
 - **Identity.** On first run each device creates a keypair and self-signed
-  certificate. The device ID is a short hash of the public key.
+  certificate. The device ID is a short hash of the public key. The CLI and app
+  keep the private key in the OS keystore (Secret Service on Linux, Credential
+  Manager on Windows, Keystore on Android), moving an existing key file there.
+  Without a keystore it stays in `key.der`; `init` and the debug log say which.
+  Once it has moved, the keystore must be unlocked for the device to start.
+  `SCHOOLSYNC_KEYSTORE=file` keeps a key file from being moved.
 - **Pairing.** The code holds the device's addresses, its certificate
   fingerprint and a random secret. The joiner pins that fingerprint, and both
   sides prove they know the secret with an HMAC over both fingerprints and fresh
@@ -246,7 +251,7 @@ unexpected certificates. The mDNS tests need multicast to work on the machine.
   revoke your others.
 - Anyone who sees a pairing code can use it first, within its 5 minutes.
 - mDNS announces the device ID and certificate fingerprint to the local network.
-- The private key and tasks are stored unencrypted in the app data directory.
+- Tasks are stored unencrypted in the app data directory.
 - The document keeps its full history, so it only grows.
 - No QR scanner in the app; the code is pasted.
 - `socket2` is held at 0.6.5 in `Cargo.lock`: 0.6.6 does not compile for

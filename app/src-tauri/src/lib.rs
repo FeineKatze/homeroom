@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use schoolsync_core::{Device, DiscoveryMode, Event, Node, NodeOptions, PeerStatus, Task};
+use schoolsync_core::{Device, DiscoveryMode, Event, Node, NodeOptions, PeerStatus, Task, secrets};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
 
@@ -244,7 +244,11 @@ fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
         Some(dir) => PathBuf::from(dir),
         None => app.path().app_data_dir()?,
     };
-    let device = Arc::new(Device::open(&data_dir, &default_name())?);
+    let device = Arc::new(Device::open_with(
+        &data_dir,
+        &default_name(),
+        secrets::os_store(),
+    )?);
     if let Some(port) = std::env::var("SCHOOLSYNC_PORT")
         .ok()
         .and_then(|p| p.parse().ok())
@@ -254,6 +258,13 @@ fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
 
     let log: Arc<Mutex<VecDeque<LogLine>>> = Default::default();
     forward_events(app.handle().clone(), &device, log.clone());
+    if let Ok(mut log) = log.lock() {
+        log.push_back(LogLine {
+            time: 0,
+            message: format!("private key: {}", device.key_location()),
+            error: false,
+        });
+    }
 
     let node =
         async_runtime::block_on(Node::start(device.clone(), NodeOptions::default())).map_err(text);

@@ -4,7 +4,7 @@ use std::{io::IsTerminal, path::PathBuf, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
-use schoolsync_core::{Device, DiscoveryMode, Event, Node, NodeOptions};
+use schoolsync_core::{Device, DiscoveryMode, Event, Node, NodeOptions, secrets};
 
 #[derive(Parser)]
 #[command(name = "schoolsync", about = "Peer-to-peer task sync (prototype)")]
@@ -104,7 +104,11 @@ async fn main() -> Result<()> {
             .data_dir()
             .to_path_buf(),
     };
-    let device = Arc::new(Device::open(&data_dir, &host_name())?);
+    let device = Arc::new(Device::open_with(
+        &data_dir,
+        &host_name(),
+        secrets::os_store(),
+    )?);
     if args.port.is_some() || args.discovery.is_some() {
         device.update_settings(|s| {
             if let Some(port) = args.port {
@@ -135,6 +139,7 @@ async fn main() -> Result<()> {
             println!("Name:        {}", settings.name);
             println!("Port:        {}", settings.port);
             println!("Data dir:    {}", data_dir.display());
+            println!("Private key: {}", device.key_location());
         }
         Command::PairCode => pair_code(device, options).await?,
         Command::Pair { code } => {
@@ -206,6 +211,7 @@ async fn main() -> Result<()> {
         }
         Command::Run => {
             eprintln!("device {} ({})", device.settings().name, device.id());
+            eprintln!("private key: {}", device.key_location());
             let node = Node::start(device, options).await?;
             interrupted().await?;
             node.shutdown().await;

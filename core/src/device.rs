@@ -3,7 +3,7 @@
 use std::{
     collections::HashSet,
     path::Path,
-    sync::{Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard},
     time::SystemTime,
 };
 
@@ -16,6 +16,7 @@ use crate::{
     doc::{Task, TaskDoc},
     identity::{Fingerprint, Identity},
     revoke::Revocation,
+    secrets::SecretStore,
     store::{DOC_FILE, PendingPairing, Settings, Store, TrustedPeer},
 };
 
@@ -32,6 +33,7 @@ struct DocState {
 
 pub struct Device {
     pub identity: Identity,
+    key_location: String,
     pub(crate) store: Store,
     doc: Mutex<DocState>,
     events: broadcast::Sender<Event>,
@@ -43,11 +45,24 @@ pub struct Device {
 impl Device {
     /// Open the data directory, creating identity and settings on first run.
     /// `default_name` is only used when there are no settings yet.
+    ///
+    /// The private key is kept in a file. Applications should use
+    /// [`Device::open_with`] and [`secrets::os_store`](crate::secrets::os_store).
     pub fn open(data_dir: &Path, default_name: &str) -> Result<Self> {
+        Self::open_with(data_dir, default_name, None)
+    }
+
+    /// Like [`Device::open`], keeping the private key in `secrets`.
+    pub fn open_with(
+        data_dir: &Path,
+        default_name: &str,
+        secrets: Option<Arc<dyn SecretStore>>,
+    ) -> Result<Self> {
         let store = Store::open(data_dir)?;
-        let (identity, doc) = {
+        let (identity, key_location, doc) = {
             let _lock = store.lock()?;
-            let identity = Identity::load_or_create(store.dir())?;
+            let (identity, key_location) =
+                Identity::load_or_create(store.dir(), secrets.as_deref())?;
             if store.settings()?.is_none() {
                 store.save_settings(&Settings {
                     name: default_name.to_string(),
@@ -61,7 +76,7 @@ impl Device {
                 TaskDoc::new()
             };
             let stamp = stamp(&path);
-            (identity, DocState { doc, stamp })
+            (identity, key_location, DocState { doc, stamp })
         };
         let revoked = store
             .revoked()?
@@ -70,6 +85,7 @@ impl Device {
             .collect::<Result<_>>()?;
         let device = Self {
             identity,
+            key_location,
             store,
             doc: Mutex::new(doc),
             events: broadcast::channel(256).0,
@@ -82,6 +98,11 @@ impl Device {
 
     pub fn id(&self) -> &str {
         &self.identity.device_id
+    }
+
+    /// Where the private key is kept, for display.
+    pub fn key_location(&self) -> &str {
+        &self.key_location
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
