@@ -12,7 +12,7 @@ in all three scenarios, and Windows was later confirmed working too.
 | 2. Offline edits on both, then reconnect | Passed (merged) |
 | 3. Phone on mobile data, Tailscale fallback | Passed, but showed disconnected for a while first |
 
-After scenario 3, reconnecting was made faster (commit `cb48624`), and the
+After scenario 3, reconnecting was made faster (commit `4fa23d9`), and the
 result was reported as good. The new switch-over time was not measured.
 
 ### Network note from the Windows test
@@ -67,7 +67,7 @@ should get across it (neither was tried in that setup).
 ## Still to check
 
 - **Restarting** each device with the key in the keystore (walkthrough part 4).
-- **Latest change:** HH/MM limits and scrolling to the camera (commit `a055688`).
+- **Latest change:** HH/MM limits and scrolling to the camera (commit `9294837`).
 - **Scanning an unrelated QR code** (tested only with a generated one).
 - **One log line per rejected device** after a revocation.
 - **Windows:** the first three network scenarios were never run one by one.
