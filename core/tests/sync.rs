@@ -345,6 +345,42 @@ async fn revocation_travels_through_a_third_device() {
     }
 }
 
+/// A and C are not paired, so everything between them goes through B.
+#[tokio::test(flavor = "multi_thread")]
+async fn changes_pass_through_a_middle_device() {
+    let [a, b, c] =
+        ["alpha", "beta", "gamma"].map(|name| TestDevice::new(name, DiscoveryMode::Lan));
+    let node_a = a.start(true).await;
+    let node_b = b.start(true).await;
+    let node_c = c.start(true).await;
+    node_b.pair(&node_a.pairing_code().unwrap()).await.unwrap();
+    node_c.pair(&node_b.pairing_code().unwrap()).await.unwrap();
+    assert!(a.device.peer(c.device.id()).is_none());
+    assert!(c.device.peer(a.device.id()).is_none());
+
+    // Live, in both directions.
+    let from_a = a.device.add_task("from a", None).unwrap();
+    wait_until("a to c", || c.titles() == ["from a"]).await;
+    c.device.set_task_done(&from_a.id, true).unwrap();
+    wait_until("c to a", || a.device.tasks()[0].done).await;
+    c.device.delete_task(&from_a.id).unwrap();
+    wait_until("delete reaches a", || a.titles().is_empty()).await;
+
+    // Store and forward: A and C are never running at the same time.
+    node_c.shutdown().await;
+    a.device.add_task("while c was away", None).unwrap();
+    wait_until("b has it", || b.titles() == ["while c was away"]).await;
+    node_a.shutdown().await;
+    let node_c = c.start(true).await;
+    wait_until("c gets it from b", || c.titles() == ["while c was away"]).await;
+
+    // Neither end ever learned about the other.
+    assert_eq!(a.device.peers().len(), 1);
+    assert_eq!(c.device.peers().len(), 1);
+    node_b.shutdown().await;
+    node_c.shutdown().await;
+}
+
 /// Both sides edit while apart, restart from disk, and reconnect.
 #[tokio::test(flavor = "multi_thread")]
 async fn offline_edits_merge_on_reconnect() {

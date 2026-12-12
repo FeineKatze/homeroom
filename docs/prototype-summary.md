@@ -26,7 +26,8 @@ should get across it (neither was tried in that setup).
 
 ### Later checks
 
-- **Three devices** synced.
+- **Three devices** synced. An automated test now also covers changes passing
+  through a middle device.
 - **Tailscale on only some devices:** the phone first could not reach the PC,
   because it had never received the PC's tailnet address: addresses were only
   exchanged when connecting. Reconnecting on the LAN with Tailscale on fixed it.
