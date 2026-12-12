@@ -286,7 +286,7 @@ async fn a_newer_peer_is_not_synced() {
     );
     let mut warned = false;
     while let Ok(e) = events.try_recv() {
-        warned |= matches!(e, Event::Error { message } if message.contains("data format"));
+        warned |= matches!(e, Event::Error { message, .. } if message.contains("data format"));
     }
     assert!(warned);
 

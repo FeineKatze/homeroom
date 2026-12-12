@@ -38,9 +38,10 @@ have.
 - **Calling.** `invoke(name, args)`. Argument names are camelCase in JavaScript:
   Rust's `peer_id` is `peerId`. Fields of returned values and event payloads stay
   snake_case.
-- **Errors.** A failing command rejects with a **string**, such as
-  `"could not reach the other device: 192.168.1.5:47600: timed out"`. There are
-  no error codes (**⚠ 1**). Causes are joined with `: `.
+- **Errors.** A failing command rejects with an `AppError`: a stable `code`
+  and an English `message` with the details. Decide by the code; see
+  [error codes](#error-codes). Tauri itself rejects with a string (a wrong
+  argument, say); `toAppError` in `ui/src/api` turns either into an `AppError`.
 - **Times.** `utc_ms`, `last_sync` and `LogLine.time` are Unix milliseconds.
 - **Dates** are `YYYY-MM-DD`. **Local date-times** are `YYYY-MM-DDTHH:MM` (a
   space instead of `T` also works), read in the zone passed as `tz`.
@@ -116,10 +117,11 @@ interface Snapshot {
   peers: PeerStatus[];       // empty if networking is off
   pairing_active: boolean;   // a code is waiting to be used
   this_device_revoked: boolean;  // another device shut this one out
-  network_error: string | null;  // set: networking is off, data still works
+  network_error: AppError | null;  // set: networking is off, data still works
   key_warning: string | null;    // set: the data key is only in a file
 }
 
+interface AppError { code: ErrorCode; message: string }
 interface PairingOffer { code: string; qr_svg: string }
 interface LogLine { time: number; message: string; error: boolean }
 ```
@@ -133,7 +135,7 @@ interface LogLine { time: number; message: string; error: boolean }
 The whole state. All platforms. `today` is the device's current date; it decides
 which occurrences are listed.
 
-Errors: `today` is not a date.
+Errors: `invalid_date`.
 
 What the lists hold:
 
@@ -161,24 +163,23 @@ Android: always `null`. No errors.
 
 ### Tasks and events
 
-All platforms. All of these fail with `this data was written by a newer version…`
-when the data is newer than the app, and with a storage error if the file cannot
-be written.
+All platforms. All commands that change data fail with `newer_data` when the data
+is newer than the app, and with `storage` if the file cannot be written.
 
 #### `add_task({ title, due, rrule, tz }) → void`
 
 `title: string`, `due: string | null` (date or local date-time), `rrule: string |
 null`, `tz: string`. Empty strings count as null. The title is trimmed.
 
-Errors: `a task needs a title`; bad `due`; unknown time zone (only checked when
-`due` is given); invalid rule; `a repeating task needs a date`.
+Errors: `empty_title`, `invalid_date`, `unknown_time_zone` (only checked when
+`due` is given), `invalid_rrule`, `date_required` (a repeating task).
 
 #### `add_event({ title, start, end, rrule, tz }) → void`
 
 `start: string` (a date means all day), `end: string | null`.
 
-Errors: `an event needs a title`; bad date; unknown time zone; invalid rule;
-`an event cannot end before it starts`.
+Errors: `empty_title`, `invalid_date`, `unknown_time_zone`, `invalid_rrule`,
+`end_before_start`.
 
 For all-day events, `end` is the **last** day, inclusive (**⚠ 2**).
 
@@ -187,13 +188,12 @@ Rules: `FREQ=DAILY|WEEKLY|MONTHLY|YEARLY` plus RFC 5545 parts such as `BYDAY`,
 
 #### `set_task_done({ id, done: boolean }) → void`
 
-For one-off tasks. Errors: unknown ID; `a repeating task is ticked off one date at
-a time`.
+For one-off tasks. Errors: `not_found`, `repeating_task`.
 
 #### `set_occurrence_done({ id, date, done }) → void`
 
-For one date of a repeating task. Errors: unknown ID or not a task; nothing
-repeating with that ID; `the series does not occur on <date>`.
+For one date of a repeating task. Errors: `not_found` (unknown, or not a task),
+`not_repeating`, `not_an_occurrence`, `invalid_date`.
 
 #### `skip_occurrence({ id, date }) → void`
 
@@ -214,8 +214,8 @@ gives it, even if it was already moved. `null` leaves a field as it is.
 - `tz`: the zone of `start` and `end`. Alone, it moves the current clock times
   into that zone.
 
-Errors: not a date of the series; bad date or zone; end before start; `a task has
-no end`.
+Errors: `not_repeating`, `not_an_occurrence`, `invalid_date`,
+`unknown_time_zone`, `end_before_start`, `invalid_input` (an end for a task).
 
 #### `reset_occurrence({ id, date }) → void`
 
@@ -229,7 +229,7 @@ restored. Lists do not contain them.
 #### `get_item({ id }) → StoredItem`
 
 To fill an edit form: an `Item` of a series shows one date, not the series.
-Errors: unknown ID.
+Errors: `not_found`.
 
 #### `update_task({ id, title, due, tz }) → void`
 
@@ -237,8 +237,8 @@ Errors: unknown ID.
 unchanged can overwrite an edit from another device that has arrived meanwhile.
 `due: ""` removes the date. `tz` alone keeps the clock time in the new zone.
 
-Errors: unknown ID; `the title cannot be empty`; bad date or zone; `a repeating
-task needs a date`.
+Errors: `not_found`, `empty_title`, `invalid_date`, `unknown_time_zone`,
+`date_required` (a repeating task).
 
 #### `update_event({ id, title, start, end, tz }) → void`
 
@@ -267,7 +267,7 @@ Start and end are one field, so they always come from the same device.
 #### `delete_task({ id }) → void`, `delete_event({ id }) → void`
 
 Deletes the record, or the whole series with its exceptions and ticks. Deletion
-wins over a concurrent edit on another device. Error: `nothing with id <id>`.
+wins over a concurrent edit on another device. Error: `not_found`.
 
 ### Pairing and devices
 
@@ -276,7 +276,7 @@ wins over a concurrent edit on another device. Error: `nothing with id <id>`.
 All platforms. Opens a 5-minute window for one device. Calling again replaces the
 code. `qr_svg` is an SVG document on desktop and `""` on Android.
 
-Errors: the networking error, if networking is off.
+Errors: `network_unavailable`.
 
 The window closes when a device pairs, after 5 wrong attempts, after 5 minutes,
 or on `cancel_pairing`. Expiry and cancelling send **no event** (**⚠ 6**): read
@@ -284,7 +284,7 @@ or on `cancel_pairing`. Expiry and cancelling send **no event** (**⚠ 6**): rea
 
 #### `cancel_pairing() → void`
 
-Errors: storage errors only.
+Errors: `storage`.
 
 #### `pair({ code: string }) → string`
 
@@ -292,40 +292,36 @@ Join using another device's code; returns that device's name. Case, spaces and
 dashes in the code are ignored. Takes seconds, up to about 20 when nothing
 answers, and cannot be cancelled (**⚠ 7**).
 
-Errors (beginnings):
+Errors:
 
-| Message | Cause |
+| Code | Cause |
 |---|---|
-| `not a pairing code (should start with SS1)` | wrong text |
-| `pairing code is damaged or incomplete`, `pairing code is incomplete` | truncated |
-| `that is this device's own pairing code` | |
-| `that device has been revoked` | |
-| `could not reach the other device: …` | not on the same network, firewall, app closed |
-| `pairing timed out…` | |
-| `pairing failed: the other device does not know the secret` | |
-| `the other device rejected the pairing code`, `the other device ended pairing…` | code used or expired |
-| the networking error | networking off |
+| `invalid_pairing_code` | wrong or truncated text |
+| `own_pairing_code` | this device's own code |
+| `peer_revoked` | |
+| `peer_unreachable` | not on the same network, firewall, app closed |
+| `pairing_timeout` | |
+| `pairing_rejected` | code used or expired, or the other side does not know the secret |
+| `network_unavailable` | networking is off |
 
 #### `add_address({ peerId, address }) → void`
 
 `address`: `ip`, `host`, with optional `:port`, IPv6 as `[..]:port`. Retries
-unreachable peers at once. Errors: invalid address or port; `no paired peer with
-id …`.
+unreachable peers at once. Errors: `invalid_address`, `unknown_peer`.
 
 #### `remove_address({ peerId, address }) → void`
 
-Removes a typed-in address. Unknown peer or address: succeeds silently (**⚠ 8**).
+Removes a typed-in address. An unknown address succeeds silently. Errors:
+`unknown_peer`.
 
 #### `remove_peer({ peerId }) → void`
 
-"Unpair": this device only forgets the peer. Unknown ID succeeds silently
-(**⚠ 8**).
+"Unpair": this device only forgets the peer. Errors: `unknown_peer`.
 
 #### `revoke_peer({ peerId }) → void`
 
 All platforms. Shuts the peer out of **every** paired device, permanently; it can
-only come back with a new identity. Ask the user twice. Errors: `no paired peer
-with id …`; data newer than the app.
+only come back with a new identity. Ask the user twice. Errors: `unknown_peer`, `newer_data`.
 
 The peer stays in `peers` with `revoked` set, offline and without addresses.
 Don't offer unpair, revoke or addresses for it.
@@ -345,13 +341,43 @@ without a connection. `known`: both at once. All platforms. No event (**⚠ 10**
 
 #### `set_name({ name: string }) → void`
 
-Error: `the name cannot be empty` (after trimming). No event (**⚠ 10**). Peers
+Error: `empty_name` (after trimming). No event (**⚠ 10**). Peers
 learn the new name within about 5 seconds.
 
 #### `refresh() → void`
 
 Retry unreachable peers now. Call when the app returns to the foreground. Never
 fails; does nothing if networking is off.
+
+## Error codes
+
+Codes are stable: new ones may appear, existing ones keep their meaning. Treat an
+unknown code like `internal`.
+
+| Code | Meaning |
+|---|---|
+| `empty_title`, `empty_name` | required text is blank |
+| `invalid_date`, `unknown_time_zone` | |
+| `invalid_rrule` | recurrence rule not understood or not allowed |
+| `date_required` | this needs a date |
+| `end_before_start` | |
+| `invalid_input` | a combination that makes no sense, such as an end for a task |
+| `invalid_address` | a typed peer address |
+| `not_found` | no task or event with that ID |
+| `not_repeating`, `not_an_occurrence` | no such series, or no such date in it |
+| `repeating_task` | ticked as a whole instead of by date |
+| `newer_data` | the data is from a newer version: update |
+| `unknown_peer`, `peer_revoked` | |
+| `network_unavailable` | networking is off, e.g. the port is taken |
+| `peer_unreachable` | could not connect to the other device |
+| `connection_rejected` | refused an incoming connection (event only) |
+| `invalid_pairing_code`, `own_pairing_code` | |
+| `pairing_timeout`, `pairing_rejected` | |
+| `keystore_unavailable` | locked or not running: unlock and retry |
+| `key_missing` | the key that reads this data is gone |
+| `data_damaged` | a file cannot be read |
+| `storage` | reading or writing files failed |
+| `internal` | unexpected |
 
 ## Events
 
@@ -374,7 +400,7 @@ Payload: an object tagged by `type`.
 | `tasks_changed` | | The data changed: tasks **or events**, locally, by sync, or by the CLI (**⚠ 13**). |
 | `peers_changed` | | Peers or their addresses changed. |
 | `info` | `message` | Declared but never sent (**⚠ 14**). |
-| `error` | `message` | Something failed in the background. |
+| `error` | `code`, `message` | Something failed in the background. |
 
 ### `log`
 
@@ -431,14 +457,12 @@ These use web platform features directly.
 
 | ⚠ | Point |
 |---|---|
-| 1 | Errors are prose. The old UI matches `/could not reach\|timed out/` to add a hint, which breaks if wording changes. |
 | 2 | `end` for all-day events is inclusive by the old UI's and the expansion's convention; nothing states or enforces it. A timed end with an all-day start is accepted. |
 | 3 | Task order is by creation, not due date. |
 | 4 | All finished tasks and past events are returned every time. |
 | 5 | The recurrence rule of an existing series cannot be changed. |
 | 6 | Pairing expiry and cancellation are not announced. |
 | 7 | `pair` cannot be cancelled or report progress. |
-| 8 | `remove_peer` and `remove_address` ignore unknown IDs, `add_address` and `revoke_peer` report them. |
 | 10 | `set_name` and `set_discovery` send no event, so a change made elsewhere (CLI) is only seen by polling. |
 | 11 | `peer_found.addr` is a joined string rather than a list. |
 | 12 | `disconnected` does not send `peers_changed`, though `connected` does. |

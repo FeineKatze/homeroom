@@ -3,9 +3,9 @@
 // is saved. Control it from the browser console through `mock`.
 
 import { createEvents, type Backend, type CoreEvent, type Commands } from "../backend";
-import type { DiscoveryMode, Item, LogLine, PeerStatus, RevokedDevice, Snapshot, StoredItem, When } from "..";
+import type { AppError, ErrorCode, DiscoveryMode, Item, LogLine, PeerStatus, RevokedDevice, Snapshot, StoredItem, When } from "..";
 import * as data from "./data";
-import { addDays, dateKey, occurrenceDays, parseWhen, when } from "./time";
+import { addDays, appError, dateKey, occurrenceDays, parseWhen, when } from "./time";
 
 const CHANNELS = { core: "core-event", log: "log" };
 const PAIRING_MS = 5 * 60_000;
@@ -21,12 +21,12 @@ interface State {
   peers: PeerStatus[];
   pairingUntil: number;
   thisDeviceRevoked: boolean;
-  networkError: string | null;
+  networkError: AppError | null;
   keyWarning: string | null;
 }
 let state: State;
 let latency = 80;
-const failures = new Map<keyof Commands, string>();
+const failures = new Map<keyof Commands, AppError>();
 
 function send(channel: string, payload: unknown) {
   for (const handler of listeners.get(channel) ?? []) handler(structuredClone(payload));
@@ -195,13 +195,13 @@ function times(
   else if (from && oldStart && oldEnd && from.all_day === oldStart.all_day) {
     to = { ...from, utc_ms: from.utc_ms + (oldEnd.utc_ms - oldStart.utc_ms) };
   }
-  if (from && to && to.utc_ms < from.utc_ms) throw "an event cannot end before it starts";
+  if (from && to && to.utc_ms < from.utc_ms) throw appError("end_before_start", "an event cannot end before it starts");
   return [from, to];
 }
 
 function newTitle(title: string | null, old: string): string {
   if (title === null) return old;
-  if (!title.trim()) throw "the title cannot be empty";
+  if (!title.trim()) throw appError("empty_title", "the title cannot be empty");
   return title.trim();
 }
 
@@ -226,24 +226,24 @@ function occurrence(record: data.Task | data.CalendarEvent, date: string): Item 
 
 function findTask(id: string) {
   const task = state.tasks.find((t) => t.id === id);
-  if (!task) throw `nothing with id ${id}`;
+  if (!task) throw appError("not_found", `nothing with id ${id}`);
   return task;
 }
 
 function series(id: string, date: string) {
   const record = [...state.tasks, ...state.events].find((r) => r.id === id);
-  if (!record?.rrule) throw `nothing repeating with id ${id}`;
+  if (!record?.rrule) throw appError("not_repeating", `nothing repeating with id ${id}`);
   const day = new Date(parseWhen(date).utc_ms);
   const start = "start" in record ? record.start : record.due!;
   if (!occurrenceDays(addDays(new Date(start.utc_ms), 0), record.rrule, day).some((d) => dateKey(d) === date)) {
-    throw `the series does not occur on ${date}`;
+    throw appError("not_an_occurrence", `the series does not occur on ${date}`);
   }
   return record;
 }
 
 function checkRule(rrule: string | null) {
   if (rrule && !/(^|;)FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;|$)/.test(rrule)) {
-    throw "an RRULE needs FREQ=DAILY, WEEKLY, MONTHLY or YEARLY";
+    throw appError("invalid_rrule", "an RRULE needs FREQ=DAILY, WEEKLY, MONTHLY or YEARLY");
   }
 }
 
@@ -283,13 +283,13 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function pair(code: string): Promise<string> {
   offline();
   const clean = code.replace(/[\s-]/g, "").toUpperCase();
-  if (!clean.startsWith("SS1")) throw "not a pairing code (should start with SS1)";
-  if (clean.length < 8) throw "pairing code is incomplete";
-  if (clean.includes("SELF")) throw "that is this device's own pairing code";
-  if (clean.includes("REVOKED")) throw "that device has been revoked";
+  if (!clean.startsWith("SS1")) throw appError("invalid_pairing_code", "not a pairing code (should start with SS1)");
+  if (clean.length < 8) throw appError("invalid_pairing_code", "pairing code is incomplete");
+  if (clean.includes("SELF")) throw appError("own_pairing_code", "that is this device's own pairing code");
+  if (clean.includes("REVOKED")) throw appError("peer_revoked", "that device has been revoked");
   await sleep(latency && 1500);
-  if (clean.includes("OFFLINE")) throw "could not reach the other device: 192.168.1.50:47600: timed out";
-  if (clean.includes("EXPIRED")) throw "the other device ended pairing (code expired or already used?)";
+  if (clean.includes("OFFLINE")) throw appError("peer_unreachable", "could not reach the other device: 192.168.1.50:47600: timed out");
+  if (clean.includes("EXPIRED")) throw appError("pairing_rejected", "the other device ended pairing (code expired or already used?)");
   return addPeer("New device").name;
 }
 
@@ -328,18 +328,18 @@ const handlers = {
     return null;
   },
   async addTask(title: string, due: string | null, rrule: string | null) {
-    if (!title.trim()) throw "a task needs a title";
+    if (!title.trim()) throw appError("empty_title", "a task needs a title");
     checkRule(rrule);
-    if (rrule && !due) throw "a repeating task needs a date";
+    if (rrule && !due) throw appError("date_required", "a repeating task needs a date");
     state.tasks.push(data.newTask(title.trim(), due ? parseWhen(due) : null, rrule || null));
     changed();
     return null;
   },
   async addEvent(title: string, start: string, end: string | null, rrule: string | null) {
-    if (!title.trim()) throw "an event needs a title";
+    if (!title.trim()) throw appError("empty_title", "an event needs a title");
     const from = parseWhen(start);
     const to = end ? parseWhen(end) : null;
-    if (to && to.utc_ms < from.utc_ms) throw "an event cannot end before it starts";
+    if (to && to.utc_ms < from.utc_ms) throw appError("end_before_start", "an event cannot end before it starts");
     checkRule(rrule);
     state.events.push(data.newEvent(title.trim(), from, to, rrule || null));
     changed();
@@ -352,14 +352,14 @@ const handlers = {
     return null;
   },
   async deleteEvent(id: string) {
-    if (!state.events.some((e) => e.id === id)) throw `nothing with id ${id}`;
+    if (!state.events.some((e) => e.id === id)) throw appError("not_found", `nothing with id ${id}`);
     state.events = state.events.filter((e) => e.id !== id);
     changed();
     return null;
   },
   async setTaskDone(id: string, done: boolean) {
     const task = findTask(id);
-    if (task.rrule) throw "a repeating task is ticked off one date at a time";
+    if (task.rrule) throw appError("repeating_task", "a repeating task is ticked off one date at a time");
     task.done = done;
     changed();
     return null;
@@ -397,12 +397,12 @@ const handlers = {
     end: string | null,
   ) {
     const record = series(id, date);
-    if (!("start" in record) && end !== null) throw "a task has no end";
+    if (!("start" in record) && end !== null) throw appError("invalid_input", "a task has no end");
     const current = occurrence(record, date);
     const exception = { ...record.exceptions.get(date) };
     if (start !== null || end !== null) {
       const [from, to] = times(start, end, current.when, current.end);
-      if (!from) throw "an occurrence needs a date";
+      if (!from) throw appError("date_required", "an occurrence needs a date");
       Object.assign(exception, { start: from, end: to });
     }
     if (title !== null) exception.title = title.trim() || undefined;
@@ -412,7 +412,7 @@ const handlers = {
   },
   async cancelledOccurrences(id: string) {
     const record = [...state.tasks, ...state.events].find((r) => r.id === id);
-    if (!record) throw `nothing with id ${id}`;
+    if (!record) throw appError("not_found", `nothing with id ${id}`);
     return [...record.exceptions]
       .filter(([, e]) => e.cancelled)
       .map(([date]) => occurrence(record, date))
@@ -422,7 +422,7 @@ const handlers = {
     const task = state.tasks.find((t) => t.id === id);
     const event = state.events.find((e) => e.id === id);
     const record = task ?? event;
-    if (!record) throw `nothing with id ${id}`;
+    if (!record) throw appError("not_found", `nothing with id ${id}`);
     return {
       id,
       kind: task ? "task" : "event",
@@ -436,7 +436,7 @@ const handlers = {
   async updateTask(id: string, title: string | null, due: string | null) {
     const task = findTask(id);
     const [from] = times(due, null, task.due, null);
-    if (!from && task.rrule) throw "a repeating task needs a date";
+    if (!from && task.rrule) throw appError("date_required", "a repeating task needs a date");
     task.title = newTitle(title, task.title);
     task.due = from;
     changed();
@@ -449,9 +449,9 @@ const handlers = {
     end: string | null,
   ) {
     const event = state.events.find((e) => e.id === id);
-    if (!event) throw `nothing with id ${id}`;
+    if (!event) throw appError("not_found", `nothing with id ${id}`);
     const [from, to] = times(start, end, event.start, event.end);
-    if (!from) throw "an event needs a start";
+    if (!from) throw appError("date_required", "an event needs a start");
     Object.assign(event, { title: newTitle(title, event.title), start: from, end: to });
     changed();
     return null;
@@ -471,32 +471,36 @@ const handlers = {
     return null;
   },
   async setName(name: string) {
-    if (!name.trim()) throw "the name cannot be empty";
+    if (!name.trim()) throw appError("empty_name", "the name cannot be empty");
     state.name = name.trim();
     return null;
   },
   async addAddress(peerId: string, address: string) {
-    if (!/^[\w.[\]:-]+$/.test(address.trim())) throw `invalid address "${address.trim()}"`;
+    if (!/^[\w.[\]:-]+$/.test(address.trim())) throw appError("invalid_address", `invalid address "${address.trim()}"`);
     const peer = state.peers.find((p) => p.id === peerId);
-    if (!peer) throw `no paired peer with id ${peerId}`;
+    if (!peer) throw appError("unknown_peer", `no paired peer with id ${peerId}`);
     if (!peer.manual_addresses.includes(address.trim())) peer.manual_addresses.push(address.trim());
     peersChanged();
     return null;
   },
   async removeAddress(peerId: string, address: string) {
     const peer = state.peers.find((p) => p.id === peerId);
-    if (peer) peer.manual_addresses = peer.manual_addresses.filter((a) => a !== address);
+    if (!peer) throw appError("unknown_peer", `no paired peer with id ${peerId}`);
+    peer.manual_addresses = peer.manual_addresses.filter((a) => a !== address);
     peersChanged();
     return null;
   },
   async removePeer(peerId: string) {
+    if (!state.peers.some((p) => p.id === peerId && !p.revoked)) {
+      throw appError("unknown_peer", `no paired peer with id ${peerId}`);
+    }
     state.peers = state.peers.filter((p) => p.id !== peerId || p.revoked);
     peersChanged();
     return null;
   },
   async revokePeer(peerId: string) {
     const peer = state.peers.find((p) => p.id === peerId && !p.revoked);
-    if (!peer) throw `no paired peer with id ${peerId}`;
+    if (!peer) throw appError("unknown_peer", `no paired peer with id ${peerId}`);
     revoke(peer, "mockdevice000000");
     changed();
     return null;
@@ -553,7 +557,7 @@ export const controls = {
         'mock.remoteTask("title")         mock.remoteEvent("title")',
         "mock.pairingUsed()               // someone enters the code this device shows",
         'mock.error("text")               mock.networkError("text" | null)    mock.keyWarning(true)',
-        'mock.failNext("addTask", "text") mock.latency(2000)',
+        'mock.failNext("addTask", "storage") mock.latency(2000)',
         "mock.empty()                     mock.reset()",
         "Pairing codes to paste: SS1 plus OFFLINE, EXPIRED, REVOKED, SELF, or anything else to succeed.",
       ].join("\n"),
@@ -580,7 +584,7 @@ export const controls = {
   newerFormat(name: string) {
     const peer = peerCalled(name);
     Object.assign(peer, { newer_format: true, synced: false });
-    emit({ type: "error", message: `not syncing with ${peer.name}: it uses data format 5, this app understands 4. Update this app.` });
+    emit({ type: "error", code: "newer_data", message: `not syncing with ${peer.name}: it uses data format 5, this app understands 4. Update this app.` });
   },
   revoke(name: string) {
     revoke(peerCalled(name), "laptop000000000b");
@@ -603,19 +607,23 @@ export const controls = {
     state.pairingUntil = 0;
     addPeer(name);
   },
-  error(message = "something went wrong in the background") {
-    emit({ type: "error", message });
+  error(message = "something went wrong in the background", code: ErrorCode = "internal") {
+    emit({ type: "error", code, message });
   },
   networkError(message: string | null = "cannot listen on UDP port 47600 (already running?)") {
-    state.networkError = message;
+    state.networkError = message === null ? null : appError("network_unavailable", message);
     peersChanged();
   },
   keyWarning(on = true) {
     state.keyWarning = on ? "The key to your data is stored next to it, so encryption protects little on this device. Set up or unlock a keystore." : null;
     peersChanged();
   },
-  failNext(command: keyof Commands, message = "writing tasks.automerge: no space left on device") {
-    failures.set(command, message);
+  failNext(
+    command: keyof Commands,
+    code: ErrorCode = "storage",
+    message = "writing tasks.automerge: no space left on device",
+  ) {
+    failures.set(command, appError(code, message));
   },
   latency(ms: number) {
     latency = ms;

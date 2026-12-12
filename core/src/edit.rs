@@ -1,9 +1,13 @@
 //! Changing what already exists. A [`Change`] names only what should differ, so
 //! that fields nobody touched cannot overwrite another device's edit.
 
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 
-use crate::{recur, time::When};
+use crate::{
+    error::{ErrorCode, fail},
+    recur,
+    time::When,
+};
 
 /// What to change, as typed. `None` leaves a field as it is.
 #[derive(Clone, Copy, Debug, Default)]
@@ -60,7 +64,10 @@ pub(crate) fn apply(
     if let (Some(a), Some(b)) = (&new_start, &new_end)
         && b.utc_ms < a.utc_ms
     {
-        return Err(anyhow!("an event cannot end before it starts"));
+        return Err(fail(
+            ErrorCode::EndBeforeStart,
+            "an event cannot end before it starts",
+        ));
     }
     Ok((new_start, new_end))
 }

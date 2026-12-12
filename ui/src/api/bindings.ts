@@ -85,6 +85,13 @@ export const CORE_EVENT = "core-event" as const;
 export const LOG_EVENT = "log" as const;
 
 /* Types */
+/**  An error as a UI gets it. */
+export type AppError = {
+	code: ErrorCode,
+	/**  English, with the details. Show it; don't match on it. */
+	message: string,
+};
+
 /**  How a connection reached the peer. */
 export type ConnPath = "lan" | "tailnet" | "manual";
 
@@ -100,6 +107,11 @@ export type DiscoveryMode =
 /**  LAN discovery and known addresses, both from the start. */
 "known";
 
+/**  What went wrong. Codes are part of the UI API: add, never rename. */
+export type ErrorCode = "empty_title" | "empty_name" | "invalid_date" | "unknown_time_zone" | "invalid_rrule" | "date_required" | "end_before_start" | "invalid_input" | "invalid_address" | "not_found" | "not_repeating" | "not_an_occurrence" | "repeating_task" | "newer_data" | "unknown_peer" | "peer_revoked" | "network_unavailable" | "peer_unreachable" | "connection_rejected" | "invalid_pairing_code" | "own_pairing_code" | "pairing_timeout" | "pairing_rejected" | "keystore_unavailable" | "key_missing" | "data_damaged" | "storage" | 
+/**  Anything not expected to happen. */
+"internal";
+
 /**  Everything the core reports to a UI or log. */
 export type Event = { type: "listening"; port: number } | 
 /**  A paired peer showed up in discovery. */
@@ -111,7 +123,7 @@ this_device: boolean } |
 /**  The task list changed (locally or by sync). */
 { type: "tasks_changed" } | 
 /**  The set of paired peers or their addresses changed. */
-{ type: "peers_changed" } | { type: "info"; message: string } | { type: "error"; message: string };
+{ type: "peers_changed" } | { type: "info"; message: string } | { type: "error"; code: ErrorCode; message: string };
 
 /**  One line of the agenda: a one-off record, or one occurrence of a series. */
 export type Item = Item_Serialize | Item_Deserialize;
@@ -246,7 +258,7 @@ export type Snapshot_Deserialize = {
 	pairing_active: boolean,
 	/**  Another device revoked this one: nothing will sync with it again. */
 	this_device_revoked: boolean,
-	network_error?: string | null,
+	network_error?: AppError | null,
 	key_warning?: string | null,
 };
 
@@ -261,7 +273,7 @@ export type Snapshot_Serialize = {
 	pairing_active: boolean,
 	/**  Another device revoked this one: nothing will sync with it again. */
 	this_device_revoked: boolean,
-	network_error: string | null,
+	network_error: AppError | null,
 	key_warning: string | null,
 };
 

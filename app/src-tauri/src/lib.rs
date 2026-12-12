@@ -10,8 +10,8 @@ use std::{
 mod locale;
 
 use schoolsync_core::{
-    Change, Device, DiscoveryMode, Event, Item, NewEvent, NewTask, Node, NodeOptions, PeerStatus,
-    RevokedDevice, StoredItem, When, secrets,
+    AppError, Change, Device, DiscoveryMode, ErrorCode, Event, Item, NewEvent, NewTask, Node,
+    NodeOptions, PeerStatus, RevokedDevice, StoredItem, When, secrets,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
@@ -75,12 +75,12 @@ struct AppState {
     device: Arc<Device>,
     /// `Err` if networking could not start, e.g. the port is taken. Tasks
     /// still work then.
-    node: Result<Node, String>,
+    node: Result<Node, AppError>,
     log: Arc<Mutex<VecDeque<LogLine>>>,
 }
 
 impl AppState {
-    fn node(&self) -> Result<&Node, String> {
+    fn node(&self) -> Result<&Node, AppError> {
         self.node.as_ref().map_err(Clone::clone)
     }
 }
@@ -98,7 +98,7 @@ struct Snapshot {
     pairing_active: bool,
     /// Another device revoked this one: nothing will sync with it again.
     this_device_revoked: bool,
-    network_error: Option<String>,
+    network_error: Option<AppError>,
     key_warning: Option<&'static str>,
 }
 
@@ -110,8 +110,8 @@ struct PairingOffer {
     qr_svg: String,
 }
 
-fn text(e: anyhow::Error) -> String {
-    format!("{e:#}")
+fn text(e: anyhow::Error) -> AppError {
+    e.into()
 }
 
 #[tauri::command]
@@ -120,7 +120,7 @@ fn format_locale() -> Option<String> {
 }
 
 #[tauri::command]
-fn snapshot(state: State<'_, AppState>, today: String) -> Result<Snapshot, String> {
+fn snapshot(state: State<'_, AppState>, today: String) -> Result<Snapshot, AppError> {
     let settings = state.device.settings();
     let agenda = state.device.agenda(&today).map_err(text)?;
     Ok(Snapshot {
@@ -155,10 +155,10 @@ fn add_task(
     due: Option<String>,
     rrule: Option<String>,
     tz: String,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let title = title.trim();
     if title.is_empty() {
-        return Err("a task needs a title".into());
+        return Err(AppError::new(ErrorCode::EmptyTitle, "a task needs a title"));
     }
     let due = due
         .filter(|d| !d.is_empty())
@@ -184,10 +184,13 @@ fn add_event(
     end: Option<String>,
     rrule: Option<String>,
     tz: String,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let title = title.trim();
     if title.is_empty() {
-        return Err("an event needs a title".into());
+        return Err(AppError::new(
+            ErrorCode::EmptyTitle,
+            "an event needs a title",
+        ));
     }
     let parse = |s: &str| When::parse(s, Some(&tz)).map_err(text);
     let end = end.filter(|e| !e.is_empty());
@@ -204,7 +207,7 @@ fn add_event(
 }
 
 #[tauri::command]
-fn delete_event(state: State<'_, AppState>, id: String) -> Result<(), String> {
+fn delete_event(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     state.device.delete_event(&id).map_err(text)
 }
 
@@ -214,7 +217,7 @@ fn set_occurrence_done(
     id: String,
     date: String,
     done: bool,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     state
         .device
         .set_occurrence_done(&id, &date, done)
@@ -223,13 +226,17 @@ fn set_occurrence_done(
 
 /// Leave out one date of a repeating task or event.
 #[tauri::command]
-fn skip_occurrence(state: State<'_, AppState>, id: String, date: String) -> Result<(), String> {
+fn skip_occurrence(state: State<'_, AppState>, id: String, date: String) -> Result<(), AppError> {
     state.device.cancel_occurrence(&id, &date).map_err(text)
 }
 
 /// Bring a skipped date back.
 #[tauri::command]
-fn restore_occurrence(state: State<'_, AppState>, id: String, date: String) -> Result<(), String> {
+fn restore_occurrence(
+    state: State<'_, AppState>,
+    id: String,
+    date: String,
+) -> Result<(), AppError> {
     state.device.restore_occurrence(&id, &date).map_err(text)
 }
 
@@ -243,7 +250,7 @@ fn edit_occurrence(
     start: Option<String>,
     end: Option<String>,
     tz: Option<String>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let change = Change {
         title: title.as_deref(),
         start: start.as_deref(),
@@ -258,18 +265,18 @@ fn edit_occurrence(
 
 /// Make one date follow its series again.
 #[tauri::command]
-fn reset_occurrence(state: State<'_, AppState>, id: String, date: String) -> Result<(), String> {
+fn reset_occurrence(state: State<'_, AppState>, id: String, date: String) -> Result<(), AppError> {
     state.device.reset_occurrence(&id, &date).map_err(text)
 }
 
 #[tauri::command]
-fn cancelled_occurrences(state: State<'_, AppState>, id: String) -> Result<Vec<Item>, String> {
+fn cancelled_occurrences(state: State<'_, AppState>, id: String) -> Result<Vec<Item>, AppError> {
     state.device.cancelled_occurrences(&id).map_err(text)
 }
 
 /// A task or event as stored, to fill an edit form.
 #[tauri::command]
-fn get_item(state: State<'_, AppState>, id: String) -> Result<StoredItem, String> {
+fn get_item(state: State<'_, AppState>, id: String) -> Result<StoredItem, AppError> {
     state.device.item(&id).map_err(text)
 }
 
@@ -280,7 +287,7 @@ fn update_task(
     title: Option<String>,
     due: Option<String>,
     tz: Option<String>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let change = Change {
         title: title.as_deref(),
         start: due.as_deref(),
@@ -298,7 +305,7 @@ fn update_event(
     start: Option<String>,
     end: Option<String>,
     tz: Option<String>,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let change = Change {
         title: title.as_deref(),
         start: start.as_deref(),
@@ -309,23 +316,23 @@ fn update_event(
 }
 
 #[tauri::command]
-fn set_task_done(state: State<'_, AppState>, id: String, done: bool) -> Result<(), String> {
+fn set_task_done(state: State<'_, AppState>, id: String, done: bool) -> Result<(), AppError> {
     state.device.set_task_done(&id, done).map_err(text)
 }
 
 #[tauri::command]
-fn delete_task(state: State<'_, AppState>, id: String) -> Result<(), String> {
+fn delete_task(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     state.device.delete_task(&id).map_err(text)
 }
 
 #[tauri::command]
-fn start_pairing(state: State<'_, AppState>) -> Result<PairingOffer, String> {
+fn start_pairing(state: State<'_, AppState>) -> Result<PairingOffer, AppError> {
     let code = state.node()?.pairing_code().map_err(text)?;
     let qr_svg = if cfg!(mobile) {
         String::new()
     } else {
         qrcode::QrCode::new(code.as_bytes())
-            .map_err(|e| e.to_string())?
+            .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?
             .render::<qrcode::render::svg::Color>()
             .min_dimensions(220, 220)
             .build()
@@ -334,37 +341,34 @@ fn start_pairing(state: State<'_, AppState>) -> Result<PairingOffer, String> {
 }
 
 #[tauri::command]
-fn cancel_pairing(state: State<'_, AppState>) -> Result<(), String> {
+fn cancel_pairing(state: State<'_, AppState>) -> Result<(), AppError> {
     state.device.cancel_pairing().map_err(text)
 }
 
 #[tauri::command]
-async fn pair(state: State<'_, AppState>, code: String) -> Result<String, String> {
+async fn pair(state: State<'_, AppState>, code: String) -> Result<String, AppError> {
     let peer = state.node()?.pair(&code).await.map_err(text)?;
     Ok(peer.name)
 }
 
 #[tauri::command]
-fn set_discovery(state: State<'_, AppState>, mode: DiscoveryMode) -> Result<(), String> {
+fn set_discovery(state: State<'_, AppState>, mode: DiscoveryMode) -> Result<(), AppError> {
     state.device.set_discovery_mode(mode).map_err(text)?;
     refresh(state);
     Ok(())
 }
 
 #[tauri::command]
-fn set_name(state: State<'_, AppState>, name: String) -> Result<(), String> {
-    let name = name.trim().to_string();
-    if name.is_empty() {
-        return Err("the name cannot be empty".into());
-    }
-    state
-        .device
-        .update_settings(|s| s.name = name)
-        .map_err(text)
+fn set_name(state: State<'_, AppState>, name: String) -> Result<(), AppError> {
+    state.device.set_name(&name).map_err(text)
 }
 
 #[tauri::command]
-fn add_address(state: State<'_, AppState>, peer_id: String, address: String) -> Result<(), String> {
+fn add_address(
+    state: State<'_, AppState>,
+    peer_id: String,
+    address: String,
+) -> Result<(), AppError> {
     state
         .device
         .add_manual_address(&peer_id, &address)
@@ -378,7 +382,7 @@ fn remove_address(
     state: State<'_, AppState>,
     peer_id: String,
     address: String,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     state
         .device
         .remove_manual_address(&peer_id, &address)
@@ -386,12 +390,12 @@ fn remove_address(
 }
 
 #[tauri::command]
-fn remove_peer(state: State<'_, AppState>, peer_id: String) -> Result<(), String> {
+fn remove_peer(state: State<'_, AppState>, peer_id: String) -> Result<(), AppError> {
     state.device.remove_peer(&peer_id).map_err(text)
 }
 
 #[tauri::command]
-fn revoke_peer(state: State<'_, AppState>, peer_id: String) -> Result<(), String> {
+fn revoke_peer(state: State<'_, AppState>, peer_id: String) -> Result<(), AppError> {
     state.device.revoke_peer(&peer_id).map_err(text)
 }
 
@@ -487,8 +491,8 @@ fn setup(app: &mut tauri::App) -> anyhow::Result<()> {
         });
     }
 
-    let node =
-        async_runtime::block_on(Node::start(device.clone(), NodeOptions::default())).map_err(text);
+    let node = async_runtime::block_on(Node::start(device.clone(), NodeOptions::default()))
+        .map_err(|e| AppError::new(ErrorCode::NetworkUnavailable, format!("{e:#}")));
     if let Err(e) = &node
         && let Ok(mut log) = log.lock()
     {

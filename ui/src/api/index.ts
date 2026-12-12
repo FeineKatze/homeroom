@@ -17,11 +17,14 @@ export const api: Backend =
     ? (await import("./mock")).mockBackend
     : tauriBackend;
 
+export { toAppError } from "./backend";
 export type { Backend, Commands, CoreEvent, CoreEventOf, CoreEventType, Events, Unlisten } from "./backend";
 // Values only travel from the shell to the UI, so these are the shapes as sent.
 export type {
+  AppError,
   ConnPath,
   DiscoveryMode,
+  ErrorCode,
   Item_Serialize as Item,
   Kind,
   LogLine,

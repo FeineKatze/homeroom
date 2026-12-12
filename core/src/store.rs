@@ -165,9 +165,12 @@ impl Store {
 
     fn read_json<T: DeserializeOwned>(&self, name: &str) -> Result<Option<T>> {
         match fs::read(self.path(name)) {
-            Ok(bytes) => Ok(Some(
-                serde_json::from_slice(&bytes).with_context(|| format!("parsing {name}"))?,
-            )),
+            Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes).with_context(|| {
+                crate::error::coded(
+                    crate::error::ErrorCode::DataDamaged,
+                    format!("parsing {name}"),
+                )
+            })?)),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e).with_context(|| format!("reading {name}")),
         }

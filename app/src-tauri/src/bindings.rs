@@ -6,7 +6,7 @@
 //! UPDATE_BINDINGS=1 cargo test -p school-app --features typegen bindings
 //! ```
 
-use schoolsync_core::Event;
+use schoolsync_core::{AppError, Event};
 use specta_typescript::Typescript;
 use tauri_specta::{Builder, collect_commands};
 
@@ -19,6 +19,8 @@ fn generate() -> String {
         .commands(commands!(collect_commands))
         // Sent as an event, so no command mentions it.
         .typ::<Event>()
+        // What a failed command rejects with.
+        .typ::<AppError>()
         .constant("CORE_EVENT", CORE_EVENT)
         .constant("LOG_EVENT", LOG_EVENT)
         // Millisecond times are far below 2^53.

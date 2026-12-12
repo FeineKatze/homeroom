@@ -2,7 +2,7 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::addr::ConnPath;
+use crate::{addr::ConnPath, error::ErrorCode};
 
 /// Everything the core reports to a UI or log.
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -57,6 +57,7 @@ pub enum Event {
         message: String,
     },
     Error {
+        code: ErrorCode,
         message: String,
     },
 }
@@ -88,7 +89,7 @@ impl fmt::Display for Event {
             Self::TasksChanged => f.write_str("tasks changed"),
             Self::PeersChanged => f.write_str("peers changed"),
             Self::Info { message } => f.write_str(message),
-            Self::Error { message } => write!(f, "error: {message}"),
+            Self::Error { message, .. } => write!(f, "error: {message}"),
         }
     }
 }

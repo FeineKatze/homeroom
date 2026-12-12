@@ -1,7 +1,10 @@
 // Dates for the mock. It works in the browser's own time zone only; the real
 // backend converts from whichever zone it is given.
 
-import type { When } from "..";
+import type { AppError, ErrorCode, When } from "..";
+
+/** What a failed command rejects with. */
+export const appError = (code: ErrorCode, message: string): AppError => ({ code, message });
 
 export const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -34,7 +37,7 @@ export function parseWhen(text: string): When {
     }
   }
   // Thrown as a string, like the real commands.
-  throw `not a date (YYYY-MM-DD or YYYY-MM-DDTHH:MM): "${text}"`;
+  throw appError("invalid_date", `not a date (YYYY-MM-DD or YYYY-MM-DDTHH:MM): "${text}"`);
 }
 
 /**

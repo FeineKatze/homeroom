@@ -38,6 +38,14 @@ interface Peer {
   revoked: { revoked_at: number | null } | null;
 }
 
+interface AppError {
+  code: string;
+  message: string;
+}
+
+/** Commands reject with an AppError; anything else is shown as it is. */
+const errorText = (e: unknown) => (e as AppError | null)?.message ?? String(e);
+
 interface Snapshot {
   device_id: string;
   name: string;
@@ -47,7 +55,7 @@ interface Snapshot {
   events: Item[];
   peers: Peer[];
   pairing_active: boolean;
-  network_error: string | null;
+  network_error: AppError | null;
   key_warning: string | null;
 }
 
@@ -75,7 +83,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 
 function showError(error: unknown) {
   const banner = $("banner");
-  banner.textContent = String(error);
+  banner.textContent = errorText(error);
   banner.hidden = false;
   setTimeout(() => (banner.hidden = true), 8000);
 }
@@ -274,7 +282,7 @@ async function render() {
   $("self").textContent = `${s.name} · ${s.device_id} · port ${s.port}`;
   $<HTMLSelectElement>("discovery").value = s.discovery;
   if (s.network_error) {
-    $("banner").textContent = `Networking is off: ${s.network_error}`;
+    $("banner").textContent = `Networking is off: ${s.network_error.message}`;
     $("banner").hidden = false;
   }
 
@@ -511,9 +519,10 @@ $("join").onsubmit = async (e) => {
     code.value = "";
     $("join").hidden = true;
   } catch (error) {
-    const unreachable = /could not reach|timed out/i.test(String(error));
+    const code = (error as AppError).code;
+    const unreachable = code === "peer_unreachable" || code === "pairing_timeout";
     const hint = unreachable ? " Check that both devices are on the same network." : "";
-    showJoinError(`${error}.${hint}`);
+    showJoinError(`${errorText(error)}.${hint}`);
   }
   await render();
   button.disabled = false;

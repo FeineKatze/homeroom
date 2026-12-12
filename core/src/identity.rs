@@ -7,7 +7,11 @@ use data_encoding::{BASE32_NOPAD, HEXLOWER_PERMISSIVE};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use sha2::{Digest, Sha256};
 
-use crate::{secrets::SecretStore, store::write_private};
+use crate::{
+    error::{ErrorCode, coded, fail},
+    secrets::SecretStore,
+    store::write_private,
+};
 
 /// SHA-256 of a certificate in DER form. This is what peers pin.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -96,8 +100,11 @@ impl Identity {
                 let cert = std::fs::read(&cert_path).context("reading cert.der")?;
                 let account = device_id_of_cert(&cert)?;
                 let Some(secrets) = secrets else {
-                    return Err(anyhow!(
-                        "the private key of {account} is in the OS keystore, which is turned off"
+                    return Err(fail(
+                        ErrorCode::KeyMissing,
+                        format!(
+                            "the private key of {account} is in the OS keystore, which is turned off"
+                        ),
                     ));
                 };
                 // Never make a new identity here: that would break every
@@ -105,14 +112,25 @@ impl Identity {
                 let key = secrets
                     .get(&account)
                     .with_context(|| {
-                        format!("cannot read the private key; unlock the {}", secrets.name())
+                        coded(
+                            ErrorCode::KeystoreUnavailable,
+                            format!("cannot read the private key; unlock the {}", secrets.name()),
+                        )
                     })?
-                    .ok_or_else(|| anyhow!("the {} has no key for {account}", secrets.name()))?;
+                    .ok_or_else(|| {
+                        fail(
+                            ErrorCode::KeyMissing,
+                            format!("the {} has no key for {account}", secrets.name()),
+                        )
+                    })?;
                 Ok((Self::from_parts(cert, key)?, secrets.name().to_string()))
             }
-            (false, true) => Err(anyhow!(
-                "incomplete identity in {}: key.der without cert.der",
-                dir.display()
+            (false, true) => Err(fail(
+                ErrorCode::DataDamaged,
+                format!(
+                    "incomplete identity in {}: key.der without cert.der",
+                    dir.display()
+                ),
             )),
             (false, false) => {
                 let id = Self::generate()?;

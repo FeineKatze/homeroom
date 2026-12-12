@@ -11,6 +11,8 @@ use jiff::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::error::{ErrorCode, coded, fail, recode};
+
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct When {
@@ -24,7 +26,12 @@ pub struct When {
 }
 
 fn zone(name: &str) -> Result<TimeZone> {
-    TimeZone::get(name).map_err(|_| anyhow!("unknown time zone {name:?}"))
+    TimeZone::get(name).map_err(|_| {
+        fail(
+            ErrorCode::UnknownTimeZone,
+            format!("unknown time zone {name:?}"),
+        )
+    })
 }
 
 /// The zone this device is set to, or UTC if that cannot be determined.
@@ -49,7 +56,12 @@ impl When {
         let zone = zone(&tz)?;
         let local = local.trim();
         let all_day = !local.contains(['T', ' ']);
-        let invalid = || format!("not a date (YYYY-MM-DD or YYYY-MM-DDTHH:MM): {local:?}");
+        let invalid = || {
+            coded(
+                ErrorCode::InvalidDate,
+                format!("not a date (YYYY-MM-DD or YYYY-MM-DDTHH:MM): {local:?}"),
+            )
+        };
         let civil: DateTime = if all_day {
             local.parse::<Date>().with_context(invalid)?.at(0, 0, 0, 0)
         } else {
@@ -100,6 +112,10 @@ impl When {
 /// Occurrences are identified by their date, so a rule may produce at most one
 /// per day.
 pub fn check_rrule(rule: &str) -> Result<()> {
+    rule_parts(rule).map_err(recode(ErrorCode::InvalidRrule))
+}
+
+fn rule_parts(rule: &str) -> Result<()> {
     let mut frequency = false;
     for part in rule.split(';') {
         let (key, value) = part

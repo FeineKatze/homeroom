@@ -209,7 +209,7 @@ async fn main() -> Result<()> {
     match args.command {
         Command::Init { name } => {
             if let Some(name) = name {
-                device.update_settings(|s| s.name = name)?;
+                device.set_name(&name)?;
             }
             let settings = device.settings();
             println!("Device ID:   {}", device.id());
@@ -477,7 +477,7 @@ async fn pair_code(device: Arc<Device>, options: NodeOptions) -> Result<()> {
                         eprintln!("Paired with {name} ({peer_id})");
                         return Ok(());
                     }
-                    Ok(Event::Error { message }) => eprintln!("{message}"),
+                    Ok(Event::Error { message, .. }) => eprintln!("{message}"),
                     Ok(_) => {}
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
                     Err(e) => return Err(anyhow::Error::from(e)),

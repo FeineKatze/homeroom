@@ -10,6 +10,7 @@ use std::path::Path;
 use anyhow::{Context, Result, anyhow, bail};
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
 
+use crate::error::{ErrorCode, coded, fail};
 use crate::{secrets::SecretStore, store::write_private};
 
 /// Starts every encrypted file. Automerge data starts differently.
@@ -65,20 +66,31 @@ impl Vault {
                 Ok(Some(key)) => {
                     return Self::new(&key, device_id, secrets.name().into(), false);
                 }
-                Ok(None) if have_encrypted => bail!(
-                    "the data is encrypted, but the {} has no key for it",
-                    secrets.name()
-                ),
+                Ok(None) if have_encrypted => {
+                    return Err(fail(
+                        ErrorCode::KeyMissing,
+                        format!(
+                            "the data is encrypted, but the {} has no key for it",
+                            secrets.name()
+                        ),
+                    ));
+                }
                 Err(e) if have_encrypted => {
                     return Err(e).with_context(|| {
-                        format!("cannot read the data key; unlock the {}", secrets.name())
+                        coded(
+                            ErrorCode::KeystoreUnavailable,
+                            format!("cannot read the data key; unlock the {}", secrets.name()),
+                        )
                     });
                 }
                 Ok(None) => {}
                 Err(e) => reason = Some(format!("{e:#}")),
             }
         } else if have_encrypted {
-            bail!("the data is encrypted, but its key is in the OS keystore, which is turned off");
+            return Err(fail(
+                ErrorCode::KeyMissing,
+                "the data is encrypted, but its key is in the OS keystore, which is turned off",
+            ));
         }
 
         let mut key = [0u8; KEY_LEN];
@@ -121,7 +133,12 @@ impl Vault {
     }
 
     pub fn open_sealed(&self, sealed: &[u8]) -> Result<Vec<u8>> {
-        let damaged = || anyhow!("cannot decrypt the data: damaged, or written with another key");
+        let damaged = || {
+            fail(
+                ErrorCode::DataDamaged,
+                "cannot decrypt the data: damaged, or written with another key",
+            )
+        };
         let rest = sealed.strip_prefix(MAGIC).ok_or_else(damaged)?;
         let (nonce, body) = rest.split_at_checked(NONCE_LEN).ok_or_else(damaged)?;
         let nonce = Nonce::try_assume_unique_for_key(nonce).map_err(|_| damaged())?;

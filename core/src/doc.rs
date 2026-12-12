@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     edit::{self, Change},
+    error::{ErrorCode, fail},
     now_ms,
     recur::{self, Agenda, Exception, Item, Records},
     revoke::Revocation,
@@ -86,7 +87,7 @@ pub struct NewEvent<'a> {
 
 fn new_title(title: Option<&str>) -> Result<Option<&str>> {
     match title.map(str::trim) {
-        Some("") => Err(anyhow!("the title cannot be empty")),
+        Some("") => Err(fail(ErrorCode::EmptyTitle, "the title cannot be empty")),
         title => Ok(title),
     }
 }
@@ -179,9 +180,12 @@ impl TaskDoc {
     pub fn check_writable(&self) -> Result<()> {
         let found = self.schema_version();
         if found > SCHEMA_VERSION {
-            return Err(anyhow!(
-                "the data is in format {found}, this app understands {SCHEMA_VERSION}: \
+            return Err(fail(
+                ErrorCode::NewerData,
+                format!(
+                    "the data is in format {found}, this app understands {SCHEMA_VERSION}: \
                  update the app to make changes"
+                ),
             ));
         }
         Ok(())
@@ -241,16 +245,20 @@ impl TaskDoc {
 
     pub fn add(&mut self, new: NewTask<'_>) -> Result<Task> {
         // Validate first: a failure must not leave half a task behind.
+        let title = new_title(Some(new.title))?.unwrap_or_default();
         if let Some(due) = &new.due {
             due.validate()?;
         }
         if let Some(rule) = new.rrule {
             check_rrule(rule)?;
             if new.due.is_none() {
-                return Err(anyhow!("a repeating task needs a date"));
+                return Err(fail(
+                    ErrorCode::DateRequired,
+                    "a repeating task needs a date",
+                ));
             }
         }
-        let (id, obj, now) = self.create(TASK_PREFIX, new.title)?;
+        let (id, obj, now) = self.create(TASK_PREFIX, title)?;
         self.doc.put(&obj, "done", false)?;
         if let Some(due) = &new.due {
             self.doc.put(&obj, "due_at", serde_json::to_string(due)?)?;
@@ -263,7 +271,7 @@ impl TaskDoc {
 
         Ok(Task {
             id,
-            title: new.title.into(),
+            title: title.into(),
             done: false,
             due: new.due,
             rrule: new.rrule.map(Into::into),
@@ -273,17 +281,21 @@ impl TaskDoc {
     }
 
     pub fn add_event(&mut self, new: NewEvent<'_>) -> Result<CalendarEvent> {
+        let title = new_title(Some(new.title))?.unwrap_or_default();
         new.start.validate()?;
         if let Some(end) = &new.end {
             end.validate()?;
             if end.utc_ms < new.start.utc_ms {
-                return Err(anyhow!("an event cannot end before it starts"));
+                return Err(fail(
+                    ErrorCode::EndBeforeStart,
+                    "an event cannot end before it starts",
+                ));
             }
         }
         if let Some(rule) = new.rrule {
             check_rrule(rule)?;
         }
-        let (id, obj, now) = self.create(EVENT_PREFIX, new.title)?;
+        let (id, obj, now) = self.create(EVENT_PREFIX, title)?;
         let span = Span {
             start: new.start,
             end: new.end,
@@ -297,7 +309,7 @@ impl TaskDoc {
 
         Ok(CalendarEvent {
             id,
-            title: new.title.into(),
+            title: title.into(),
             start: span.start,
             end: span.end,
             rrule: new.rrule.map(Into::into),
@@ -309,7 +321,7 @@ impl TaskDoc {
     fn record(&self, prefix: &str, id: &str) -> Result<ObjId> {
         match self.doc.get(ROOT, format!("{prefix}{id}"))? {
             Some((Value::Object(ObjType::Map), obj)) => Ok(obj),
-            _ => Err(anyhow!("nothing with id {id}")),
+            _ => Err(fail(ErrorCode::NotFound, format!("nothing with id {id}"))),
         }
     }
 
@@ -335,7 +347,10 @@ impl TaskDoc {
 
     pub fn set_done(&mut self, id: &str, done: bool) -> Result<()> {
         if self.string(&self.task_obj(id)?, "rrule").is_some() {
-            return Err(anyhow!("a repeating task is ticked off one date at a time"));
+            return Err(fail(
+                ErrorCode::RepeatingTask,
+                "a repeating task is ticked off one date at a time",
+            ));
         }
         let obj = self.task_obj(id)?;
         self.doc.put(&obj, "done", done)?;
@@ -389,8 +404,12 @@ impl TaskDoc {
             let span: Span = serde_json::from_str(&self.string(&obj, "time")?).ok()?;
             Some((span.start, self.string(&obj, "rrule")?))
         };
-        task.or_else(event)
-            .ok_or_else(|| anyhow!("nothing repeating with id {id}"))
+        task.or_else(event).ok_or_else(|| {
+            fail(
+                ErrorCode::NotRepeating,
+                format!("nothing repeating with id {id}"),
+            )
+        })
     }
 
     /// Finish a change: note the format and commit.
@@ -418,7 +437,8 @@ impl TaskDoc {
             });
         }
         let event = self.events().into_iter().find(|e| e.id == id);
-        let event = event.ok_or_else(|| anyhow!("nothing with id {id}"))?;
+        let event =
+            event.ok_or_else(|| fail(ErrorCode::NotFound, format!("nothing with id {id}")))?;
         Ok(StoredItem {
             id: event.id,
             kind: Kind::Event,
@@ -435,13 +455,16 @@ impl TaskDoc {
     pub fn update_task(&mut self, id: &str, change: &Change<'_>) -> Result<()> {
         let obj = self.task_obj(id)?;
         if change.end.is_some() {
-            return Err(anyhow!("a task has no end"));
+            return Err(fail(ErrorCode::InvalidInput, "a task has no end"));
         }
         let title = new_title(change.title)?;
         let old = self.due(&obj);
         let (due, _) = edit::apply(change, old.as_ref(), None)?;
         if due.is_none() && self.string(&obj, "rrule").is_some() {
-            return Err(anyhow!("a repeating task needs a date"));
+            return Err(fail(
+                ErrorCode::DateRequired,
+                "a repeating task needs a date",
+            ));
         }
         // Only what differs is written, so that nothing else is overwritten.
         if let Some(title) = title.filter(|t| self.string(&obj, "title").as_deref() != Some(*t)) {
@@ -472,10 +495,10 @@ impl TaskDoc {
         let old: Span = serde_json::from_str(
             &self
                 .string(&obj, "time")
-                .ok_or_else(|| anyhow!("event {id} has no time"))?,
+                .ok_or_else(|| fail(ErrorCode::DataDamaged, format!("event {id} has no time")))?,
         )?;
         let (start, end) = edit::apply(change, Some(&old.start), old.end.as_ref())?;
-        let start = start.ok_or_else(|| anyhow!("an event needs a start"))?;
+        let start = start.ok_or_else(|| fail(ErrorCode::DateRequired, "an event needs a start"))?;
         if let Some(title) = title.filter(|t| self.string(&obj, "title").as_deref() != Some(*t)) {
             self.doc.put(&obj, "title", title)?;
         }
@@ -502,7 +525,12 @@ impl TaskDoc {
         recur::occurrences(&start, &rule, date, date)?
             .pop()
             .map(|(_, when)| when)
-            .ok_or_else(|| anyhow!("the series does not occur on {date}"))
+            .ok_or_else(|| {
+                fail(
+                    ErrorCode::NotAnOccurrence,
+                    format!("the series does not occur on {date}"),
+                )
+            })
     }
 
     fn exception(&self, id: &str, date: Date) -> Option<Exception> {
@@ -538,7 +566,7 @@ impl TaskDoc {
         let base = self.check_occurrence(id, date)?;
         let record = self.item_by_id(id)?;
         if record.kind == Kind::Task && change.end.is_some() {
-            return Err(anyhow!("a task has no end"));
+            return Err(fail(ErrorCode::InvalidInput, "a task has no end"));
         }
         let current = self.exception(id, date).unwrap_or_default();
         let start = current.start.clone().unwrap_or_else(|| base.clone());
@@ -549,7 +577,8 @@ impl TaskDoc {
                 .flatten()
         });
         let (new_start, new_end) = edit::apply(change, Some(&start), end.as_ref())?;
-        let new_start = new_start.ok_or_else(|| anyhow!("an occurrence needs a date"))?;
+        let new_start =
+            new_start.ok_or_else(|| fail(ErrorCode::DateRequired, "an occurrence needs a date"))?;
         if let Some(title) = change.title {
             let title = title.trim();
             let value = match title {

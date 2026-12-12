@@ -15,6 +15,7 @@ use crate::{
     discovery::DiscoveryMode,
     doc::{CalendarEvent, NewEvent, NewTask, StoredItem, Task, TaskDoc},
     edit::Change,
+    error::{ErrorCode, code_of, coded, fail, recode},
     identity::{Fingerprint, Identity},
     recur::{Agenda, Item},
     revoke::{Revocation, RevokedDevice},
@@ -94,7 +95,8 @@ impl Device {
                     } else {
                         bytes
                     };
-                    let mut doc = TaskDoc::load(&plain).context("loading task document")?;
+                    let mut doc = TaskDoc::load(&plain)
+                        .context(coded(ErrorCode::DataDamaged, "loading task document"))?;
                     if !encrypted {
                         // Written before encryption: rewrite it at once.
                         crate::store::write_private(&path, &vault.seal(&doc.save())?)?;
@@ -172,6 +174,7 @@ impl Device {
             Ok(s) => s.unwrap_or_default(),
             Err(e) => {
                 self.emit(Event::Error {
+                    code: code_of(&e),
                     message: format!("{e:#}"),
                 });
                 Settings::default()
@@ -184,6 +187,15 @@ impl Device {
         let mut settings = self.store.settings()?.unwrap_or_default();
         f(&mut settings);
         self.store.save_settings(&settings)
+    }
+
+    /// Change the name paired devices see.
+    pub fn set_name(&self, name: &str) -> Result<()> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(fail(ErrorCode::EmptyName, "the name cannot be empty"));
+        }
+        self.update_settings(|s| s.name = name.to_string())
     }
 
     pub fn set_discovery_mode(&self, mode: DiscoveryMode) -> Result<()> {
@@ -364,9 +376,12 @@ impl Device {
     /// Revoke a paired device for every device sharing this document. It
     /// cannot be paired again unless it creates a new identity.
     pub fn revoke_peer(&self, id: &str) -> Result<()> {
-        let peer = self
-            .peer(id)
-            .ok_or_else(|| anyhow!("no paired peer with id {id}"))?;
+        let peer = self.peer(id).ok_or_else(|| {
+            fail(
+                ErrorCode::UnknownPeer,
+                format!("no paired peer with id {id}"),
+            )
+        })?;
         let target = Fingerprint::from_hex(&peer.fingerprint)?;
         let mut revocation = Revocation::sign(&self.identity, target, crate::now_ms())?;
         revocation.id = Some(peer.id);
@@ -451,6 +466,7 @@ impl Device {
         let gone = removed.unwrap_or_else(|e| {
             // Still refused: the in-memory set is checked on every connection.
             self.emit(Event::Error {
+                code: ErrorCode::Storage,
                 message: format!("saving revocation: {e:#}"),
             });
             Vec::new()
@@ -477,6 +493,7 @@ impl Device {
             Ok(p) => p,
             Err(e) => {
                 self.emit(Event::Error {
+                    code: code_of(&e),
                     message: format!("{e:#}"),
                 });
                 Vec::new()
@@ -507,7 +524,10 @@ impl Device {
     /// Add a peer, or replace it if it was paired before.
     pub(crate) fn trust_peer(&self, mut peer: TrustedPeer) -> Result<()> {
         if self.is_revoked(Fingerprint::from_hex(&peer.fingerprint)?) {
-            return Err(anyhow!("{} has been revoked", peer.name));
+            return Err(fail(
+                ErrorCode::PeerRevoked,
+                format!("{} has been revoked", peer.name),
+            ));
         }
         self.store.update_peers(|peers| {
             if let Some(i) = peers.iter().position(|p| p.id == peer.id) {
@@ -523,8 +543,14 @@ impl Device {
 
     /// Forget a peer. Its next connection attempt is rejected.
     pub fn remove_peer(&self, id: &str) -> Result<()> {
-        self.store
-            .update_peers(|peers| peers.retain(|p| p.id != id))?;
+        let found = self.store.update_peers(|peers| {
+            let before = peers.len();
+            peers.retain(|p| p.id != id);
+            peers.len() < before
+        })?;
+        if !found {
+            return Err(unknown_peer(id));
+        }
         self.emit(Event::PeersChanged);
         Ok(())
     }
@@ -532,7 +558,8 @@ impl Device {
     /// Add an address (`host`, `ip` or `host:port`) to try for a peer.
     pub fn add_manual_address(&self, peer_id: &str, address: &str) -> Result<()> {
         let address = address.trim().to_string();
-        crate::discovery::parse_host_port(&address, 1)?;
+        crate::discovery::parse_host_port(&address, 1)
+            .map_err(recode(ErrorCode::InvalidAddress))?;
         let found = self.store.update_peers(|peers| {
             let Some(p) = peers.iter_mut().find(|p| p.id == peer_id) else {
                 return false;
@@ -543,13 +570,19 @@ impl Device {
             true
         })?;
         if !found {
-            return Err(anyhow!("no paired peer with id {peer_id}"));
+            return Err(fail(
+                ErrorCode::UnknownPeer,
+                format!("no paired peer with id {peer_id}"),
+            ));
         }
         self.emit(Event::PeersChanged);
         Ok(())
     }
 
     pub fn remove_manual_address(&self, peer_id: &str, address: &str) -> Result<()> {
+        if self.peer(peer_id).is_none() {
+            return Err(unknown_peer(peer_id));
+        }
         self.update_peer(peer_id, |p| p.manual_addresses.retain(|a| a != address))?;
         self.emit(Event::PeersChanged);
         Ok(())
@@ -591,9 +624,20 @@ impl Device {
     }
 }
 
+fn unknown_peer(id: &str) -> anyhow::Error {
+    fail(
+        ErrorCode::UnknownPeer,
+        format!("no paired peer with id {id}"),
+    )
+}
+
 fn parse_date(date: &str) -> Result<jiff::civil::Date> {
-    date.parse()
-        .with_context(|| format!("not a date (YYYY-MM-DD): {date:?}"))
+    date.parse().with_context(|| {
+        coded(
+            ErrorCode::InvalidDate,
+            format!("not a date (YYYY-MM-DD): {date:?}"),
+        )
+    })
 }
 
 fn stamp(path: &Path) -> FileStamp {

@@ -2,7 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import { api, backendKind, type Snapshot } from "./api";
+  import { api, backendKind, toAppError, type Snapshot } from "./api";
 
   let snapshot = $state<Snapshot>();
   let error = $state("");
@@ -13,7 +13,7 @@
       snapshot = await api.commands.snapshot(today);
       error = "";
     } catch (e) {
-      error = String(e);
+      error = toAppError(e).message;
     }
   }
 

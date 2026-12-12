@@ -1,7 +1,7 @@
 // What the UI can ask of a backend. The UI talks to the backend only through
 // this; see docs/ui-api.md for behaviour.
 
-import type { Event, LogLine, commands } from "./bindings";
+import type { AppError, Event, LogLine, commands } from "./bindings";
 
 /** `Event` renamed: it would shadow the DOM's `Event`. */
 export type CoreEvent = Event;
@@ -10,8 +10,19 @@ export type CoreEventOf<T extends CoreEventType> = Extract<CoreEvent, { type: T 
 
 export type Unlisten = () => void;
 
-/** One function per command. Failures reject with a string. */
+/** One function per command. Failures reject with an [`AppError`]. */
 export type Commands = typeof commands;
+
+/**
+ * Whatever a command rejected with, as an `AppError`. Tauri itself rejects
+ * with a string, for instance on a wrong argument.
+ */
+export function toAppError(error: unknown): AppError {
+  if (typeof error === "object" && error !== null && "code" in error && "message" in error) {
+    return error as AppError;
+  }
+  return { code: "internal", message: String(error) };
+}
 
 /** The subscribe function for each kind of core event. */
 const EVENT_FUNCTIONS = {

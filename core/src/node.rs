@@ -27,6 +27,7 @@ use crate::{
         Candidate, DiscoveryMode, KnownAddressLocator, MdnsLocator, PeerLocator, parse_host_port,
     },
     doc::SCHEMA_VERSION,
+    error::{ErrorCode, code_of, coded, fail, recode},
     identity::{Fingerprint, device_id_of_cert},
     pairing::{self, PairingCode, RespondError},
     repeats::Repeats,
@@ -243,6 +244,7 @@ impl Node {
                     Ok(m) => locators.push(Arc::new(m)),
                     // Known addresses still work without it.
                     Err(e) => device.emit(Event::Error {
+                        code: ErrorCode::NetworkUnavailable,
                         message: format!("LAN discovery unavailable: {e:#}"),
                     }),
                 }
@@ -435,8 +437,8 @@ impl Inner {
         }
     }
 
-    fn error(&self, message: String) {
-        self.device.emit(Event::Error { message });
+    fn error(&self, code: ErrorCode, message: String) {
+        self.device.emit(Event::Error { code, message });
     }
 
     // --- incoming ---------------------------------------------------------
@@ -452,7 +454,7 @@ impl Inner {
                     let key = format!("{} {e:#}", remote.ip());
                     let message = format!("incoming connection from {remote}: {e:#}");
                     if lock(&this.rejected).first(&key, std::time::Instant::now()) {
-                        this.error(message);
+                        this.error(ErrorCode::ConnectionRejected, message);
                     } else {
                         tracing::debug!("{message}");
                     }
@@ -577,12 +579,15 @@ impl Inner {
     // --- outgoing ---------------------------------------------------------
 
     async fn pair(self: Arc<Self>, code: &str) -> Result<PeerStatus> {
-        let code = PairingCode::decode(code)?;
+        let code = PairingCode::decode(code).map_err(recode(ErrorCode::InvalidPairingCode))?;
         if code.fingerprint == self.device.identity.fingerprint {
-            bail!("that is this device's own pairing code");
+            return Err(fail(
+                ErrorCode::OwnPairingCode,
+                "that is this device's own pairing code",
+            ));
         }
         if self.device.is_revoked(code.fingerprint) {
-            bail!("that device has been revoked");
+            return Err(fail(ErrorCode::PeerRevoked, "that device has been revoked"));
         }
         let candidates = code
             .addresses
@@ -600,7 +605,10 @@ impl Inner {
         let (conn, _, remote) = self
             .connect(candidates, code.fingerprint, tls::ALPN_PAIR)
             .await
-            .context("could not reach the other device")?;
+            .context(coded(
+                ErrorCode::PeerUnreachable,
+                "could not reach the other device",
+            ))?;
         let cert = tls::peer_certificate(&conn)?;
         let peer_id = device_id_of_cert(&cert)?;
         let (mut send, mut recv) = conn.open_bi().await?;
@@ -616,7 +624,8 @@ impl Inner {
             ),
         )
         .await
-        .context("pairing timed out")??;
+        .context(coded(ErrorCode::PairingTimeout, "pairing timed out"))?
+        .map_err(recode(ErrorCode::PairingRejected))?;
 
         let peer = new_peer(peer_id.clone(), code.fingerprint, &info);
         self.device.trust_peer(peer.clone())?;
@@ -702,7 +711,7 @@ impl Inner {
                 },
             }
             if let Err(e) = self.device.reload_if_changed() {
-                self.error(format!("reloading tasks: {e:#}"));
+                self.error(code_of(&e), format!("reloading tasks: {e:#}"));
             }
             self.dial_missing_peers();
         }
@@ -819,7 +828,10 @@ impl Inner {
                 // Report the first failure of a streak only.
                 if state.failures == 1 && !lock(&self.sessions).contains_key(&id) {
                     drop(dials);
-                    self.error(format!("cannot reach {}: {e:#}", peer.name));
+                    self.error(
+                        ErrorCode::PeerUnreachable,
+                        format!("cannot reach {}: {e:#}", peer.name),
+                    );
                 }
             }
         }
@@ -921,11 +933,14 @@ impl Inner {
             });
             self.device.emit(Event::PeersChanged);
             if newer_format {
-                self.error(format!(
-                    "not syncing with {name}: it uses data format {}, this app \
+                self.error(
+                    ErrorCode::NewerData,
+                    format!(
+                        "not syncing with {name}: it uses data format {}, this app \
                      understands {}. Update this app.",
-                    hello.schema_version, self.options.schema_version
-                ));
+                        hello.schema_version, self.options.schema_version
+                    ),
+                );
                 // Stay connected, so the peer shows as online with the reason.
                 return hold(recv).await;
             }
