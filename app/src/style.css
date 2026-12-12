@@ -123,6 +123,18 @@ li {
 [hidden] {
   display: none !important;
 }
+video {
+  display: block;
+  width: 100%;
+  max-height: 50vh;
+  margin: 8px 0;
+  background: #000;
+}
+#camera-report {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
 #banner {
   background: #c332;
   border: 1px solid #c33;

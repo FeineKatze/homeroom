@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { cameraTest } from "./camera-test";
 import "./style.css";
 
 // Mirrors the structs serialized by the core.
@@ -366,6 +367,24 @@ $("rename").onclick = () => {
     $("rename").hidden = false;
   };
 };
+
+// Temporary: see camera-test.ts. Pasting the code stays the way to pair.
+if (navigator.userAgent.includes("Android")) {
+  $("camera").hidden = false;
+  const camera = cameraTest($<HTMLVideoElement>("camera-view"), (text) => {
+    $("camera-report").textContent = text;
+  });
+  const button = $<HTMLButtonElement>("camera-test");
+  button.onclick = async () => {
+    if (camera.running) camera.stop();
+    else {
+      button.disabled = true;
+      await camera.start();
+      button.disabled = false;
+    }
+    button.textContent = camera.running ? "Stop camera" : "Test camera";
+  };
+}
 
 // Reconnect promptly when the app comes back to the foreground.
 document.addEventListener("visibilitychange", () => {

@@ -92,6 +92,10 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
 
 ## Building
 
+`scripts/build-all.sh` builds Linux, Windows and the Android APK into `out/`
+(or name one: `scripts/build-all.sh android`), once the tools below are
+installed. See `docs/testing-walkthrough.md` for testing on real devices.
+
 ### Linux (Arch)
 
 ```sh

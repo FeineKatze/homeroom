@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Build every platform and collect the results in out/.
+#
+#   scripts/build-all.sh                     linux, windows and android
+#   scripts/build-all.sh android             just one (or several)
+#   scripts/build-all.sh test linux          run the tests first
+#
+# Honours ANDROID_HOME, NDK_HOME and JAVA_HOME if set.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+target_dir=${CARGO_TARGET_DIR:-$root/target}
+targets=("$@")
+[ ${#targets[@]} -eq 0 ] && targets=(linux windows android)
+
+have_std() { [ -d "$(rustc --print target-libdir --target "$1" 2>/dev/null)" ]; }
+need() {
+    echo "  missing: $1"
+    return 1
+}
+
+frontend() {
+    (cd app && { [ -d node_modules ] || npm ci; })
+}
+
+build_test() {
+    cargo test --locked
+}
+
+build_linux() {
+    frontend || return
+    cargo build --release --locked -p schoolsync-cli || return
+    (cd app && npm run tauri build -- --no-bundle) || return
+    mkdir -p out/linux
+    cp "$target_dir/release/schoolsync" "$target_dir/release/schoolsync-app" out/linux/
+}
+
+build_windows() {
+    local t=x86_64-pc-windows-gnu
+    command -v x86_64-w64-mingw32-gcc >/dev/null || need "mingw-w64-gcc (sudo pacman -S mingw-w64-gcc)" || return
+    have_std $t || need "Rust for Windows (rustup target add $t)" || return
+    export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
+    frontend || return
+    cargo build --release --locked --target $t -p schoolsync-cli || return
+    (cd app && npm run tauri build -- --target $t --no-bundle) || return
+    mkdir -p out/windows
+    cp "$target_dir/$t/release/"{schoolsync.exe,schoolsync-app.exe,WebView2Loader.dll} out/windows/
+}
+
+build_android() {
+    export ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk}
+    [ -d "$ANDROID_HOME/ndk" ] || need "Android NDK in $ANDROID_HOME (set ANDROID_HOME)" || return
+    export NDK_HOME=${NDK_HOME:-$ANDROID_HOME/ndk/$(ls "$ANDROID_HOME/ndk" | sort -V | tail -1)}
+    if [ -z "${JAVA_HOME:-}" ]; then
+        for java in /opt/android-studio/jbr /usr/lib/jvm/java-17-openjdk; do
+            [ -x "$java/bin/java" ] && export JAVA_HOME=$java && break
+        done
+    fi
+    have_std aarch64-linux-android || need "Rust for Android (rustup target add aarch64-linux-android)" || return
+    if pgrep -f 'tauri android dev' >/dev/null; then
+        need "nothing, but stop 'tauri android dev' first: it holds the build lock" || return
+    fi
+    frontend || return
+    (cd app && npm run tauri android build -- --debug --apk --target aarch64) || return
+    mkdir -p out/android
+    cp app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk \
+        out/android/schoolsync-debug.apk
+}
+
+results=()
+failed=0
+for target in "${targets[@]}"; do
+    case $target in
+    test | linux | windows | android) ;;
+    *)
+        echo "unknown target: $target (test, linux, windows, android)" >&2
+        exit 2
+        ;;
+    esac
+    echo "=== $target"
+    # A subshell, so one platform's settings and failures stay its own.
+    if ("build_$target"); then
+        results+=("ok      $target")
+    else
+        results+=("FAILED  $target")
+        failed=1
+    fi
+done
+
+echo
+printf '%s\n' "${results[@]}"
+[ -d out ] && find out -type f | sort
+exit $failed
