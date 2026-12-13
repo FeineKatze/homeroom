@@ -1,17 +1,37 @@
-// What the backend says about this device, kept current for every component.
+// What the backend says, kept current for every component.
 
-import { api, toAppError, type AppError, type Snapshot } from "./api";
+import { api, toAppError, type AppError, type Commands, type Item, type ItemPage, type Snapshot } from "./api";
+import { useLocale } from "./format";
+
+/** How far ahead the event list looks. */
+const EVENT_DAYS = 60;
+/** The most one query returns. */
+const PAGE = 500;
 
 export const app = $state<{
   status: "loading" | "ready" | "failed";
   snapshot?: Snapshot;
+  tasks: ItemPage;
+  events: ItemPage;
   /** Why the data could not be opened or read. */
   error?: AppError;
   /** A problem the backend reported that stays until the app restarts. */
   notice?: AppError;
-}>({ status: "loading" });
+  /** Why the last action failed, shown for a moment. */
+  failed?: AppError;
+}>({ status: "loading", tasks: { items: [] as Item[], total: 0 }, events: { items: [] as Item[], total: 0 } });
+
+/** `YYYY-MM-DD`, in local time. */
+function day(offset: number): string {
+  const now = new Date();
+  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+  return date.toLocaleDateString("sv");
+}
+
+let latest = 0;
 
 export async function load() {
+  const mine = ++latest;
   try {
     const status = await api.commands.startupStatus();
     if (status.error) {
@@ -19,13 +39,33 @@ export async function load() {
       app.error = status.error;
       return;
     }
-    app.snapshot = await api.commands.snapshot();
-    app.status = "ready";
-    app.error = undefined;
+    const [snapshot, tasks, events] = await Promise.all([
+      api.commands.snapshot(),
+      api.commands.listTasks(day(0), null, null, "all", 0, PAGE),
+      api.commands.listEvents(day(0), day(EVENT_DAYS), 0, PAGE),
+    ]);
+    // A newer load has started; its answer is the one that counts.
+    if (mine !== latest) return;
+    Object.assign(app, { status: "ready", snapshot, tasks, events, error: undefined });
   } catch (e) {
     app.status = "failed";
     app.error = toAppError(e);
   }
+}
+
+let forget: ReturnType<typeof setTimeout> | undefined;
+
+/** Do something the user asked for, show why if it fails, and reload. */
+export async function act(action: (commands: Commands) => Promise<unknown>) {
+  try {
+    await action(api.commands);
+    app.failed = undefined;
+  } catch (e) {
+    app.failed = toAppError(e);
+    clearTimeout(forget);
+    forget = setTimeout(() => (app.failed = undefined), 8000);
+  }
+  await load();
 }
 
 export async function retry() {
@@ -36,6 +76,8 @@ export async function retry() {
 
 /** Load, and reload on every change. Returns what stops it. */
 export function start(): () => void {
+  // Nothing from an earlier run is shown before it has been read again.
+  app.status = "loading";
   const stops = [
     api.events.onCoreEvent(() => void load()),
     api.events.onError((e) => {
@@ -47,8 +89,14 @@ export function start(): () => void {
     if (document.visibilityState === "visible") void api.commands.refresh();
   };
   document.addEventListener("visibilitychange", onVisible);
-  void Promise.all(stops).then(load);
+  // The date changes at midnight, which no event announces.
+  const timer = setInterval(() => void load(), 60_000);
+  void Promise.all(stops)
+    .then(() => api.commands.formatLocale())
+    .then(useLocale)
+    .finally(load);
   return () => {
+    clearInterval(timer);
     document.removeEventListener("visibilitychange", onVisible);
     for (const stop of stops) void stop.then((s) => s());
   };

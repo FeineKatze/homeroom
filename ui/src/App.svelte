@@ -14,14 +14,14 @@
   import { app, retry, start } from "./state.svelte";
 
   const left = [
-    { id: "manage", title: "Manage", pane: Manage },
-    { id: "calendar", title: "Calendar", pane: Calendar },
-    { id: "webuntis", title: "WebUntis", pane: WebUntis },
-    { id: "settings", title: "Settings", pane: Settings },
+    { id: "manage", title: "Manage", hint: "Add and edit tasks and events", pane: Manage },
+    { id: "calendar", title: "Calendar", hint: "Month view of tasks and events", pane: Calendar },
+    { id: "webuntis", title: "WebUntis", hint: "Your school timetable", pane: WebUntis },
+    { id: "settings", title: "Settings", hint: "Theme and app settings", pane: Settings },
   ];
   const right = [
-    { id: "lists", title: "Tasks/Events", pane: TasksEvents },
-    { id: "devices", title: "Devices", pane: Devices },
+    { id: "lists", title: "Tasks/Events", hint: "Lists of your tasks and events", pane: TasksEvents, flush: true },
+    { id: "devices", title: "Devices", hint: "Pair and manage your devices", pane: Devices },
   ];
 
   onMount(() => {

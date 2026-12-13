@@ -1,6 +1,6 @@
 // The frame, against the mock backend.
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, expect, test } from "vitest";
 
 import { controls } from "./api/mock";
@@ -44,4 +44,33 @@ test("only theme files name colors", () => {
     .map(([file]) => file);
   expect(Object.keys(sources).length).toBeGreaterThan(5);
   expect(colored).toEqual([]);
+});
+
+const list = (name: string) => within(screen.getByRole("region", { name }));
+
+test("tasks and events are listed apart, and a task can be ticked off", async () => {
+  render(App);
+  await screen.findByText("Sign the excursion form");
+  expect(list("Tasks").queryByText("Maths · room 204")).toBeNull();
+  expect(list("Events").getAllByText("Maths · room 204").length).toBeGreaterThan(1);
+
+  const box = () => list("Tasks").getByRole("checkbox", { name: "Done: Sign the excursion form" });
+  await fireEvent.click(box());
+  await waitFor(() => expect((box() as HTMLInputElement).checked).toBe(true));
+});
+
+test("a date can be skipped, and a whole series takes two clicks to delete", async () => {
+  render(App);
+  await screen.findByRole("region", { name: "Events" });
+  const rows = () => list("Events").queryAllByText("Maths · room 204").length;
+  await waitFor(() => expect(rows()).toBeGreaterThan(1));
+  const before = rows();
+  const row = () => within(list("Events").getAllByText("Maths · room 204")[0]!.closest("li")!);
+
+  await fireEvent.click(row().getByRole("button", { name: "skip" }));
+  await waitFor(() => expect(rows()).toBe(before - 1));
+  await fireEvent.click(row().getByRole("button", { name: "Delete Maths · room 204" }));
+  expect(rows()).toBe(before - 1);
+  await fireEvent.click(row().getByRole("button", { name: "Delete Maths · room 204" }));
+  await waitFor(() => expect(rows()).toBe(0));
 });

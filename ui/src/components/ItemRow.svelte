@@ -1,0 +1,106 @@
+<!-- One task or event in a list. -->
+<script lang="ts">
+  import type { Item } from "../api";
+  import { details } from "../format";
+  import { act } from "../state.svelte";
+
+  let { item, kind }: { item: Item; kind: "task" | "event" } = $props();
+
+  /** Deleting a whole series takes a second click. */
+  let armed = $state(false);
+
+  const line = $derived(details(item));
+
+  function tick(done: boolean) {
+    const { id, date } = item;
+    void act((c) => (date ? c.setOccurrenceDone(id, date, done) : c.setTaskDone(id, done)));
+  }
+
+  function remove() {
+    if (item.date && !armed) {
+      armed = true;
+      return;
+    }
+    const { id } = item;
+    void act((c) => (kind === "task" ? c.deleteTask(id) : c.deleteEvent(id)));
+  }
+
+  function skip() {
+    const { id, date } = item;
+    if (date) void act((c) => c.skipOccurrence(id, date));
+  }
+</script>
+
+<li class:done={item.done} style:border-left-color={item.color}>
+  {#if kind === "task"}
+    <input
+      type="checkbox"
+      checked={item.done}
+      aria-label="Done: {item.title}"
+      onchange={(e) => tick(e.currentTarget.checked)}
+    />
+  {/if}
+  <div class="text">
+    <span class="title">{item.title}</span>
+    {#if line}<span class="muted small">{line}</span>{/if}
+    {#if item.description}
+      <span class="muted small description" title={item.description}>{item.description}</span>
+    {/if}
+  </div>
+  {#if item.date}
+    <button class="link" title="Leave out only this date" onclick={skip}>skip</button>
+  {/if}
+  <button
+    aria-label="Delete {item.title}"
+    title={item.date ? "Delete every date of this series" : "Delete"}
+    onclick={remove}
+    onblur={() => (armed = false)}>{armed ? "Delete all?" : "✕"}</button
+  >
+</li>
+
+<style>
+  li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) 0 var(--space-2) var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+    border-left: 4px solid;
+  }
+  input {
+    flex: none;
+    width: 1.2em;
+    height: 1.2em;
+  }
+  .text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+  }
+  .small {
+    font-size: 0.9em;
+  }
+  .description {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    white-space: pre-line;
+  }
+  .done .title {
+    text-decoration: line-through;
+    opacity: 0.6;
+  }
+  button {
+    flex: none;
+  }
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    text-decoration: underline;
+  }
+</style>

@@ -9,6 +9,7 @@
       app.snapshot?.network_error && `Networking is off: ${app.snapshot.network_error.message}`,
       app.snapshot?.key_warning,
       app.notice?.message,
+      app.failed?.message,
     ].filter((w): w is string => !!w),
   );
 </script>

@@ -6,7 +6,11 @@
   interface Tab {
     id: string;
     title: string;
+    /** Shown when the pointer rests on the tab. */
+    hint: string;
     pane: Component;
+    /** The pane lays itself out to the edges and does its own scrolling. */
+    flush?: boolean;
   }
 
   let { label, tabs }: { label: string; tabs: Tab[] } = $props();
@@ -30,6 +34,7 @@
       <button
         id="tab-{tab.id}"
         role="tab"
+        title={tab.hint}
         aria-selected={tab.id === current}
         aria-controls="pane-{tab.id}"
         tabindex={tab.id === current ? 0 : -1}
@@ -41,6 +46,7 @@
   {#each tabs as tab (tab.id)}
     <div
       class="pane"
+      class:flush={tab.flush}
       id="pane-{tab.id}"
       role="tabpanel"
       aria-labelledby="tab-{tab.id}"
@@ -90,5 +96,9 @@
     min-height: 0;
     overflow: auto;
     padding: var(--space-4);
+  }
+  .pane.flush {
+    overflow: hidden;
+    padding: 0;
   }
 </style>
