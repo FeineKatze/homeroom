@@ -1,6 +1,6 @@
 // Fake school data, dated around today so that it never goes stale.
 
-import type { PeerStatus, When } from "..";
+import type { ColorPreset, PeerStatus, When } from "..";
 import { addDays, dateKey, when } from "./time";
 
 export interface Exception {
@@ -9,6 +9,9 @@ export interface Exception {
   /** `null`: this date has no end. */
   end?: When | null;
   title?: string;
+  color?: string;
+  preset?: string | null;
+  description?: string;
 }
 
 export interface Task {
@@ -20,6 +23,7 @@ export interface Task {
   doneDates: Set<string>;
   exceptions: Map<string, Exception>;
   color: string;
+  preset: string | null;
   description: string | null;
 }
 
@@ -31,10 +35,23 @@ export interface CalendarEvent {
   rrule: string | null;
   exceptions: Map<string, Exception>;
   color: string;
+  preset: string | null;
   description: string | null;
 }
 
 export const DEFAULT_COLOR = "#808080";
+
+const MATHS = "preset000000000a";
+const GERMAN = "preset000000000b";
+
+/** One of them has no name, which is allowed. */
+export function presets(): ColorPreset[] {
+  return [
+    { id: MATHS, name: "Maths", color: "#3b82f6", created_at: 1 },
+    { id: GERMAN, name: "German", color: "#ef4444", created_at: 2 },
+    { id: "preset000000000c", name: null, color: "#22c55e", created_at: 3 },
+  ];
+}
 
 let counter = 0;
 export const newId = () => (++counter).toString(16).padStart(16, "0");
@@ -47,6 +64,7 @@ export function newTask(title: string, due: When | null, rrule: string | null = 
     rrule,
     done,
     color: DEFAULT_COLOR,
+    preset: null,
     description: null,
     doneDates: new Set(),
     exceptions: new Map(),
@@ -59,7 +77,7 @@ export function newEvent(
   end: When | null = null,
   rrule: string | null = null,
 ): CalendarEvent {
-  return { id: newId(), title, start, end, rrule, color: DEFAULT_COLOR, description: null, exceptions: new Map() };
+  return { id: newId(), title, start, end, rrule, color: DEFAULT_COLOR, preset: null, description: null, exceptions: new Map() };
 }
 
 export function tasks(today: Date): Task[] {
@@ -102,8 +120,8 @@ export function tasks(today: Date): Task[] {
   vocabulary.doneDates.add(dateKey(addDays(today, -3)));
   const reading = newTask("Reading log", due(-14), "FREQ=WEEKLY");
   const fees = newTask("Pay the lunch account", due(5), "FREQ=MONTHLY");
-  Object.assign(result[0]!, { color: "#3b82f6", description: "Show the working, not only the answers." });
-  Object.assign(result[1]!, { color: "#ef4444", description: "At least 800 words.\nQuote from two chapters." });
+  Object.assign(result[0]!, { color: "#3b82f6", preset: MATHS, description: "Show the working, not only the answers." });
+  Object.assign(result[1]!, { color: "#ef4444", preset: GERMAN, description: "At least 800 words.\nQuote from two chapters." });
   return [...result, vocabulary, reading, fees];
 }
 
@@ -115,7 +133,7 @@ export function events(today: Date): CalendarEvent[] {
     newEvent(title, at(weekday, from), at(weekday, to), "FREQ=WEEKLY");
 
   const maths = lesson("Maths · room 204", 0, "08:00", "09:30");
-  Object.assign(maths, { color: "#3b82f6", description: "Bring the calculator." });
+  Object.assign(maths, { color: "#3b82f6", preset: MATHS, description: "Bring the calculator." });
   const physics = lesson("Physics · lab 2", 1, "10:00", "11:30");
   const english = lesson("English · room 117", 2, "08:00", "09:30");
   const sport = lesson("Sport · gym", 3, "14:00", "15:30");

@@ -10,9 +10,9 @@ use std::{
 mod locale;
 
 use schoolsync_core::{
-    AppError, Change, Device, DiscoveryMode, ErrorCode, Event, Item, ItemPage, NewEvent, NewTask,
-    Node, NodeOptions, PageRequest, PeerStatus, RevokedDevice, StoredItem, TaskStatus, When,
-    secrets,
+    AppError, Change, ColorPreset, Device, DiscoveryMode, ErrorCode, Event, Item, ItemPage,
+    NewEvent, NewTask, Node, NodeOptions, PageRequest, PeerStatus, RevokedDevice, StoredItem,
+    TaskStatus, When, secrets,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
@@ -25,6 +25,10 @@ macro_rules! commands {
             list_tasks,
             list_events,
             log_lines,
+            list_presets,
+            add_preset,
+            update_preset,
+            delete_preset,
             add_task,
             add_event,
             delete_event,
@@ -241,7 +245,45 @@ fn log_lines(state: State<'_, AppState>) -> Vec<LogLine> {
         .unwrap_or_default()
 }
 
+#[tauri::command]
+fn list_presets(state: State<'_, AppState>) -> Result<Vec<ColorPreset>, AppError> {
+    Ok(state.running()?.device.presets())
+}
+
+/// Returns the new preset's id.
+#[tauri::command]
+fn add_preset(
+    state: State<'_, AppState>,
+    name: Option<String>,
+    color: String,
+) -> Result<String, AppError> {
+    let running = state.running()?;
+    let preset = running.device.add_preset(name.as_deref(), &color);
+    preset.map(|p| p.id).map_err(text)
+}
+
+#[tauri::command]
+fn update_preset(
+    state: State<'_, AppState>,
+    id: String,
+    name: Option<String>,
+    color: Option<String>,
+) -> Result<(), AppError> {
+    let running = state.running()?;
+    running
+        .device
+        .update_preset(&id, name.as_deref(), color.as_deref())
+        .map_err(text)
+}
+
+#[tauri::command]
+fn delete_preset(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    let running = state.running()?;
+    running.device.delete_preset(&id).map_err(text)
+}
+
 /// `due` is wall-clock time in zone `tz`, as the date and time inputs give it.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 fn add_task(
     state: State<'_, AppState>,
@@ -251,6 +293,7 @@ fn add_task(
     tz: String,
     color: Option<String>,
     description: Option<String>,
+    preset: Option<String>,
 ) -> Result<(), AppError> {
     let running = state.running()?;
     let title = title.trim();
@@ -266,6 +309,7 @@ fn add_task(
         .device
         .add_task(NewTask {
             color: color.as_deref(),
+            preset: preset.as_deref(),
             description: description.as_deref(),
             title,
             due,
@@ -287,6 +331,7 @@ fn add_event(
     tz: String,
     color: Option<String>,
     description: Option<String>,
+    preset: Option<String>,
 ) -> Result<(), AppError> {
     let running = state.running()?;
     let title = title.trim();
@@ -302,6 +347,7 @@ fn add_event(
         .device
         .add_event(NewEvent {
             color: color.as_deref(),
+            preset: preset.as_deref(),
             description: description.as_deref(),
             title,
             start: parse(&start)?,
@@ -351,6 +397,7 @@ fn restore_occurrence(
 }
 
 /// Move or rename one date. `null` leaves a field alone.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 fn edit_occurrence(
     state: State<'_, AppState>,
@@ -360,11 +407,15 @@ fn edit_occurrence(
     start: Option<String>,
     end: Option<String>,
     tz: Option<String>,
+    color: Option<String>,
+    preset: Option<String>,
+    description: Option<String>,
 ) -> Result<(), AppError> {
     let running = state.running()?;
     let change = Change {
-        color: None,
-        description: None,
+        color: color.as_deref(),
+        preset: preset.as_deref(),
+        description: description.as_deref(),
         title: title.as_deref(),
         start: start.as_deref(),
         end: end.as_deref(),
@@ -396,6 +447,7 @@ fn get_item(state: State<'_, AppState>, id: String) -> Result<StoredItem, AppErr
     running.device.item(&id).map_err(text)
 }
 
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 fn update_task(
     state: State<'_, AppState>,
@@ -405,10 +457,12 @@ fn update_task(
     tz: Option<String>,
     color: Option<String>,
     description: Option<String>,
+    preset: Option<String>,
 ) -> Result<(), AppError> {
     let running = state.running()?;
     let change = Change {
         color: color.as_deref(),
+        preset: preset.as_deref(),
         description: description.as_deref(),
         title: title.as_deref(),
         start: due.as_deref(),
@@ -430,10 +484,12 @@ fn update_event(
     tz: Option<String>,
     color: Option<String>,
     description: Option<String>,
+    preset: Option<String>,
 ) -> Result<(), AppError> {
     let running = state.running()?;
     let change = Change {
         color: color.as_deref(),
+        preset: preset.as_deref(),
         description: description.as_deref(),
         title: title.as_deref(),
         start: start.as_deref(),

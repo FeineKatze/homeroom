@@ -15,9 +15,14 @@ export const commands = {
 	/** A page of the events between two dates. */
 	listEvents: (from: string, to: string, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<ItemPage_Serialize>("list_events", { from, to, offset, limit }, options),
 	logLines: (options?: InvokeOptions) => __TAURI_INVOKE<LogLine[]>("log_lines", undefined, options),
+	listPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ColorPreset_Serialize[]>("list_presets", undefined, options),
+	/** Returns the new preset's id. */
+	addPreset: (name: string | null, color: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_preset", { name, color }, options),
+	updatePreset: (id: string, name: string | null, color: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_preset", { id, name, color }, options),
+	deletePreset: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_preset", { id }, options),
 	/** `due` is wall-clock time in zone `tz`, as the date and time inputs give it. */
-	addTask: (title: string, due: string | null, rrule: string | null, tz: string, color: string | null, description: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_task", { title, due, rrule, tz, color, description }, options),
-	addEvent: (title: string, start: string, end: string | null, rrule: string | null, tz: string, color: string | null, description: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_event", { title, start, end, rrule, tz, color, description }, options),
+	addTask: (title: string, due: string | null, rrule: string | null, tz: string, color: string | null, description: string | null, preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_task", { title, due, rrule, tz, color, description, preset }, options),
+	addEvent: (title: string, start: string, end: string | null, rrule: string | null, tz: string, color: string | null, description: string | null, preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_event", { title, start, end, rrule, tz, color, description, preset }, options),
 	deleteEvent: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_event", { id }, options),
 	setTaskDone: (id: string, done: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_done", { id, done }, options),
 	setOccurrenceDone: (id: string, date: string, done: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_occurrence_done", { id, date, done }, options),
@@ -26,14 +31,14 @@ export const commands = {
 	/** Bring a skipped date back. */
 	restoreOccurrence: (id: string, date: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_occurrence", { id, date }, options),
 	/** Move or rename one date. `null` leaves a field alone. */
-	editOccurrence: (id: string, date: string, title: string | null, start: string | null, end: string | null, tz: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("edit_occurrence", { id, date, title, start, end, tz }, options),
+	editOccurrence: (id: string, date: string, title: string | null, start: string | null, end: string | null, tz: string | null, color: string | null, preset: string | null, description: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("edit_occurrence", { id, date, title, start, end, tz, color, preset, description }, options),
 	/** Make one date follow its series again. */
 	resetOccurrence: (id: string, date: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_occurrence", { id, date }, options),
 	cancelledOccurrences: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Item_Serialize[]>("cancelled_occurrences", { id }, options),
 	/** A task or event as stored, to fill an edit form. */
 	getItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<StoredItem_Serialize>("get_item", { id }, options),
-	updateTask: (id: string, title: string | null, due: string | null, tz: string | null, color: string | null, description: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_task", { id, title, due, tz, color, description }, options),
-	updateEvent: (id: string, title: string | null, start: string | null, end: string | null, tz: string | null, color: string | null, description: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_event", { id, title, start, end, tz, color, description }, options),
+	updateTask: (id: string, title: string | null, due: string | null, tz: string | null, color: string | null, description: string | null, preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_task", { id, title, due, tz, color, description, preset }, options),
+	updateEvent: (id: string, title: string | null, start: string | null, end: string | null, tz: string | null, color: string | null, description: string | null, preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_event", { id, title, start, end, tz, color, description, preset }, options),
 	deleteTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_task", { id }, options),
 	startPairing: (options?: InvokeOptions) => __TAURI_INVOKE<PairingOffer>("start_pairing", undefined, options),
 	cancelPairing: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_pairing", undefined, options),
@@ -103,6 +108,27 @@ export type AppError = {
 	code: ErrorCode,
 	/**  English, with the details. Show it; don't match on it. */
 	message: string,
+};
+
+/**  A color to pick again, for example one per school subject. */
+export type ColorPreset = ColorPreset_Serialize | ColorPreset_Deserialize;
+
+/**  A color to pick again, for example one per school subject. */
+export type ColorPreset_Deserialize = {
+	id: string,
+	name?: string | null,
+	/**  `#rrggbb`. */
+	color: string,
+	created_at: number,
+};
+
+/**  A color to pick again, for example one per school subject. */
+export type ColorPreset_Serialize = {
+	id: string,
+	name: string | null,
+	/**  `#rrggbb`. */
+	color: string,
+	created_at: number,
 };
 
 /**  How a connection reached the peer. */
@@ -175,11 +201,13 @@ export type Item_Deserialize = {
 	end?: When_Deserialize | null,
 	rrule?: string | null,
 	done: boolean,
-	/**  `#rrggbb`. All dates of a series share it, and the description. */
+	/**  `#rrggbb`. */
 	color: string,
 	description?: string | null,
 	/**  An exception changed this occurrence. */
 	changed: boolean,
+	/**  The preset the color comes from. */
+	preset?: string | null,
 };
 
 /**  One line of the agenda: a one-off record, or one occurrence of a series. */
@@ -193,11 +221,13 @@ export type Item_Serialize = {
 	end: When_Serialize | null,
 	rrule: string | null,
 	done: boolean,
-	/**  `#rrggbb`. All dates of a series share it, and the description. */
+	/**  `#rrggbb`. */
 	color: string,
 	description: string | null,
 	/**  An exception changed this occurrence. */
 	changed: boolean,
+	/**  The preset the color comes from. */
+	preset: string | null,
 };
 
 export type Kind = "task" | "event";
@@ -361,6 +391,8 @@ export type StoredItem_Deserialize = {
 	/**  `#rrggbb`. */
 	color: string,
 	description?: string | null,
+	/**  The preset the color comes from. */
+	preset?: string | null,
 };
 
 /**  A task or event as stored: for a series, the series rather than one date. */
@@ -377,6 +409,8 @@ export type StoredItem_Serialize = {
 	/**  `#rrggbb`. */
 	color: string,
 	description: string | null,
+	/**  The preset the color comes from. */
+	preset: string | null,
 };
 
 export type TaskStatus = "all" | "open" | "done";

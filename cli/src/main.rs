@@ -52,9 +52,31 @@ enum Command {
     /// Show a one-time pairing code and wait for the other device.
     PairCode,
     /// Pair using the code shown on the other device.
-    Pair { code: String },
+    Pair {
+        code: String,
+    },
     /// List paired devices.
     Peers,
+    /// List the color presets.
+    Presets,
+    /// Add a color preset.
+    AddPreset {
+        /// #rrggbb.
+        color: String,
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Rename or recolor a preset.
+    EditPreset {
+        id: String,
+        #[arg(long)]
+        color: Option<String>,
+        #[arg(long)]
+        name: Option<String>,
+    },
+    DeletePreset {
+        id: String,
+    },
     /// Add a task.
     AddTask {
         title: String,
@@ -72,6 +94,9 @@ enum Command {
         color: Option<String>,
         #[arg(long)]
         description: Option<String>,
+        /// Id of a color preset to follow.
+        #[arg(long)]
+        preset: Option<String>,
     },
     /// Add a calendar event.
     AddEvent {
@@ -92,6 +117,9 @@ enum Command {
         color: Option<String>,
         #[arg(long)]
         description: Option<String>,
+        /// Id of a color preset to follow.
+        #[arg(long)]
+        preset: Option<String>,
     },
     /// List tasks and events.
     List,
@@ -125,6 +153,9 @@ enum Command {
         color: Option<String>,
         #[arg(long)]
         description: Option<String>,
+        /// Id of a color preset to follow.
+        #[arg(long)]
+        preset: Option<String>,
     },
     /// Change one date of a repeating task or event.
     Except {
@@ -151,20 +182,39 @@ enum Command {
         /// IANA time zone of --start and --end.
         #[arg(long)]
         tz: Option<String>,
+        /// #rrggbb for this date only.
+        #[arg(long)]
+        color: Option<String>,
+        #[arg(long)]
+        description: Option<String>,
+        /// Id of a color preset to follow.
+        #[arg(long)]
+        preset: Option<String>,
     },
     /// Delete a task or event, with all its dates.
-    Delete { id: String },
+    Delete {
+        id: String,
+    },
     /// Add an address to try for a peer, as host or host:port.
-    AddAddress { peer: String, address: String },
+    AddAddress {
+        peer: String,
+        address: String,
+    },
     /// Unpair a device, on this device only.
-    RemovePeer { peer: String },
+    RemovePeer {
+        peer: String,
+    },
     /// Permanently shut a device out, on every paired device.
-    Revoke { peer: String },
+    Revoke {
+        peer: String,
+    },
     /// List revoked devices.
     Revoked,
     /// Check that `tailscale status` alone is enough to reach a peer. Stored
     /// addresses are ignored, not deleted. The peer must be running.
-    ProbeTailscale { peer: String },
+    ProbeTailscale {
+        peer: String,
+    },
     /// Sync until interrupted, logging what happens.
     Run,
 }
@@ -270,6 +320,19 @@ async fn main() -> Result<()> {
                 }
             }
         }
+        Command::Presets => {
+            for p in device.presets() {
+                println!("{}  {}  {}", p.id, p.color, p.name.unwrap_or_default());
+            }
+        }
+        Command::AddPreset { color, name } => {
+            let preset = device.add_preset(name.as_deref(), &color)?;
+            println!("Added {}", preset.id);
+        }
+        Command::EditPreset { id, color, name } => {
+            device.update_preset(&id, name.as_deref(), color.as_deref())?;
+        }
+        Command::DeletePreset { id } => device.delete_preset(&id)?,
         Command::AddTask {
             title,
             due,
@@ -277,10 +340,12 @@ async fn main() -> Result<()> {
             repeat,
             color,
             description,
+            preset,
         } => {
             let due = due.map(|d| When::parse(&d, tz.as_deref())).transpose()?;
             let task = device.add_task(NewTask {
                 color: color.as_deref(),
+                preset: preset.as_deref(),
                 description: description.as_deref(),
                 title: &title,
                 due,
@@ -296,10 +361,12 @@ async fn main() -> Result<()> {
             repeat,
             color,
             description,
+            preset,
         } => {
             let parse = |s: &str| When::parse(s, tz.as_deref());
             let event = device.add_event(NewEvent {
                 color: color.as_deref(),
+                preset: preset.as_deref(),
                 description: description.as_deref(),
                 title: &title,
                 start: parse(&start)?,
@@ -364,10 +431,12 @@ async fn main() -> Result<()> {
             tz,
             color,
             description,
+            preset,
         } => {
             let id = resolve(&id, record_ids(&device))?;
             let change = Change {
                 color: color.as_deref(),
+                preset: preset.as_deref(),
                 description: description.as_deref(),
                 title: title.as_deref(),
                 start: start.as_deref(),
@@ -389,11 +458,15 @@ async fn main() -> Result<()> {
             end,
             title,
             tz,
+            color,
+            description,
+            preset,
         } => {
             let id = resolve(&id, record_ids(&device))?;
             let change = Change {
-                color: None,
-                description: None,
+                color: color.as_deref(),
+                preset: preset.as_deref(),
+                description: description.as_deref(),
                 title: title.as_deref(),
                 start: start.as_deref(),
                 end: end.as_deref(),
@@ -402,7 +475,10 @@ async fn main() -> Result<()> {
             let changes = change.title.is_some()
                 || change.start.is_some()
                 || change.end.is_some()
-                || change.tz.is_some();
+                || change.tz.is_some()
+                || change.color.is_some()
+                || change.preset.is_some()
+                || change.description.is_some();
             if cancel {
                 device.cancel_occurrence(&id, &date)?;
             } else if restore {
@@ -412,9 +488,7 @@ async fn main() -> Result<()> {
             } else if changes {
                 device.edit_occurrence(&id, &date, &change)?;
             } else {
-                bail!(
-                    "say what to change: --cancel, --restore, --reset, --start, --end or --title"
-                );
+                bail!("say what to change, or --cancel, --restore or --reset");
             }
         }
         Command::Done { id, undo, date } => {

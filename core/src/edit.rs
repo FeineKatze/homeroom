@@ -21,9 +21,12 @@ pub struct Change<'a> {
     /// The zone `start` and `end` are written in. On its own it moves the
     /// existing wall-clock times to that zone.
     pub tz: Option<&'a str>,
-    /// `#rrggbb`; empty goes back to the default. Not for a single date.
+    /// `#rrggbb`. Empty goes back to the default, or for a single date to the
+    /// series' color.
     pub color: Option<&'a str>,
-    /// Empty removes it. Not for a single date.
+    /// Id of a preset to follow. Empty stops following, keeping the color.
+    pub preset: Option<&'a str>,
+    /// Empty removes it, or for a single date goes back to the series'.
     pub description: Option<&'a str>,
 }
 

@@ -13,7 +13,7 @@ use tokio::sync::{broadcast, watch};
 use crate::{
     Event, PairingEnd,
     discovery::DiscoveryMode,
-    doc::{CalendarEvent, NewEvent, NewTask, StoredItem, Task, TaskDoc},
+    doc::{CalendarEvent, ColorPreset, NewEvent, NewTask, StoredItem, Task, TaskDoc},
     edit::Change,
     error::{ErrorCode, code_of, coded, fail, recode},
     identity::{Fingerprint, Identity},
@@ -289,6 +289,23 @@ impl Device {
 
     pub fn update_event(&self, id: &str, change: &Change<'_>) -> Result<()> {
         self.edit(|doc| doc.update_event(id, change))
+    }
+
+    /// Color presets, oldest first.
+    pub fn presets(&self) -> Vec<ColorPreset> {
+        self.doc().doc.presets()
+    }
+
+    pub fn add_preset(&self, name: Option<&str>, color: &str) -> Result<ColorPreset> {
+        self.edit(|doc| doc.add_preset(name, color))
+    }
+
+    pub fn update_preset(&self, id: &str, name: Option<&str>, color: Option<&str>) -> Result<()> {
+        self.edit(|doc| doc.update_preset(id, name, color))
+    }
+
+    pub fn delete_preset(&self, id: &str) -> Result<()> {
+        self.edit(|doc| doc.delete_preset(id))
     }
 
     /// Leave out one date of a series.

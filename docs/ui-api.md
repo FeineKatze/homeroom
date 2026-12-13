@@ -72,6 +72,7 @@ interface Item {
   rrule: string | null;  // without the "RRULE:" prefix
   done: boolean;         // always false for events
   color: string;         // "#rrggbb", "#808080" unless set
+  preset: string | null; // id of the preset the color comes from
   description: string | null;
   changed: boolean;      // this date was moved or renamed
 }
@@ -86,6 +87,7 @@ interface StoredItem {
   rrule: string | null;
   done: boolean;       // only one-off tasks
   color: string;
+  preset: string | null;
   description: string | null;
 }
 
@@ -177,23 +179,46 @@ use the web view's default. Linux: from `LC_ALL`, `LC_TIME` or `LANG`, `null` fo
 `C`/`POSIX`. Windows: the user's regional format (not hand-customised patterns).
 Android: always `null`. No errors.
 
+### Color presets
+
+```ts
+interface ColorPreset { id: string; name: string | null; color: string; created_at: number }
+```
+
+Synced like everything else; changes send `tasks_changed`.
+
+- `list_presets() → ColorPreset[]`, oldest first.
+- `add_preset({ name, color }) → string`, the new id. The name is optional.
+- `update_preset({ id, name, color })`: `null` leaves a field alone, `name: ""`
+  removes the name.
+- `delete_preset({ id })`: whatever followed it keeps its color as its own.
+
+Errors: `invalid_color`, `not_found`.
+
 ### Tasks and events
 
 All platforms. All commands that change data fail with `newer_data` when the data
 is newer than the app, and with `storage` if the file cannot be written.
 
 **Color and description** belong to a task or event, and for a repeating one to
-the whole series; single dates cannot differ. `color` is `#rrggbb` (error
-`invalid_color`); unset reads as `#808080`. `description` is free text, trimmed.
-When adding or updating, leaving one out (or `null`) does not set or change it,
-and `""` removes it, so the color goes back to gray. The generated TypeScript
-functions want both arguments, so pass `null` there.
+the whole series unless a date has its own (`edit_occurrence`).
+
+- `preset` is the id of a [color preset](#color-presets). The item then follows
+  it: recoloring the preset recolors the item.
+- `color` is a color of its own, `#rrggbb` (`invalid_color`), and ends following
+  a preset. `""` removes it, leaving `#808080`. Sending both a color and a preset
+  is `invalid_input`.
+- `preset: ""` stops following and keeps the color shown.
+- `description` is free text, trimmed; `""` removes it.
+
+Leaving one out (or `null`) does not set or change it. The generated TypeScript
+functions want all of them, so pass `null` there.
 
 **Times are optional.** `YYYY-MM-DD` means no time (`all_day` is true);
 `YYYY-MM-DDTHH:MM` has one. This holds for task due dates and event starts and
 ends.
 
-#### `add_task({ title, due, rrule, tz, color?, description? }) → void`
+#### `add_task({ title, due, rrule, tz, color?, description?, preset? }) → void`
 
 `title: string`, `due: string | null` (date or local date-time), `rrule: string |
 null`, `tz: string`. Empty strings count as null. The title is trimmed.
@@ -201,7 +226,7 @@ null`, `tz: string`. Empty strings count as null. The title is trimmed.
 Errors: `empty_title`, `invalid_date`, `unknown_time_zone` (only checked when
 `due` is given), `invalid_rrule`, `date_required` (a repeating task).
 
-#### `add_event({ title, start, end, rrule, tz, color?, description? }) → void`
+#### `add_event({ title, start, end, rrule, tz, color?, description?, preset? }) → void`
 
 `start: string` (a date means all day), `end: string | null`.
 
@@ -230,7 +255,10 @@ Cancel one date of a repeating task or event. Errors as above.
 
 Bring a cancelled date back, with any changes it had.
 
-#### `edit_occurrence({ id, date, title, start, end, tz }) → void`
+#### `edit_occurrence({ id, date, title, start, end, tz, color, preset, description }) → void`
+
+`color`, `preset` and `description` work as above, but for this date only, and
+`""` for `color` or `description` goes back to what the series has.
 
 Move or rename one date of a repeating task or event. `date` is the date the rule
 gives it, even if it was already moved. `null` leaves a field as it is.
@@ -258,7 +286,7 @@ restored. Lists do not contain them.
 To fill an edit form: an `Item` of a series shows one date, not the series.
 Errors: `not_found`.
 
-#### `update_task({ id, title, due, tz, color?, description? }) → void`
+#### `update_task({ id, title, due, tz, color?, description?, preset? }) → void`
 
 `null` leaves a field as it is, so send only what the user changed: a field sent
 unchanged can overwrite an edit from another device that has arrived meanwhile.
@@ -267,7 +295,7 @@ unchanged can overwrite an edit from another device that has arrived meanwhile.
 Errors: `not_found`, `empty_title`, `invalid_date`, `unknown_time_zone`,
 `date_required` (a repeating task).
 
-#### `update_event({ id, title, start, end, tz, color?, description? }) → void`
+#### `update_event({ id, title, start, end, tz, color?, description?, preset? }) → void`
 
 As above. Moving `start` keeps the length unless `end` is given; `end: ""`
 removes the end. Changing between all day and timed drops the end unless one is

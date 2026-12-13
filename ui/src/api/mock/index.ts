@@ -3,7 +3,7 @@
 // is saved. Control it from the browser console through `mock`.
 
 import { createEvents, type Backend, type CoreEvent, type Commands } from "../backend";
-import type { AppError, ErrorCode, DiscoveryMode, Item, ItemPage, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, TaskStatus, When } from "..";
+import type { ColorPreset, AppError, ErrorCode, DiscoveryMode, Item, ItemPage, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, TaskStatus, When } from "..";
 import * as data from "./data";
 import { addDays, appError, dateKey, occurrenceDays, parseWhen, when } from "./time";
 
@@ -15,6 +15,7 @@ let log: LogLine[] = [];
 interface State {
   name: string;
   discovery: DiscoveryMode;
+  presets: ColorPreset[];
   tasks: data.Task[];
   events: data.CalendarEvent[];
   peers: PeerStatus[];
@@ -107,6 +108,7 @@ function reset() {
   state = {
     name: "Study PC",
     discovery: "auto",
+    presets: data.presets(),
     tasks: data.tasks(today),
     events: data.events(today),
     peers: data.peers(Date.now()),
@@ -129,8 +131,19 @@ reset();
 
 // --- what the lists show, as in the core ----------------------------------
 
+/** A preset that still exists decides the color. */
+function paint(of: { color: string; preset: string | null }): { color: string; preset: string | null } {
+  const preset = state.presets.find((p) => p.id === of.preset);
+  return preset ? { color: preset.color, preset: preset.id } : { color: of.color, preset: null };
+}
+
+/** The color of one date: its own, or the series'. */
+function paintDate(record: data.Task | data.CalendarEvent, exception: data.Exception | undefined) {
+  return exception?.color ? paint({ color: exception.color, preset: exception.preset ?? null }) : paint(record);
+}
+
 function item(
-  record: { id: string; title: string; rrule: string | null; color: string; description: string | null },
+  record: data.Task | data.CalendarEvent,
   fields: Partial<Item>,
 ): Item {
   return {
@@ -141,7 +154,7 @@ function item(
     end: null,
     rrule: record.rrule,
     done: false,
-    color: record.color,
+    ...paint(record),
     description: record.description,
     changed: false,
     ...fields,
@@ -149,7 +162,8 @@ function item(
 }
 
 const changes = (e: data.Exception | undefined) =>
-  e !== undefined && (e.start !== undefined || e.end !== undefined || e.title !== undefined);
+  e !== undefined &&
+  [e.start, e.end, e.title, e.color, e.description].some((field) => field !== undefined);
 
 function endOf(exception: data.Exception | undefined, at: When, length: number | null): When | null {
   if (exception?.end !== undefined) return exception.end;
@@ -172,6 +186,8 @@ function expand(record: data.Task | data.CalendarEvent, from: Date, to: Date): I
       return item(record, {
         date,
         title: exception?.title ?? record.title,
+        ...paintDate(record, exception),
+        description: exception?.description ?? record.description,
         when: at,
         end: endOf(exception, at, length),
         done: "doneDates" in record && record.doneDates.has(date),
@@ -253,6 +269,8 @@ function occurrence(record: data.Task | data.CalendarEvent, date: string): Item 
   return item(record, {
     date,
     title: exception?.title ?? record.title,
+    ...paintDate(record, exception),
+    description: exception?.description ?? record.description,
     when: at,
     end: endOf(exception, at, length),
     done: "doneDates" in record && record.doneDates.has(date),
@@ -279,13 +297,36 @@ function series(id: string, date: string) {
   return record;
 }
 
-/** What to change of color and description: `null` leaves it, `""` clears it. */
-function details(color: string | null, description: string | null) {
-  const changes: { color?: string; description?: string | null } = {};
-  if (color !== null) {
-    const value = color.trim().toLowerCase();
-    if (value && !/^#[0-9a-f]{6}$/.test(value)) throw appError("invalid_color", "a color is written #rrggbb");
-    changes.color = value || data.DEFAULT_COLOR;
+function hexColor(color: string): string {
+  const value = color.trim().toLowerCase();
+  if (!/^#[0-9a-f]{6}$/.test(value)) throw appError("invalid_color", "a color is written #rrggbb");
+  return value;
+}
+
+function findPreset(id: string) {
+  const preset = state.presets.find((p) => p.id === id);
+  if (!preset) throw appError("not_found", `no preset with id ${id}`);
+  return preset;
+}
+
+/**
+ * What to change of color, preset and description: `null` leaves it, `""`
+ * clears it. `shown` is what there is now.
+ */
+function details(
+  color: string | null,
+  preset: string | null,
+  description: string | null,
+  shown?: { color: string; preset: string | null },
+) {
+  const changes: { color?: string; preset?: string | null; description?: string | null } = {};
+  if (preset) {
+    if (color?.trim()) throw appError("invalid_input", "give a color or a preset, not both");
+    Object.assign(changes, { color: findPreset(preset).color, preset });
+  } else if (color !== null) {
+    Object.assign(changes, { color: color.trim() ? hexColor(color) : data.DEFAULT_COLOR, preset: null });
+  } else if (preset === "" && shown) {
+    Object.assign(changes, { color: paint(shown).color, preset: null });
   }
   if (description !== null) changes.description = description.trim() || null;
   return changes;
@@ -366,6 +407,35 @@ const startupStatus = (): StartupStatus => ({
 });
 
 const handlers = {
+  async listPresets() {
+    return structuredClone(state.presets);
+  },
+  async addPreset(name: string | null, color: string) {
+    const id = data.newId();
+    state.presets.push({ id, name: name?.trim() || null, color: hexColor(color), created_at: Date.now() });
+    changed();
+    return id;
+  },
+  async updatePreset(id: string, name: string | null, color: string | null) {
+    const preset = findPreset(id);
+    if (color !== null) preset.color = hexColor(color);
+    if (name !== null) preset.name = name.trim() || null;
+    changed();
+    return null;
+  },
+  async deletePreset(id: string) {
+    const { color } = findPreset(id);
+    // What followed it keeps the color.
+    for (const record of [...state.tasks, ...state.events]) {
+      if (record.preset === id) Object.assign(record, { color, preset: null });
+      for (const exception of record.exceptions.values()) {
+        if (exception.preset === id) Object.assign(exception, { color, preset: null });
+      }
+    }
+    state.presets = state.presets.filter((p) => p.id !== id);
+    changed();
+    return null;
+  },
   async startupStatus() {
     return startupStatus();
   },
@@ -442,11 +512,12 @@ const handlers = {
     _tz: string,
     color: string | null = null,
     description: string | null = null,
+    preset: string | null = null,
   ) {
     if (!title.trim()) throw appError("empty_title", "a task needs a title");
     checkRule(rrule);
     if (rrule && !due) throw appError("date_required", "a repeating task needs a date");
-    const extra = details(color, description);
+    const extra = details(color, preset, description);
     state.tasks.push(Object.assign(data.newTask(title.trim(), due ? parseWhen(due) : null, rrule || null), extra));
     changed();
     return null;
@@ -459,13 +530,14 @@ const handlers = {
     _tz: string,
     color: string | null = null,
     description: string | null = null,
+    preset: string | null = null,
   ) {
     if (!title.trim()) throw appError("empty_title", "an event needs a title");
     const from = parseWhen(start);
     const to = end ? parseWhen(end) : null;
     if (to && to.utc_ms < from.utc_ms) throw appError("end_before_start", "an event cannot end before it starts");
     checkRule(rrule);
-    const extra = details(color, description);
+    const extra = details(color, preset, description);
     state.events.push(Object.assign(data.newEvent(title.trim(), from, to, rrule || null), extra));
     changed();
     return null;
@@ -520,6 +592,10 @@ const handlers = {
     title: string | null,
     start: string | null,
     end: string | null,
+    _tz: string | null,
+    color: string | null = null,
+    preset: string | null = null,
+    description: string | null = null,
   ) {
     const record = series(id, date);
     if (!("start" in record) && end !== null) throw appError("invalid_input", "a task has no end");
@@ -531,6 +607,15 @@ const handlers = {
       Object.assign(exception, { start: from, end: to });
     }
     if (title !== null) exception.title = title.trim() || undefined;
+    // Empty means: as the series has it.
+    if (color === "") {
+      delete exception.color;
+      delete exception.preset;
+    } else {
+      const next = details(color, preset, null, current);
+      if (next.color) Object.assign(exception, { color: next.color, preset: next.preset });
+    }
+    if (description !== null) exception.description = description.trim() || undefined;
     record.exceptions.set(date, exception);
     changed();
     return null;
@@ -556,7 +641,7 @@ const handlers = {
       end: event?.end ?? null,
       rrule: record.rrule,
       done: task?.done ?? false,
-      color: record.color,
+      ...paint(record),
       description: record.description,
     };
   },
@@ -567,11 +652,12 @@ const handlers = {
     _tz: string | null,
     color: string | null = null,
     description: string | null = null,
+    preset: string | null = null,
   ) {
     const task = findTask(id);
     const [from] = times(due, null, task.due, null);
     if (!from && task.rrule) throw appError("date_required", "a repeating task needs a date");
-    const extra = details(color, description);
+    const extra = details(color, preset, description, task);
     task.title = newTitle(title, task.title);
     Object.assign(task, extra);
     task.due = from;
@@ -586,12 +672,13 @@ const handlers = {
     _tz: string | null,
     color: string | null = null,
     description: string | null = null,
+    preset: string | null = null,
   ) {
     const event = state.events.find((e) => e.id === id);
     if (!event) throw appError("not_found", `nothing with id ${id}`);
     const [from, to] = times(start, end, event.start, event.end);
     if (!from) throw appError("date_required", "an event needs a start");
-    const extra = details(color, description);
+    const extra = details(color, preset, description, event);
     Object.assign(event, { title: newTitle(title, event.title), start: from, end: to, ...extra });
     changed();
     return null;

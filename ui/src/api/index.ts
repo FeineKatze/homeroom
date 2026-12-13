@@ -21,6 +21,7 @@ export { toAppError } from "./backend";
 export type { Backend, Commands, CoreEvent, CoreEventOf, CoreEventType, Events, Unlisten } from "./backend";
 // Values only travel from the shell to the UI, so these are the shapes as sent.
 export type {
+  ColorPreset_Serialize as ColorPreset,
   AppError,
   ConnPath,
   DiscoveryMode,

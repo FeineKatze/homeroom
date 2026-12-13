@@ -152,6 +152,7 @@ mod tests {
         let code = |r: anyhow::Result<()>| code_of(&r.unwrap_err());
         let task = |title, rrule| NewTask {
             color: None,
+            preset: None,
             description: None,
             title,
             due: None,

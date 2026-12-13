@@ -18,7 +18,7 @@ test("one date can be moved, cancelled, restored and reset", async () => {
   const lesson = (await events()).find((e) => e.title.startsWith("Sport"))!;
   const find = async () => (await events()).find((e) => e.id === lesson.id && e.date === lesson.date);
 
-  await commands.editOccurrence(lesson.id, lesson.date!, "Sport outside", null, null, null);
+  await commands.editOccurrence(lesson.id, lesson.date!, "Sport outside", null, null, null, null, null, null);
   await commands.skipOccurrence(lesson.id, lesson.date!);
   expect(await find()).toBeUndefined();
   expect((await commands.cancelledOccurrences(lesson.id)).map((i) => i.title)).toEqual(["Sport outside"]);
@@ -31,7 +31,7 @@ test("one date can be moved, cancelled, restored and reset", async () => {
 
 test("an edit changes only what it names", async () => {
   const before = (await events()).find((e) => e.title === "Dentist")!;
-  await commands.updateEvent(before.id, "Orthodontist", null, null, null, null, null);
+  await commands.updateEvent(before.id, "Orthodontist", null, null, null, null, null, null);
   const after = await commands.getItem(before.id);
   expect(after.title).toBe("Orthodontist");
   expect(after.when).toEqual(before.when);
@@ -59,16 +59,28 @@ test("a pairing attempt can be cancelled", async () => {
 });
 
 test("color and description", async () => {
-  await commands.addTask("Painted", null, null, "UTC", null, null);
+  await commands.addTask("Painted", null, null, "UTC", null, null, null);
   const find = async () =>
     (await commands.listTasks(today, null, null, "all", 0, 500)).items.find((i) => i.title === "Painted")!;
   const { id, color } = await find();
   expect(color).toBe("#808080");
-  await commands.updateTask(id, null, null, null, "#FF8800", "Glue");
+  await commands.updateTask(id, null, null, null, "#FF8800", "Glue", null);
   expect(await find()).toMatchObject({ color: "#ff8800", description: "Glue" });
-  await commands.updateTask(id, null, null, null, "", "");
+  await commands.updateTask(id, null, null, null, "", "", null);
   expect(await find()).toMatchObject({ color: "#808080", description: null });
-  await expect(commands.updateTask(id, null, null, null, "red", null)).rejects.toMatchObject({
+  await expect(commands.updateTask(id, null, null, null, "red", null, null)).rejects.toMatchObject({
     code: "invalid_color",
   });
+});
+
+test("presets color what follows them", async () => {
+  const preset = await commands.addPreset(null, "#AA0000");
+  await commands.addTask("Sheet", null, null, "UTC", null, null, preset);
+  const find = async () =>
+    (await commands.listTasks(today, null, null, "all", 0, 500)).items.find((i) => i.title === "Sheet")!;
+  expect(await find()).toMatchObject({ color: "#aa0000", preset });
+  await commands.updatePreset(preset, "Art", "#00aa00");
+  expect(await find()).toMatchObject({ color: "#00aa00", preset });
+  await commands.deletePreset(preset);
+  expect(await find()).toMatchObject({ color: "#00aa00", preset: null });
 });

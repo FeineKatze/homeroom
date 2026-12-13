@@ -212,6 +212,7 @@ mod tests {
         let mut add = |title, start, end: Option<&str>, rrule| {
             doc.add_event(NewEvent {
                 color: None,
+                preset: None,
                 description: None,
                 title,
                 start: at(start),
@@ -263,6 +264,7 @@ mod tests {
         let mut add = |title, due: Option<&str>, rrule| {
             doc.add(NewTask {
                 color: None,
+                preset: None,
                 description: None,
                 title,
                 due: due.map(at),

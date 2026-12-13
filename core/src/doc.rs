@@ -47,7 +47,8 @@ const SCHEMA_KEY: &str = "schema_version";
 /// * 4: exceptions to a series and per-date completion.
 /// * 5: exceptions stored field by field, so that edits to one date merge.
 /// * 6: colors and descriptions.
-pub const SCHEMA_VERSION: u32 = 6;
+/// * 7: color presets, and color and description per date of a series.
+pub const SCHEMA_VERSION: u32 = 7;
 
 /// What a task or event without a color of its own reads as: a neutral gray.
 pub const DEFAULT_COLOR: &str = "#808080";
@@ -65,6 +66,8 @@ pub struct Task {
     /// `#rrggbb`.
     pub color: String,
     pub description: Option<String>,
+    /// The preset the color comes from.
+    pub preset: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +82,8 @@ pub struct CalendarEvent {
     /// `#rrggbb`.
     pub color: String,
     pub description: Option<String>,
+    /// The preset the color comes from.
+    pub preset: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -89,6 +94,8 @@ pub struct NewTask<'a> {
     /// `#rrggbb`; `None` or empty for the default.
     pub color: Option<&'a str>,
     pub description: Option<&'a str>,
+    /// Id of a preset to take the color from; then `color` stays unset.
+    pub preset: Option<&'a str>,
 }
 
 #[derive(Clone, Debug)]
@@ -100,21 +107,8 @@ pub struct NewEvent<'a> {
     /// `#rrggbb`; `None` or empty for the default.
     pub color: Option<&'a str>,
     pub description: Option<&'a str>,
-}
-
-/// A color as typed. The inner `None` means the default.
-fn new_color(color: Option<&str>) -> Result<Option<Option<String>>> {
-    let Some(color) = color.map(str::trim) else {
-        return Ok(None);
-    };
-    if color.is_empty() {
-        return Ok(Some(None));
-    }
-    let hex = color.strip_prefix('#').unwrap_or_default();
-    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(fail(ErrorCode::InvalidColor, "a color is written #rrggbb"));
-    }
-    Ok(Some(Some(color.to_ascii_lowercase())))
+    /// Id of a preset to take the color from; then `color` stays unset.
+    pub preset: Option<&'a str>,
 }
 
 /// A description as typed. The inner `None` means there is none.
@@ -153,6 +147,8 @@ pub struct StoredItem {
     /// `#rrggbb`.
     pub color: String,
     pub description: Option<String>,
+    /// The preset the color comes from.
+    pub preset: Option<String>,
 }
 
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -162,6 +158,9 @@ pub enum Kind {
     Task,
     Event,
 }
+
+mod preset;
+pub use preset::ColorPreset;
 
 #[derive(Default)]
 pub struct TaskDoc {
@@ -269,7 +268,7 @@ impl TaskDoc {
     }
 
     /// Create `<prefix><id>` with the fields every record has.
-    fn create(&mut self, prefix: &str, title: &str) -> Result<(String, ObjId, u64)> {
+    fn create(&mut self, prefix: &str) -> Result<(String, ObjId, u64)> {
         let mut random = [0u8; 8];
         getrandom::fill(&mut random).map_err(|e| anyhow!("random: {e}"))?;
         let id = HEXLOWER.encode(&random);
@@ -277,7 +276,6 @@ impl TaskDoc {
         let obj = self
             .doc
             .put_object(ROOT, format!("{prefix}{id}"), ObjType::Map)?;
-        self.doc.put(&obj, "title", title)?;
         self.doc.put(&obj, "created_at", now as i64)?;
         self.doc.put(&obj, "updated_at", now as i64)?;
         Ok((id, obj, now))
@@ -298,9 +296,10 @@ impl TaskDoc {
                 ));
             }
         }
-        let color = new_color(new.color)?.flatten();
+        let color = self.new_color(None, new.color, new.preset)?.flatten();
         let description = new_description(new.description).flatten();
-        let (id, obj, now) = self.create(TASK_PREFIX, title)?;
+        let (id, obj, now) = self.create(TASK_PREFIX)?;
+        self.doc.put(&obj, "title", title)?;
         self.put_details(&obj, Some(color.as_deref()), Some(description))?;
         self.doc.put(&obj, "done", false)?;
         if let Some(due) = &new.due {
@@ -312,13 +311,15 @@ impl TaskDoc {
         self.stamp_schema()?;
         self.doc.commit();
 
+        let (color, preset) = self.resolve_color(color.as_deref());
         Ok(Task {
             id,
             title: title.into(),
             done: false,
             due: new.due,
             rrule: new.rrule.map(Into::into),
-            color: color.unwrap_or_else(|| DEFAULT_COLOR.into()),
+            color,
+            preset,
             description: description.map(Into::into),
             created_at: now,
             updated_at: now,
@@ -340,9 +341,10 @@ impl TaskDoc {
         if let Some(rule) = new.rrule {
             check_rrule(rule)?;
         }
-        let color = new_color(new.color)?.flatten();
+        let color = self.new_color(None, new.color, new.preset)?.flatten();
         let description = new_description(new.description).flatten();
-        let (id, obj, now) = self.create(EVENT_PREFIX, title)?;
+        let (id, obj, now) = self.create(EVENT_PREFIX)?;
+        self.doc.put(&obj, "title", title)?;
         self.put_details(&obj, Some(color.as_deref()), Some(description))?;
         let span = Span {
             start: new.start,
@@ -355,13 +357,15 @@ impl TaskDoc {
         self.stamp_schema()?;
         self.doc.commit();
 
+        let (color, preset) = self.resolve_color(color.as_deref());
         Ok(CalendarEvent {
             id,
             title: title.into(),
             start: span.start,
             end: span.end,
             rrule: new.rrule.map(Into::into),
-            color: color.unwrap_or_else(|| DEFAULT_COLOR.into()),
+            color,
+            preset,
             description: description.map(Into::into),
             created_at: now,
             updated_at: now,
@@ -428,13 +432,15 @@ impl TaskDoc {
                 let id = key.strip_prefix(EVENT_PREFIX)?;
                 let obj = self.record(EVENT_PREFIX, id).ok()?;
                 let span: Span = serde_json::from_str(&self.string(&obj, "time")?).ok()?;
+                let (color, preset) = self.paint(&obj);
                 Some(CalendarEvent {
                     id: id.to_string(),
                     title: self.string(&obj, "title").unwrap_or_default(),
                     start: span.start,
                     end: span.end,
                     rrule: self.string(&obj, "rrule"),
-                    color: self.color(&obj),
+                    color,
+                    preset,
                     description: self.string(&obj, "description"),
                     created_at: self.timestamp(&obj, "created_at"),
                     updated_at: self.timestamp(&obj, "updated_at"),
@@ -497,13 +503,8 @@ impl TaskDoc {
         Ok(())
     }
 
-    fn color(&self, obj: &ObjId) -> String {
-        let stored = self.string(obj, "color");
-        // Anything unreadable shows as the default.
-        match new_color(stored.as_deref()) {
-            Ok(Some(Some(color))) => color,
-            _ => DEFAULT_COLOR.into(),
-        }
+    fn paint(&self, obj: &ObjId) -> (String, Option<String>) {
+        self.resolve_color(self.string(obj, "color").as_deref())
     }
 
     pub fn item_by_id(&self, id: &str) -> Result<StoredItem> {
@@ -517,6 +518,7 @@ impl TaskDoc {
                 rrule: task.rrule,
                 done: task.done,
                 color: task.color,
+                preset: task.preset,
                 description: task.description,
             });
         }
@@ -532,6 +534,7 @@ impl TaskDoc {
             rrule: event.rrule,
             done: false,
             color: event.color,
+            preset: event.preset,
             description: event.description,
         })
     }
@@ -544,7 +547,8 @@ impl TaskDoc {
             return Err(fail(ErrorCode::InvalidInput, "a task has no end"));
         }
         let title = new_title(change.title)?;
-        let color = new_color(change.color)?;
+        let stored = self.string(&obj, "color");
+        let color = self.new_color(stored.as_deref(), change.color, change.preset)?;
         let old = self.due(&obj);
         let (due, _) = edit::apply(change, old.as_ref(), None)?;
         if due.is_none() && self.string(&obj, "rrule").is_some() {
@@ -581,7 +585,8 @@ impl TaskDoc {
     pub fn update_event(&mut self, id: &str, change: &Change<'_>) -> Result<()> {
         let obj = self.record(EVENT_PREFIX, id)?;
         let title = new_title(change.title)?;
-        let color = new_color(change.color)?;
+        let stored = self.string(&obj, "color");
+        let color = self.new_color(stored.as_deref(), change.color, change.preset)?;
         let old: Span = serde_json::from_str(
             &self
                 .string(&obj, "time")
@@ -671,6 +676,12 @@ impl TaskDoc {
         let (new_start, new_end) = edit::apply(change, Some(&start), end.as_ref())?;
         let new_start =
             new_start.ok_or_else(|| fail(ErrorCode::DateRequired, "an occurrence needs a date"))?;
+        // What the date shows now is its own color or the series'.
+        let shown = current.color.clone().or_else(|| {
+            let preset = record.preset.as_ref()?;
+            Some(format!("{}@{preset}", record.color))
+        });
+        let color = self.new_color(shown.as_deref(), change.color, change.preset)?;
         if let Some(title) = change.title {
             let title = title.trim();
             let value = match title {
@@ -688,6 +699,21 @@ impl TaskDoc {
             })?;
             self.put_exception(id, date, "time", span.into())?;
         }
+        // Removed means: as the series has it.
+        let fields = [
+            ("color", color, current.color),
+            (
+                "description",
+                new_description(change.description).map(|d| d.map(Into::into)),
+                current.description,
+            ),
+        ];
+        for (field, new, old) in fields {
+            if let Some(new) = new.filter(|new| *new != old) {
+                let value = new.map_or(ScalarValue::Null, |v| v.as_str().into());
+                self.put_exception(id, date, field, value)?;
+            }
+        }
         self.commit()
     }
 
@@ -703,6 +729,8 @@ impl TaskDoc {
         self.put_exception(id, date, "cancelled", false.into())?;
         self.put_exception(id, date, "time", ScalarValue::Null)?;
         self.put_exception(id, date, "title", ScalarValue::Null)?;
+        self.put_exception(id, date, "color", ScalarValue::Null)?;
+        self.put_exception(id, date, "description", ScalarValue::Null)?;
         self.commit()
     }
 
@@ -733,8 +761,18 @@ impl TaskDoc {
                 when: Some(when),
                 rrule: record.rrule.clone(),
                 done: self.done_on(id, date),
-                color: record.color.clone(),
-                description: record.description.clone(),
+                color: match &exception.color {
+                    Some(own) => self.resolve_color(Some(own)).0,
+                    None => record.color.clone(),
+                },
+                preset: match &exception.color {
+                    Some(own) => self.resolve_color(Some(own)).1,
+                    None => record.preset.clone(),
+                },
+                description: exception
+                    .description
+                    .clone()
+                    .or_else(|| record.description.clone()),
                 changed: exception.changes(),
             });
         }
@@ -787,13 +825,15 @@ impl TaskDoc {
             .filter_map(|key| {
                 let id = key.strip_prefix(TASK_PREFIX)?;
                 let obj = self.task_obj(id).ok()?;
+                let (color, preset) = self.paint(&obj);
                 Some(Task {
                     id: id.to_string(),
                     title: self.string(&obj, "title").unwrap_or_default(),
                     done: matches!(self.scalar(&obj, "done"), Some(ScalarValue::Boolean(true))),
                     due: self.due(&obj),
                     rrule: self.string(&obj, "rrule"),
-                    color: self.color(&obj),
+                    color,
+                    preset,
                     description: self.string(&obj, "description"),
                     created_at: self.timestamp(&obj, "created_at"),
                     updated_at: self.timestamp(&obj, "updated_at"),
@@ -868,6 +908,8 @@ impl Records for TaskDoc {
                 }
                 "cancelled" => exception.cancelled = value.as_bool().unwrap_or(false),
                 "title" => exception.title = text.map(Into::into),
+                "color" => exception.color = text.map(Into::into),
+                "description" => exception.description = text.map(Into::into),
                 "time" => {
                     let span: Option<Span> = text.and_then(|t| serde_json::from_str(t).ok());
                     exception.no_end = span.as_ref().is_some_and(|s| s.end.is_none());
@@ -880,6 +922,10 @@ impl Records for TaskDoc {
             }
         }
         found.into_iter().collect()
+    }
+
+    fn resolve_color(&self, stored: &str) -> (String, Option<String>) {
+        TaskDoc::resolve_color(self, Some(stored))
     }
 
     fn done_on(&self, id: &str, date: Date) -> bool {
@@ -921,6 +967,7 @@ mod tests {
         let id = a
             .add_event(NewEvent {
                 color: None,
+                preset: None,
                 description: None,
                 title: "lecture",
                 start: at("2027-01-04T09:00"),
@@ -1271,6 +1318,7 @@ mod tests {
         let end = When::parse("2027-03-01T10:30", Some("Europe/Berlin")).unwrap();
         let lecture = NewEvent {
             color: None,
+            preset: None,
             description: None,
             title: "lecture",
             start: start.clone(),

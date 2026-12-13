@@ -34,12 +34,22 @@ pub struct Exception {
     /// This date has no end, although the series has one.
     #[serde(default)]
     pub no_end: bool,
+    /// As stored: a color, possibly following a preset.
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
 }
 
 impl Exception {
     /// Whether the occurrence differs from the series, apart from cancelling.
     pub(crate) fn changes(&self) -> bool {
-        self.start.is_some() || self.end.is_some() || self.title.is_some() || self.no_end
+        self.start.is_some()
+            || self.end.is_some()
+            || self.title.is_some()
+            || self.color.is_some()
+            || self.description.is_some()
+            || self.no_end
     }
 }
 
@@ -56,11 +66,13 @@ pub struct Item {
     pub end: Option<When>,
     pub rrule: Option<String>,
     pub done: bool,
-    /// `#rrggbb`. All dates of a series share it, and the description.
+    /// `#rrggbb`.
     pub color: String,
     pub description: Option<String>,
     /// An exception changed this occurrence.
     pub changed: bool,
+    /// The preset the color comes from.
+    pub preset: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -73,6 +85,8 @@ pub struct Agenda {
 pub(crate) trait Records {
     fn exceptions(&self, id: &str) -> Vec<(Date, Exception)>;
     fn done_on(&self, id: &str, date: Date) -> bool;
+    /// The color and preset a stored color stands for.
+    fn resolve_color(&self, stored: &str) -> (String, Option<String>);
 }
 
 /// How far back an unfinished repeating task is still shown.
@@ -212,6 +226,7 @@ pub(crate) struct Series<'a> {
     end: Option<&'a When>,
     rrule: &'a str,
     color: &'a str,
+    preset: Option<&'a str>,
     description: Option<&'a str>,
 }
 
@@ -232,6 +247,10 @@ pub(crate) fn expand(
             let start = moved.as_ref().unwrap_or(&when);
             end_of(series.start, series.end?, start)
         });
+        let (color, preset) = match exception.and_then(|e| e.color.as_deref()) {
+            Some(own) => records.resolve_color(own),
+            None => (series.color.into(), series.preset.map(Into::into)),
+        };
         Item {
             id: series.id.into(),
             date: Some(date.to_string()),
@@ -242,8 +261,11 @@ pub(crate) fn expand(
             end,
             rrule: Some(series.rrule.into()),
             done: records.done_on(series.id, date),
-            color: series.color.into(),
-            description: series.description.map(Into::into),
+            color,
+            preset,
+            description: exception
+                .and_then(|e| e.description.clone())
+                .or_else(|| series.description.map(Into::into)),
             changed: exception.is_some_and(Exception::changes),
         }
     };
@@ -294,6 +316,7 @@ fn one_off(id: &str, title: &str, when: Option<When>) -> Item {
         rrule: None,
         done: false,
         color: String::new(),
+        preset: None,
         description: None,
         changed: false,
     }
@@ -308,6 +331,7 @@ pub(crate) fn task_series(task: &Task) -> Option<Series<'_>> {
         end: None,
         rrule,
         color: &task.color,
+        preset: task.preset.as_deref(),
         description: task.description.as_deref(),
     })
 }
@@ -320,6 +344,7 @@ pub(crate) fn event_series(event: &CalendarEvent) -> Option<Series<'_>> {
         end: event.end.as_ref(),
         rrule: event.rrule.as_deref()?,
         color: &event.color,
+        preset: event.preset.as_deref(),
         description: event.description.as_deref(),
     })
 }
@@ -330,6 +355,7 @@ pub(crate) fn single_task(task: &Task) -> Item {
         done: task.done,
         rrule: task.rrule.clone(),
         color: task.color.clone(),
+        preset: task.preset.clone(),
         description: task.description.clone(),
         ..one_off(&task.id, &task.title, task.due.clone())
     }
@@ -340,6 +366,7 @@ pub(crate) fn single_event(event: &CalendarEvent) -> Item {
         end: event.end.clone(),
         rrule: event.rrule.clone(),
         color: event.color.clone(),
+        preset: event.preset.clone(),
         description: event.description.clone(),
         ..one_off(&event.id, &event.title, Some(event.start.clone()))
     }
@@ -502,6 +529,7 @@ mod tests {
         let lecture = doc
             .add_event(NewEvent {
                 color: None,
+                preset: None,
                 description: None,
                 title: "lecture",
                 start: at("2027-01-04T09:00"),
@@ -547,6 +575,7 @@ mod tests {
         let exam = doc
             .add_event(NewEvent {
                 color: None,
+                preset: None,
                 description: None,
                 title: "club",
                 start: at("2027-01-04T17:00"),
@@ -570,6 +599,7 @@ mod tests {
         let task = doc
             .add(NewTask {
                 color: None,
+                preset: None,
                 description: None,
                 title: "vocabulary",
                 due: Some(at("2027-01-04")),
@@ -602,6 +632,7 @@ mod tests {
         let task = a
             .add(NewTask {
                 color: None,
+                preset: None,
                 description: None,
                 title: "read",
                 due: Some(at("2027-01-04")),
@@ -628,6 +659,7 @@ mod tests {
         let mut doc = TaskDoc::new();
         let task = NewTask {
             color: None,
+            preset: None,
             description: None,
             title: "when?",
             due: None,

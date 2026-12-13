@@ -45,6 +45,7 @@ fn years_of_school(years: i32) -> TaskDoc {
             let series = doc
                 .add_event(NewEvent {
                     color: None,
+                    preset: None,
                     description: None,
                     title: &format!("Lesson {lesson} in room {}", 100 + lesson),
                     start: when(start, &time),
@@ -71,6 +72,7 @@ fn years_of_school(years: i32) -> TaskDoc {
             let series = doc
                 .add(NewTask {
                     color: None,
+                    preset: None,
                     description: None,
                     title: &format!("Practise vocabulary, list {habit}"),
                     due: Some(when(first, "")),
@@ -88,6 +90,7 @@ fn years_of_school(years: i32) -> TaskDoc {
                 let task = doc
                     .add(NewTask {
                         color: None,
+                        preset: None,
                         description: None,
                         title: &format!("Homework {year}-{week}-{n}: read pages and answer"),
                         due: Some(when(day(week, n % 5), "")),
@@ -106,6 +109,7 @@ fn years_of_school(years: i32) -> TaskDoc {
             for n in 0..EVENTS_PER_WEEK {
                 doc.add_event(NewEvent {
                     color: None,
+                    preset: None,
                     description: None,
                     title: &format!("Appointment {year}-{week}-{n}"),
                     start: when(day(week, n), "15:00"),
