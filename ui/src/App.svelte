@@ -1,60 +1,89 @@
-<!-- Placeholder. It shows that the backend answers, and nothing more. -->
+<!-- The frame: warnings, then two panels that switch tabs on their own. -->
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import { api, backendKind, toAppError, type Snapshot } from "./api";
+  import Tabs from "./components/Tabs.svelte";
+  import Warnings from "./components/Warnings.svelte";
+  import Calendar from "./panes/Calendar.svelte";
+  import Devices from "./panes/Devices.svelte";
+  import Manage from "./panes/Manage.svelte";
+  import Settings from "./panes/Settings.svelte";
+  import TasksEvents from "./panes/TasksEvents.svelte";
+  import WebUntis from "./panes/WebUntis.svelte";
+  import { limitWindowSize } from "./platform/window";
+  import { app, retry, start } from "./state.svelte";
 
-  let snapshot = $state<Snapshot>();
-  let tasks = $state(0);
-  let events = $state(0);
-  let error = $state("");
-  /** The data could not be opened at all. */
-  let startupFailed = $state(false);
-
-  async function load() {
-    try {
-      const status = await api.commands.startupStatus();
-      startupFailed = !status.ready;
-      if (status.error) {
-        error = `${status.error.code}: ${status.error.message}`;
-        return;
-      }
-      const today = new Date().toLocaleDateString("sv"); // YYYY-MM-DD, local
-      const inTwoWeeks = new Date(Date.now() + 14 * 86_400_000).toLocaleDateString("sv");
-      tasks = (await api.commands.listTasks(today, null, null, "open", 0, 1)).total;
-      events = (await api.commands.listEvents(today, inTwoWeeks, 0, 1)).total;
-      snapshot = await api.commands.snapshot();
-      error = "";
-    } catch (e) {
-      error = toAppError(e).message;
-    }
-  }
-
-  async function retry() {
-    await api.commands.retryStartup();
-    await load();
-  }
+  const left = [
+    { id: "manage", title: "Manage", pane: Manage },
+    { id: "calendar", title: "Calendar", pane: Calendar },
+    { id: "webuntis", title: "WebUntis", pane: WebUntis },
+    { id: "settings", title: "Settings", pane: Settings },
+  ];
+  const right = [
+    { id: "lists", title: "Tasks/Events", pane: TasksEvents },
+    { id: "devices", title: "Devices", pane: Devices },
+  ];
 
   onMount(() => {
-    const unlisten = api.events.onCoreEvent(() => void load());
-    void unlisten.then(load);
-    return () => void unlisten.then((stop) => stop());
+    void limitWindowSize();
+    return start();
   });
 </script>
 
-<main>
-  <h1>Homeroom</h1>
-  {#if error}
-    <p role="alert">{error}</p>
-    {#if startupFailed}
-      <button onclick={retry}>Try again</button>
-    {/if}
-  {:else if snapshot}
-    <p>
-      Placeholder. {backendKind} backend: {snapshot.name}, {tasks} open tasks, {events} events in
-      two weeks, {snapshot.peers.length} peers.
-    </p>
-  {:else}
-    <p>Loading…</p>
-  {/if}
-</main>
+{#if app.status === "ready"}
+  <div class="frame">
+    <Warnings />
+    <main>
+      <Tabs label="Planning" tabs={left} />
+      <Tabs label="Overview" tabs={right} />
+    </main>
+  </div>
+{:else if app.status === "failed"}
+  <div class="message">
+    <h1>Homeroom cannot open its data</h1>
+    <p role="alert">{app.error?.message}</p>
+    <button onclick={retry}>Try again</button>
+  </div>
+{:else}
+  <p class="message">Loading…</p>
+{/if}
+
+<style>
+  .frame {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+  }
+  main {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    /* Roughly the proportions of the sketch. */
+    grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  main > :global(section:first-child) {
+    border-right: 2px solid var(--color-border);
+  }
+  /* Narrower than the desktop window can get: one panel under the other, until
+     the phone has a layout of its own. */
+  @media (max-width: 700px) {
+    .frame {
+      height: auto;
+    }
+    main {
+      display: block;
+    }
+    main > :global(section:first-child) {
+      border-right: 0;
+    }
+  }
+  .message {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-6) var(--space-4);
+    text-align: center;
+  }
+</style>

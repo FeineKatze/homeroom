@@ -28,5 +28,8 @@ Agreed before building. The sketch is `Layout.png`.
   WebUntis subjects are added as presets once that integration exists.
 - **Light and dark from the start**, and more themes must be easy to add: no
   component names a color, all come from theme variables.
+- Adding a theme: a file in `ui/src/styles/themes/`, its import in
+  `ui/src/main.ts`, and a line in `ui/src/theme.ts`. A test fails if a color is
+  written anywhere else.
 - The legacy UI is the starting point for the look. `legacy-ui/` is frozen; copy
   from it, do not change it.

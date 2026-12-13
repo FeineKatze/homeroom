@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "window",
+  "description": "The UI sets the smallest size of its own window.",
+  "platforms": ["linux", "windows", "macOS"],
+  "windows": ["main"],
+  "permissions": ["core:window:allow-set-min-size"]
+}

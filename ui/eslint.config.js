@@ -17,7 +17,7 @@ export default ts.config(
   {
     // The UI reaches the backend and the platform only through these folders.
     files: ["src/**/*.{ts,svelte}"],
-    ignores: ["src/api/**", "src/platform/**"],
+    ignores: ["src/api/**", "src/platform/**", "src/**/*.test.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
