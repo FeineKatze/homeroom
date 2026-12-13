@@ -5,7 +5,8 @@
 #   scripts/build-all.sh android             just one (or several)
 #   scripts/build-all.sh test linux          run the tests first
 #
-# UI=legacy builds the archived frontend in legacy-ui/ instead of ui/.
+# UI=legacy builds the archived frontend in legacy-ui/ instead of ui/. Its app
+# files get "-legacy" in their names, so that both kinds can sit in out/.
 # Honours ANDROID_HOME, NDK_HOME and JAVA_HOME if set.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -22,9 +23,12 @@ need() {
 
 ui_dir=ui
 config=()
+# Appended to the names of the app files in out/.
+suffix=
 if [ "${UI:-}" = legacy ]; then
     ui_dir=legacy-ui
     config=(--config "$root/legacy-ui/tauri.legacy.conf.json")
+    suffix=-legacy
 fi
 
 frontend() {
@@ -46,7 +50,8 @@ build_linux() {
     cargo build --release --locked -p school-cli || return
     (cd app && npm run tauri build -- --no-bundle "${config[@]}") || return
     mkdir -p out/linux
-    cp "$target_dir/release/homeroom-cli" "$target_dir/release/homeroom" out/linux/
+    cp "$target_dir/release/homeroom-cli" out/linux/ &&
+        cp "$target_dir/release/homeroom" "out/linux/homeroom$suffix"
 }
 
 build_windows() {
@@ -58,7 +63,8 @@ build_windows() {
     cargo build --release --locked --target $t -p school-cli || return
     (cd app && npm run tauri build -- --target $t --no-bundle "${config[@]}") || return
     mkdir -p out/windows
-    cp "$target_dir/$t/release/"{homeroom-cli.exe,homeroom.exe,WebView2Loader.dll} out/windows/
+    cp "$target_dir/$t/release/"{homeroom-cli.exe,WebView2Loader.dll} out/windows/ &&
+        cp "$target_dir/$t/release/homeroom.exe" "out/windows/homeroom$suffix.exe"
 }
 
 build_android() {
@@ -78,7 +84,7 @@ build_android() {
     (cd app && npm run tauri android build -- --debug --apk --target aarch64 "${config[@]}") || return
     mkdir -p out/android
     cp app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk \
-        out/android/homeroom-debug.apk
+        "out/android/homeroom$suffix-debug.apk"
 }
 
 results=()

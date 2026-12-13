@@ -104,7 +104,9 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
 ## Building
 
 `scripts/build-all.sh` builds Linux, Windows and the Android APK into `out/`
-(or name one: `scripts/build-all.sh android`), once the tools below are
+(or name one: `scripts/build-all.sh android`). With `UI=legacy` the app files are
+named `homeroom-legacy*`; they share their data with the new app, and on Android
+replace it when installed, once the tools below are
 installed. See `docs/prototype/testing-walkthrough.md` for testing on real devices.
 
 ### Working on the UI
