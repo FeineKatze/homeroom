@@ -211,6 +211,8 @@ mod tests {
         let mut doc = TaskDoc::new();
         let mut add = |title, start, end: Option<&str>, rrule| {
             doc.add_event(NewEvent {
+                color: None,
+                description: None,
                 title,
                 start: at(start),
                 end: end.map(at),
@@ -260,6 +262,8 @@ mod tests {
         let mut doc = TaskDoc::new();
         let mut add = |title, due: Option<&str>, rrule| {
             doc.add(NewTask {
+                color: None,
+                description: None,
                 title,
                 due: due.map(at),
                 rrule,

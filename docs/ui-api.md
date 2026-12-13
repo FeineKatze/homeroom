@@ -71,6 +71,8 @@ interface Item {
   end: When | null;      // events only (⚠ 2)
   rrule: string | null;  // without the "RRULE:" prefix
   done: boolean;         // always false for events
+  color: string;         // "#rrggbb", "#808080" unless set
+  description: string | null;
   changed: boolean;      // this date was moved or renamed
 }
 
@@ -83,6 +85,8 @@ interface StoredItem {
   end: When | null;
   rrule: string | null;
   done: boolean;       // only one-off tasks
+  color: string;
+  description: string | null;
 }
 
 interface PeerStatus {
@@ -178,7 +182,18 @@ Android: always `null`. No errors.
 All platforms. All commands that change data fail with `newer_data` when the data
 is newer than the app, and with `storage` if the file cannot be written.
 
-#### `add_task({ title, due, rrule, tz }) → void`
+**Color and description** belong to a task or event, and for a repeating one to
+the whole series; single dates cannot differ. `color` is `#rrggbb` (error
+`invalid_color`); unset reads as `#808080`. `description` is free text, trimmed.
+When adding or updating, leaving one out (or `null`) does not set or change it,
+and `""` removes it, so the color goes back to gray. The generated TypeScript
+functions want both arguments, so pass `null` there.
+
+**Times are optional.** `YYYY-MM-DD` means no time (`all_day` is true);
+`YYYY-MM-DDTHH:MM` has one. This holds for task due dates and event starts and
+ends.
+
+#### `add_task({ title, due, rrule, tz, color?, description? }) → void`
 
 `title: string`, `due: string | null` (date or local date-time), `rrule: string |
 null`, `tz: string`. Empty strings count as null. The title is trimmed.
@@ -186,7 +201,7 @@ null`, `tz: string`. Empty strings count as null. The title is trimmed.
 Errors: `empty_title`, `invalid_date`, `unknown_time_zone` (only checked when
 `due` is given), `invalid_rrule`, `date_required` (a repeating task).
 
-#### `add_event({ title, start, end, rrule, tz }) → void`
+#### `add_event({ title, start, end, rrule, tz, color?, description? }) → void`
 
 `start: string` (a date means all day), `end: string | null`.
 
@@ -243,7 +258,7 @@ restored. Lists do not contain them.
 To fill an edit form: an `Item` of a series shows one date, not the series.
 Errors: `not_found`.
 
-#### `update_task({ id, title, due, tz }) → void`
+#### `update_task({ id, title, due, tz, color?, description? }) → void`
 
 `null` leaves a field as it is, so send only what the user changed: a field sent
 unchanged can overwrite an edit from another device that has arrived meanwhile.
@@ -252,7 +267,7 @@ unchanged can overwrite an edit from another device that has arrived meanwhile.
 Errors: `not_found`, `empty_title`, `invalid_date`, `unknown_time_zone`,
 `date_required` (a repeating task).
 
-#### `update_event({ id, title, start, end, tz }) → void`
+#### `update_event({ id, title, start, end, tz, color?, description? }) → void`
 
 As above. Moving `start` keeps the length unless `end` is given; `end: ""`
 removes the end. Changing between all day and timed drops the end unless one is
@@ -385,6 +400,7 @@ unknown code like `internal`.
 | `invalid_input` | a combination that makes no sense, such as an end for a task |
 | `invalid_address` | a typed peer address |
 | `invalid_range` | a list query's dates or page size |
+| `invalid_color` | a color not written `#rrggbb` |
 | `not_found` | no task or event with that ID |
 | `not_repeating`, `not_an_occurrence` | no such series, or no such date in it |
 | `repeating_task` | ticked as a whole instead of by date |

@@ -5,8 +5,8 @@ use std::{io::IsTerminal, path::PathBuf, sync::Arc, time::Duration};
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use schoolsync_core::{
-    Change, Device, DiscoveryMode, Event, Kind, NewEvent, NewTask, Node, NodeOptions, When,
-    secrets, time,
+    Change, DEFAULT_COLOR, Device, DiscoveryMode, Event, Kind, NewEvent, NewTask, Node,
+    NodeOptions, When, secrets, time,
 };
 
 #[derive(Parser)]
@@ -67,6 +67,11 @@ enum Command {
         /// Recurrence rule, e.g. FREQ=WEEKLY.
         #[arg(long)]
         repeat: Option<String>,
+        /// #rrggbb. Empty goes back to the default gray.
+        #[arg(long)]
+        color: Option<String>,
+        #[arg(long)]
+        description: Option<String>,
     },
     /// Add a calendar event.
     AddEvent {
@@ -82,6 +87,11 @@ enum Command {
         /// Recurrence rule, e.g. FREQ=WEEKLY;BYDAY=MO.
         #[arg(long)]
         repeat: Option<String>,
+        /// #rrggbb. Empty goes back to the default gray.
+        #[arg(long)]
+        color: Option<String>,
+        #[arg(long)]
+        description: Option<String>,
     },
     /// List tasks and events.
     List,
@@ -110,6 +120,11 @@ enum Command {
         /// IANA time zone. On its own, keeps the clock times in the new zone.
         #[arg(long)]
         tz: Option<String>,
+        /// #rrggbb. Empty goes back to the default gray.
+        #[arg(long)]
+        color: Option<String>,
+        #[arg(long)]
+        description: Option<String>,
     },
     /// Change one date of a repeating task or event.
     Except {
@@ -260,9 +275,13 @@ async fn main() -> Result<()> {
             due,
             tz,
             repeat,
+            color,
+            description,
         } => {
             let due = due.map(|d| When::parse(&d, tz.as_deref())).transpose()?;
             let task = device.add_task(NewTask {
+                color: color.as_deref(),
+                description: description.as_deref(),
                 title: &title,
                 due,
                 rrule: repeat.as_deref(),
@@ -275,9 +294,13 @@ async fn main() -> Result<()> {
             end,
             tz,
             repeat,
+            color,
+            description,
         } => {
             let parse = |s: &str| When::parse(s, tz.as_deref());
             let event = device.add_event(NewEvent {
+                color: color.as_deref(),
+                description: description.as_deref(),
                 title: &title,
                 start: parse(&start)?,
                 end: end.as_deref().map(parse).transpose()?,
@@ -310,10 +333,17 @@ async fn main() -> Result<()> {
                         .map(|r| format!("  [{r}]"))
                         .unwrap_or_default();
                     let changed = if i.changed { "  (changed)" } else { "" };
+                    let color = match i.color.as_str() {
+                        DEFAULT_COLOR => String::new(),
+                        color => format!("  {color}"),
+                    };
                     println!(
-                        "{mark} {}{date}  {}{when}{end}{rule}{changed}",
+                        "{mark} {}{date}  {}{when}{end}{rule}{color}{changed}",
                         i.id, i.title
                     );
+                    for line in i.description.iter().flat_map(|d| d.lines()) {
+                        println!("      {line}");
+                    }
                     if i.rrule.is_some() && i.date.is_some() {
                         series.insert(i.id);
                     }
@@ -332,9 +362,13 @@ async fn main() -> Result<()> {
             start,
             end,
             tz,
+            color,
+            description,
         } => {
             let id = resolve(&id, record_ids(&device))?;
             let change = Change {
+                color: color.as_deref(),
+                description: description.as_deref(),
                 title: title.as_deref(),
                 start: start.as_deref(),
                 end: end.as_deref(),
@@ -358,6 +392,8 @@ async fn main() -> Result<()> {
         } => {
             let id = resolve(&id, record_ids(&device))?;
             let change = Change {
+                color: None,
+                description: None,
                 title: title.as_deref(),
                 start: start.as_deref(),
                 end: end.as_deref(),

@@ -16,8 +16,8 @@ export const commands = {
 	listEvents: (from: string, to: string, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<ItemPage_Serialize>("list_events", { from, to, offset, limit }, options),
 	logLines: (options?: InvokeOptions) => __TAURI_INVOKE<LogLine[]>("log_lines", undefined, options),
 	/** `due` is wall-clock time in zone `tz`, as the date and time inputs give it. */
-	addTask: (title: string, due: string | null, rrule: string | null, tz: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_task", { title, due, rrule, tz }, options),
-	addEvent: (title: string, start: string, end: string | null, rrule: string | null, tz: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_event", { title, start, end, rrule, tz }, options),
+	addTask: (title: string, due: string | null, rrule: string | null, tz: string, color: string | null, description: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_task", { title, due, rrule, tz, color, description }, options),
+	addEvent: (title: string, start: string, end: string | null, rrule: string | null, tz: string, color: string | null, description: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_event", { title, start, end, rrule, tz, color, description }, options),
 	deleteEvent: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_event", { id }, options),
 	setTaskDone: (id: string, done: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_done", { id, done }, options),
 	setOccurrenceDone: (id: string, date: string, done: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_occurrence_done", { id, date, done }, options),
@@ -32,8 +32,8 @@ export const commands = {
 	cancelledOccurrences: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Item_Serialize[]>("cancelled_occurrences", { id }, options),
 	/** A task or event as stored, to fill an edit form. */
 	getItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<StoredItem_Serialize>("get_item", { id }, options),
-	updateTask: (id: string, title: string | null, due: string | null, tz: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_task", { id, title, due, tz }, options),
-	updateEvent: (id: string, title: string | null, start: string | null, end: string | null, tz: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_event", { id, title, start, end, tz }, options),
+	updateTask: (id: string, title: string | null, due: string | null, tz: string | null, color: string | null, description: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_task", { id, title, due, tz, color, description }, options),
+	updateEvent: (id: string, title: string | null, start: string | null, end: string | null, tz: string | null, color: string | null, description: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_event", { id, title, start, end, tz, color, description }, options),
 	deleteTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_task", { id }, options),
 	startPairing: (options?: InvokeOptions) => __TAURI_INVOKE<PairingOffer>("start_pairing", undefined, options),
 	cancelPairing: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_pairing", undefined, options),
@@ -121,7 +121,7 @@ export type DiscoveryMode =
 "known";
 
 /**  What went wrong. Codes are part of the UI API: add, never rename. */
-export type ErrorCode = "empty_title" | "empty_name" | "invalid_date" | "unknown_time_zone" | "invalid_rrule" | "date_required" | "end_before_start" | "invalid_input" | "invalid_range" | "invalid_address" | "not_found" | "not_repeating" | "not_an_occurrence" | "repeating_task" | "newer_data" | "unknown_peer" | "peer_revoked" | "network_unavailable" | "peer_unreachable" | "connection_rejected" | "invalid_pairing_code" | "own_pairing_code" | "pairing_timeout" | "pairing_rejected" | "pairing_cancelled" | "keystore_unavailable" | "key_missing" | "data_damaged" | "storage" | 
+export type ErrorCode = "empty_title" | "empty_name" | "invalid_date" | "unknown_time_zone" | "invalid_rrule" | "date_required" | "end_before_start" | "invalid_input" | "invalid_range" | "invalid_color" | "invalid_address" | "not_found" | "not_repeating" | "not_an_occurrence" | "repeating_task" | "newer_data" | "unknown_peer" | "peer_revoked" | "network_unavailable" | "peer_unreachable" | "connection_rejected" | "invalid_pairing_code" | "own_pairing_code" | "pairing_timeout" | "pairing_rejected" | "pairing_cancelled" | "keystore_unavailable" | "key_missing" | "data_damaged" | "storage" | 
 /**  Anything not expected to happen. */
 "internal";
 
@@ -175,6 +175,9 @@ export type Item_Deserialize = {
 	end?: When_Deserialize | null,
 	rrule?: string | null,
 	done: boolean,
+	/**  `#rrggbb`. All dates of a series share it, and the description. */
+	color: string,
+	description?: string | null,
 	/**  An exception changed this occurrence. */
 	changed: boolean,
 };
@@ -190,6 +193,9 @@ export type Item_Serialize = {
 	end: When_Serialize | null,
 	rrule: string | null,
 	done: boolean,
+	/**  `#rrggbb`. All dates of a series share it, and the description. */
+	color: string,
+	description: string | null,
 	/**  An exception changed this occurrence. */
 	changed: boolean,
 };
@@ -352,6 +358,9 @@ export type StoredItem_Deserialize = {
 	rrule?: string | null,
 	/**  Only tasks that do not repeat are done as a whole. */
 	done: boolean,
+	/**  `#rrggbb`. */
+	color: string,
+	description?: string | null,
 };
 
 /**  A task or event as stored: for a series, the series rather than one date. */
@@ -365,6 +374,9 @@ export type StoredItem_Serialize = {
 	rrule: string | null,
 	/**  Only tasks that do not repeat are done as a whole. */
 	done: boolean,
+	/**  `#rrggbb`. */
+	color: string,
+	description: string | null,
 };
 
 export type TaskStatus = "all" | "open" | "done";

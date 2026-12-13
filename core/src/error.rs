@@ -22,6 +22,7 @@ pub enum ErrorCode {
     EndBeforeStart,
     InvalidInput,
     InvalidRange,
+    InvalidColor,
     InvalidAddress,
     // Records.
     NotFound,
@@ -150,6 +151,8 @@ mod tests {
         let device = Device::open(dir.path(), "x").unwrap();
         let code = |r: anyhow::Result<()>| code_of(&r.unwrap_err());
         let task = |title, rrule| NewTask {
+            color: None,
+            description: None,
             title,
             due: None,
             rrule,

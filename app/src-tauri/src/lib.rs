@@ -249,6 +249,8 @@ fn add_task(
     due: Option<String>,
     rrule: Option<String>,
     tz: String,
+    color: Option<String>,
+    description: Option<String>,
 ) -> Result<(), AppError> {
     let running = state.running()?;
     let title = title.trim();
@@ -263,6 +265,8 @@ fn add_task(
     running
         .device
         .add_task(NewTask {
+            color: color.as_deref(),
+            description: description.as_deref(),
             title,
             due,
             rrule: rrule.as_deref().filter(|r| !r.is_empty()),
@@ -271,6 +275,8 @@ fn add_task(
         .map_err(text)
 }
 
+// One argument per field, as the UI passes them.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 fn add_event(
     state: State<'_, AppState>,
@@ -279,6 +285,8 @@ fn add_event(
     end: Option<String>,
     rrule: Option<String>,
     tz: String,
+    color: Option<String>,
+    description: Option<String>,
 ) -> Result<(), AppError> {
     let running = state.running()?;
     let title = title.trim();
@@ -293,6 +301,8 @@ fn add_event(
     running
         .device
         .add_event(NewEvent {
+            color: color.as_deref(),
+            description: description.as_deref(),
             title,
             start: parse(&start)?,
             end: end.as_deref().map(parse).transpose()?,
@@ -353,6 +363,8 @@ fn edit_occurrence(
 ) -> Result<(), AppError> {
     let running = state.running()?;
     let change = Change {
+        color: None,
+        description: None,
         title: title.as_deref(),
         start: start.as_deref(),
         end: end.as_deref(),
@@ -391,9 +403,13 @@ fn update_task(
     title: Option<String>,
     due: Option<String>,
     tz: Option<String>,
+    color: Option<String>,
+    description: Option<String>,
 ) -> Result<(), AppError> {
     let running = state.running()?;
     let change = Change {
+        color: color.as_deref(),
+        description: description.as_deref(),
         title: title.as_deref(),
         start: due.as_deref(),
         end: None,
@@ -402,6 +418,8 @@ fn update_task(
     running.device.update_task(&id, &change).map_err(text)
 }
 
+// One argument per field, as the UI passes them.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 fn update_event(
     state: State<'_, AppState>,
@@ -410,9 +428,13 @@ fn update_event(
     start: Option<String>,
     end: Option<String>,
     tz: Option<String>,
+    color: Option<String>,
+    description: Option<String>,
 ) -> Result<(), AppError> {
     let running = state.running()?;
     let change = Change {
+        color: color.as_deref(),
+        description: description.as_deref(),
         title: title.as_deref(),
         start: start.as_deref(),
         end: end.as_deref(),

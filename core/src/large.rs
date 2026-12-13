@@ -44,6 +44,8 @@ fn years_of_school(years: i32) -> TaskDoc {
             let time = format!("{:02}:00", 8 + lesson / 5);
             let series = doc
                 .add_event(NewEvent {
+                    color: None,
+                    description: None,
                     title: &format!("Lesson {lesson} in room {}", 100 + lesson),
                     start: when(start, &time),
                     end: None,
@@ -68,6 +70,8 @@ fn years_of_school(years: i32) -> TaskDoc {
         for habit in 0..HABITS {
             let series = doc
                 .add(NewTask {
+                    color: None,
+                    description: None,
                     title: &format!("Practise vocabulary, list {habit}"),
                     due: Some(when(first, "")),
                     rrule: Some("FREQ=DAILY;COUNT=280"),
@@ -83,6 +87,8 @@ fn years_of_school(years: i32) -> TaskDoc {
             for n in 0..TASKS_PER_WEEK {
                 let task = doc
                     .add(NewTask {
+                        color: None,
+                        description: None,
                         title: &format!("Homework {year}-{week}-{n}: read pages and answer"),
                         due: Some(when(day(week, n % 5), "")),
                         rrule: None,
@@ -99,6 +105,8 @@ fn years_of_school(years: i32) -> TaskDoc {
             }
             for n in 0..EVENTS_PER_WEEK {
                 doc.add_event(NewEvent {
+                    color: None,
+                    description: None,
                     title: &format!("Appointment {year}-{week}-{n}"),
                     start: when(day(week, n), "15:00"),
                     end: Some(when(day(week, n), "16:00")),

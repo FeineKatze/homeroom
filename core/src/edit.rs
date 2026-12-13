@@ -21,6 +21,10 @@ pub struct Change<'a> {
     /// The zone `start` and `end` are written in. On its own it moves the
     /// existing wall-clock times to that zone.
     pub tz: Option<&'a str>,
+    /// `#rrggbb`; empty goes back to the default. Not for a single date.
+    pub color: Option<&'a str>,
+    /// Empty removes it. Not for a single date.
+    pub description: Option<&'a str>,
 }
 
 /// Start and end.

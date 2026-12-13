@@ -131,6 +131,8 @@ async fn lan_discovery_pairs_and_syncs_live() {
     let task = a
         .device
         .add_task(NewTask {
+            color: None,
+            description: None,
             title: "added live",
             due: Some(When::parse("2027-03-01", Some("Europe/Berlin")).unwrap()),
             rrule: None,
@@ -146,6 +148,8 @@ async fn lan_discovery_pairs_and_syncs_live() {
     wait_until("live delete", || b.titles().len() == 2).await;
     a.device
         .add_event(NewEvent {
+            color: None,
+            description: None,
             title: "exam",
             start: When::parse("2027-02-01T08:00", Some("Europe/Berlin")).unwrap(),
             end: None,

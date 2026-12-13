@@ -56,6 +56,9 @@ pub struct Item {
     pub end: Option<When>,
     pub rrule: Option<String>,
     pub done: bool,
+    /// `#rrggbb`. All dates of a series share it, and the description.
+    pub color: String,
+    pub description: Option<String>,
     /// An exception changed this occurrence.
     pub changed: bool,
 }
@@ -208,6 +211,8 @@ pub(crate) struct Series<'a> {
     start: &'a When,
     end: Option<&'a When>,
     rrule: &'a str,
+    color: &'a str,
+    description: Option<&'a str>,
 }
 
 /// The occurrences shown in `from..=to`, with exceptions applied. A moved
@@ -237,6 +242,8 @@ pub(crate) fn expand(
             end,
             rrule: Some(series.rrule.into()),
             done: records.done_on(series.id, date),
+            color: series.color.into(),
+            description: series.description.map(Into::into),
             changed: exception.is_some_and(Exception::changes),
         }
     };
@@ -286,6 +293,8 @@ fn one_off(id: &str, title: &str, when: Option<When>) -> Item {
         end: None,
         rrule: None,
         done: false,
+        color: String::new(),
+        description: None,
         changed: false,
     }
 }
@@ -298,6 +307,8 @@ pub(crate) fn task_series(task: &Task) -> Option<Series<'_>> {
         start: due,
         end: None,
         rrule,
+        color: &task.color,
+        description: task.description.as_deref(),
     })
 }
 
@@ -308,6 +319,8 @@ pub(crate) fn event_series(event: &CalendarEvent) -> Option<Series<'_>> {
         start: &event.start,
         end: event.end.as_ref(),
         rrule: event.rrule.as_deref()?,
+        color: &event.color,
+        description: event.description.as_deref(),
     })
 }
 
@@ -316,6 +329,8 @@ pub(crate) fn single_task(task: &Task) -> Item {
     Item {
         done: task.done,
         rrule: task.rrule.clone(),
+        color: task.color.clone(),
+        description: task.description.clone(),
         ..one_off(&task.id, &task.title, task.due.clone())
     }
 }
@@ -324,6 +339,8 @@ pub(crate) fn single_event(event: &CalendarEvent) -> Item {
     Item {
         end: event.end.clone(),
         rrule: event.rrule.clone(),
+        color: event.color.clone(),
+        description: event.description.clone(),
         ..one_off(&event.id, &event.title, Some(event.start.clone()))
     }
 }
@@ -484,6 +501,8 @@ mod tests {
         let mut doc = TaskDoc::new();
         let lecture = doc
             .add_event(NewEvent {
+                color: None,
+                description: None,
                 title: "lecture",
                 start: at("2027-01-04T09:00"),
                 end: Some(at("2027-01-04T10:30")),
@@ -527,6 +546,8 @@ mod tests {
         let mut doc = TaskDoc::new();
         let exam = doc
             .add_event(NewEvent {
+                color: None,
+                description: None,
                 title: "club",
                 start: at("2027-01-04T17:00"),
                 end: None,
@@ -548,6 +569,8 @@ mod tests {
         let mut doc = TaskDoc::new();
         let task = doc
             .add(NewTask {
+                color: None,
+                description: None,
                 title: "vocabulary",
                 due: Some(at("2027-01-04")),
                 rrule: Some("FREQ=DAILY"),
@@ -578,6 +601,8 @@ mod tests {
         let mut a = TaskDoc::new();
         let task = a
             .add(NewTask {
+                color: None,
+                description: None,
                 title: "read",
                 due: Some(at("2027-01-04")),
                 rrule: Some("FREQ=DAILY"),
@@ -602,6 +627,8 @@ mod tests {
     fn a_repeating_task_needs_a_date() {
         let mut doc = TaskDoc::new();
         let task = NewTask {
+            color: None,
+            description: None,
             title: "when?",
             due: None,
             rrule: Some("FREQ=DAILY"),

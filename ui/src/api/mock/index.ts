@@ -130,7 +130,7 @@ reset();
 // --- what the lists show, as in the core ----------------------------------
 
 function item(
-  record: { id: string; title: string; rrule: string | null },
+  record: { id: string; title: string; rrule: string | null; color: string; description: string | null },
   fields: Partial<Item>,
 ): Item {
   return {
@@ -141,6 +141,8 @@ function item(
     end: null,
     rrule: record.rrule,
     done: false,
+    color: record.color,
+    description: record.description,
     changed: false,
     ...fields,
   };
@@ -275,6 +277,18 @@ function series(id: string, date: string) {
     throw appError("not_an_occurrence", `the series does not occur on ${date}`);
   }
   return record;
+}
+
+/** What to change of color and description: `null` leaves it, `""` clears it. */
+function details(color: string | null, description: string | null) {
+  const changes: { color?: string; description?: string | null } = {};
+  if (color !== null) {
+    const value = color.trim().toLowerCase();
+    if (value && !/^#[0-9a-f]{6}$/.test(value)) throw appError("invalid_color", "a color is written #rrggbb");
+    changes.color = value || data.DEFAULT_COLOR;
+  }
+  if (description !== null) changes.description = description.trim() || null;
+  return changes;
 }
 
 function checkRule(rrule: string | null) {
@@ -421,21 +435,38 @@ const handlers = {
   async formatLocale() {
     return null;
   },
-  async addTask(title: string, due: string | null, rrule: string | null) {
+  async addTask(
+    title: string,
+    due: string | null,
+    rrule: string | null,
+    _tz: string,
+    color: string | null = null,
+    description: string | null = null,
+  ) {
     if (!title.trim()) throw appError("empty_title", "a task needs a title");
     checkRule(rrule);
     if (rrule && !due) throw appError("date_required", "a repeating task needs a date");
-    state.tasks.push(data.newTask(title.trim(), due ? parseWhen(due) : null, rrule || null));
+    const extra = details(color, description);
+    state.tasks.push(Object.assign(data.newTask(title.trim(), due ? parseWhen(due) : null, rrule || null), extra));
     changed();
     return null;
   },
-  async addEvent(title: string, start: string, end: string | null, rrule: string | null) {
+  async addEvent(
+    title: string,
+    start: string,
+    end: string | null,
+    rrule: string | null,
+    _tz: string,
+    color: string | null = null,
+    description: string | null = null,
+  ) {
     if (!title.trim()) throw appError("empty_title", "an event needs a title");
     const from = parseWhen(start);
     const to = end ? parseWhen(end) : null;
     if (to && to.utc_ms < from.utc_ms) throw appError("end_before_start", "an event cannot end before it starts");
     checkRule(rrule);
-    state.events.push(data.newEvent(title.trim(), from, to, rrule || null));
+    const extra = details(color, description);
+    state.events.push(Object.assign(data.newEvent(title.trim(), from, to, rrule || null), extra));
     changed();
     return null;
   },
@@ -525,13 +556,24 @@ const handlers = {
       end: event?.end ?? null,
       rrule: record.rrule,
       done: task?.done ?? false,
+      color: record.color,
+      description: record.description,
     };
   },
-  async updateTask(id: string, title: string | null, due: string | null) {
+  async updateTask(
+    id: string,
+    title: string | null,
+    due: string | null,
+    _tz: string | null,
+    color: string | null = null,
+    description: string | null = null,
+  ) {
     const task = findTask(id);
     const [from] = times(due, null, task.due, null);
     if (!from && task.rrule) throw appError("date_required", "a repeating task needs a date");
+    const extra = details(color, description);
     task.title = newTitle(title, task.title);
+    Object.assign(task, extra);
     task.due = from;
     changed();
     return null;
@@ -541,12 +583,16 @@ const handlers = {
     title: string | null,
     start: string | null,
     end: string | null,
+    _tz: string | null,
+    color: string | null = null,
+    description: string | null = null,
   ) {
     const event = state.events.find((e) => e.id === id);
     if (!event) throw appError("not_found", `nothing with id ${id}`);
     const [from, to] = times(start, end, event.start, event.end);
     if (!from) throw appError("date_required", "an event needs a start");
-    Object.assign(event, { title: newTitle(title, event.title), start: from, end: to });
+    const extra = details(color, description);
+    Object.assign(event, { title: newTitle(title, event.title), start: from, end: to, ...extra });
     changed();
     return null;
   },

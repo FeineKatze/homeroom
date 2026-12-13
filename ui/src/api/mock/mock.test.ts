@@ -31,7 +31,7 @@ test("one date can be moved, cancelled, restored and reset", async () => {
 
 test("an edit changes only what it names", async () => {
   const before = (await events()).find((e) => e.title === "Dentist")!;
-  await commands.updateEvent(before.id, "Orthodontist", null, null, null);
+  await commands.updateEvent(before.id, "Orthodontist", null, null, null, null, null);
   const after = await commands.getItem(before.id);
   expect(after.title).toBe("Orthodontist");
   expect(after.when).toEqual(before.when);
@@ -56,4 +56,19 @@ test("a pairing attempt can be cancelled", async () => {
   await new Promise((resolve) => setTimeout(resolve, 20));
   await commands.cancelPair();
   await refused;
+});
+
+test("color and description", async () => {
+  await commands.addTask("Painted", null, null, "UTC", null, null);
+  const find = async () =>
+    (await commands.listTasks(today, null, null, "all", 0, 500)).items.find((i) => i.title === "Painted")!;
+  const { id, color } = await find();
+  expect(color).toBe("#808080");
+  await commands.updateTask(id, null, null, null, "#FF8800", "Glue");
+  expect(await find()).toMatchObject({ color: "#ff8800", description: "Glue" });
+  await commands.updateTask(id, null, null, null, "", "");
+  expect(await find()).toMatchObject({ color: "#808080", description: null });
+  await expect(commands.updateTask(id, null, null, null, "red", null)).rejects.toMatchObject({
+    code: "invalid_color",
+  });
 });
