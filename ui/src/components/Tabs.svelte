@@ -3,6 +3,8 @@
 <script lang="ts">
   import type { Component } from "svelte";
 
+  import { hint } from "./hint";
+
   interface Tab {
     id: string;
     title: string;
@@ -34,7 +36,7 @@
       <button
         id="tab-{tab.id}"
         role="tab"
-        title={tab.hint}
+        use:hint={tab.hint}
         aria-selected={tab.id === current}
         aria-controls="pane-{tab.id}"
         tabindex={tab.id === current ? 0 : -1}

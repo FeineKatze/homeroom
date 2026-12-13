@@ -3,6 +3,7 @@
   import type { Item } from "../api";
   import { details } from "../format";
   import { act } from "../state.svelte";
+  import { hint } from "./hint";
 
   let { item, kind }: { item: Item; kind: "task" | "event" } = $props();
 
@@ -44,15 +45,15 @@
     <span class="title">{item.title}</span>
     {#if line}<span class="muted small">{line}</span>{/if}
     {#if item.description}
-      <span class="muted small description" title={item.description}>{item.description}</span>
+      <span class="muted small description" use:hint={item.description}>{item.description}</span>
     {/if}
   </div>
   {#if item.date}
-    <button class="link" title="Leave out only this date" onclick={skip}>skip</button>
+    <button class="link" use:hint={"Leave out only this date"} onclick={skip}>skip</button>
   {/if}
   <button
     aria-label="Delete {item.title}"
-    title={item.date ? "Delete every date of this series" : "Delete"}
+    use:hint={item.date ? "Delete every date of this series" : "Delete"}
     onclick={remove}
     onblur={() => (armed = false)}>{armed ? "Delete all?" : "✕"}</button
   >
@@ -71,6 +72,9 @@
     flex: none;
     width: 1.2em;
     height: 1.2em;
+    /* Level with the title, however many lines follow it. */
+    align-self: flex-start;
+    margin-top: 0.1em;
   }
   .text {
     flex: 1;

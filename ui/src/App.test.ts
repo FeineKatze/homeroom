@@ -74,3 +74,12 @@ test("a date can be skipped, and a whole series takes two clicks to delete", asy
   await fireEvent.click(row().getByRole("button", { name: "Delete Maths · room 204" }));
   await waitFor(() => expect(rows()).toBe(0));
 });
+
+test("resting the pointer on something explains it", async () => {
+  render(App);
+  await screen.findByRole("tab", { name: "Manage" });
+  await fireEvent.pointerEnter(tab("Calendar"));
+  expect((await screen.findByRole("tooltip")).textContent).toBe("Month view of tasks and events");
+  await fireEvent.pointerLeave(tab("Calendar"));
+  expect(screen.queryByRole("tooltip")).toBeNull();
+});
