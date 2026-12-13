@@ -107,23 +107,24 @@ Wait for `READY`. If you see `SETUP FAILED`, stop and send me that line.
 
 | # | Paste | Expect | Result |
 |---|---|---|---|
-| B1 | `run(c.updateTask(essay, "Essay draft", today + "T20:00", tz))` | Phone: new title and time | |
-| B2 | `run(c.updateTask(essay, null, "", null))` | Phone: no due date, title kept | |
-| B3 | `run(c.updateEvent(lecture, null, today + "T11:00", null, null))` | Phone: every date at 11:00, 90 minutes long | |
-| B4 | `run(c.editOccurrence(lecture, today, "Guest", today + "T14:00", null, null))` | Phone: only today changes | |
-| B5 | `run(c.resetOccurrence(lecture, today))` | Phone: today like the others | |
-| B6 | `run(c.skipOccurrence(lecture, next).then(() => c.cancelledOccurrences(lecture)))` | Console lists the date; phone drops it | |
-| B7 | `run(c.restoreOccurrence(lecture, next))` | Phone: date is back | |
-| B8 | `run(events())` | A list containing Lecture | |
-| B9 | `run(c.listEvents(next, today, 0, 10))` | `ERR` with `invalid_range` | |
-| B10 | `run(c.addTask("", null, null, tz))` | `ERR` with `empty_title` | |
-| B11 | `run(c.getItem("nothing"))` | `ERR` with `not_found` | |
-| B12 | `run(c.setDiscovery("lan").then(() => c.setDiscovery("auto")))` | Console: `discovery_changed` | |
+| B1 | `run(c.updateTask(essay, "Essay draft", today + "T20:00", tz))` | Phone: new title and time | OK |
+| B2 | `run(c.updateTask(essay, null, "", null))` | Phone: no due date, title kept | OK |
+| B3 | `run(c.updateEvent(lecture, null, today + "T11:00", null, null))` | Phone: every date at 11:00, 90 minutes long | OK |
+| B4 | `run(c.editOccurrence(lecture, today, "Guest", today + "T14:00", null, null))` | Phone: only today changes | OK |
+| B5 | `run(c.resetOccurrence(lecture, today))` | Phone: today like the others | OK |
+| B6 | `run(c.skipOccurrence(lecture, next).then(() => c.cancelledOccurrences(lecture)))` | Console lists the date; phone drops it | ?, see Screenshot, phone dropped one weekly occurrence |
+| B7 | `run(c.restoreOccurrence(lecture, next))` | Phone: date is back | OK |
+| B8 | `run(events())` | A list containing Lecture | IG?, see screenshot 2 |
+| B9 | `run(c.listEvents(next, today, 0, 10))` | `ERR` with `invalid_range` | OK |
+| B10 | `run(c.addTask("", null, null, tz))` | `ERR` with `empty_title` | OK |
+| B11 | `run(c.getItem("nothing"))` | `ERR` with `not_found` | OK |
+| B12 | `run(c.setDiscovery("lan").then(() => c.setDiscovery("auto")))` | Console: `discovery_changed` | OK |
 
 **B13, edits on both sides.** Turn off the phone's Wi-Fi and mobile data.
 On the phone press **skip** on next week's Lecture. In the console:
 `run(c.editOccurrence(lecture, today, "Room 2", null, null, null))`.
 Turn the network on. Expect both changes on both. Result:
+I skipped the Lecture on 20/12 from the phone. 20/12 still missing on phone and laptop, lecture on 13/12 changed name to room 2, also on the laptop
 
 **B14, networking off.** Quit the app (Ctrl-C in the terminal). In a second
 terminal run `out/linux/homeroom-cli --data-dir /tmp/hr-port run` and leave it.
@@ -132,6 +133,9 @@ Run `npm run tauri dev` again (still in `app`), open the console and run
 `network_error` is filled in. Stop the second terminal with Ctrl-C, then run
 `api.commands.retryStartup().then((v) => console.log(JSON.stringify(v)))`:
 `network_error` is `null`. Result:
+
+1. {"ready":true,"error":null,"network_error":{"code":"network_unavailable","message":"cannot listen on UDP port 47600 (already running?): Address already in use (os error 98)"}}
+2. {"ready":true,"error":null,"network_error":null}
 
 Quit the app and `cd ..` when done.
 
@@ -142,11 +146,11 @@ every other Homeroom first.
 
 | # | Run | Expect | Result |
 |---|---|---|---|
-| C1 | `env SCHOOLAPP_DATA_DIR=/tmp/hr-test SCHOOLSYNC_KEYSTORE=file out/linux/homeroom` | Starts empty (with a key warning). Close it | |
-| C2 | `rm /tmp/hr-test/data.key`, then the C1 command | Error with **Try again**, saying the data key is missing. Close it | |
-| C3 | `rm -r /tmp/hr-test`, the C1 command, close, `echo junk > /tmp/hr-test/tasks.automerge`, the C1 command | Error saying the data is damaged. Close it | |
-| C4 | Lock the login keyring (app "Passwords and Keys" → right-click **Login** → Lock), run `out/linux/homeroom`, dismiss the unlock prompt | Error with **Try again** | |
-| C5 | Press **Try again** and unlock | Opens with all your data | |
+| C1 | `env SCHOOLAPP_DATA_DIR=/tmp/hr-test SCHOOLSYNC_KEYSTORE=file out/linux/homeroom` | Starts empty (with a key warning). **Add a task**, then close it | OK |
+| C2 | `rm /tmp/hr-test/data.key`, then the C1 command | Error with **Try again**: "the data is encrypted, but its key is ... turned off". Close it | |
+| C3 | `rm -r /tmp/hr-test`, the C1 command, close, `echo junk > /tmp/hr-test/tasks.automerge`, the C1 command | Error saying the data is damaged. Close it | OK?, Invalid magic bytes |
+| C4 | Lock the login keyring (app "Passwords and Keys" → right-click **Login** → Lock), run `out/linux/homeroom`, dismiss the unlock prompt | Error with **Try again** | Skipped |
+| C5 | Press **Try again** and unlock | Opens with all your data | Skipped |
 
 Skip C4 and C5 if you do not have "Passwords and Keys".
 
@@ -166,6 +170,17 @@ b() { out/linux/homeroom-cli --data-dir /tmp/hr-b --loopback --port 47612 "$@"; 
 
 A key warning on every command is expected.
 
+Nothing:
+
+```bash
+user@host ~> bash
+[user@host ~]$ cd Projects/apps/multi-school-app/
+[user@host multi-school-app]$ export SCHOOLSYNC_KEYSTORE=file
+[user@host multi-school-app]$ a() { out/linux/homeroom-cli --data-dir /tmp/hr-a --loopback --port 47611 "$@"; }
+[user@host multi-school-app]$ b() { out/linux/homeroom-cli --data-dir /tmp/hr-b --loopback --port 47612 "$@"; }
+[user@host multi-school-app]$
+```
+
 Pair:
 
 1. Terminal 1: `a init --name A; b init --name B; a pair-code`
@@ -176,13 +191,13 @@ five seconds, press Ctrl-C in both. Type everything else in terminal 3.
 
 | # | Do | Expect | Result |
 |---|---|---|---|
-| D1 | `a add-event Lecture --start 2027-01-04T09:00 --end 2027-01-04T10:30 --repeat FREQ=WEEKLY`, then `a list` | Weekly dates. Note the ID; use it for `ID` below | |
-| D2 | Sync. `a except ID 2027-01-04 --start 2027-01-04T14:00`, `b except ID 2027-01-04 --title Guest`, sync, `a list`, `b list` | Both show `Guest` at 14:00, `(changed)` | |
-| D3 | `b except ID 2027-01-11 --cancel`, sync, `a list` | That date is `(cancelled)` | |
-| D4 | `a except ID 2027-01-11 --restore`, `a except ID 2027-01-04 --reset`, `a list` | Back to normal | |
-| D5 | `a edit ID --title Seminar --start 2027-01-04T11:00`, `a list` | All dates renamed, 11:00 to 12:30 | |
-| D6 | `a peers`, `a revoke <ID shown for B>`, `a revoked`, `a peers` | B under revoked, with time; no paired devices | |
-| D7 | Sync, then `b list` | B was told it is revoked (see terminal 2) | |
+| D1 | `a add-event Lecture --start 2027-01-04T09:00 --end 2027-01-04T10:30 --repeat FREQ=WEEKLY`, then `a list` | Weekly dates. Note the ID; use it for `ID` below | OK |
+| D2 | Sync. `a except ID 2027-01-04 --start 2027-01-04T14:00`, `b except ID 2027-01-04 --title Guest`, sync, `a list`, `b list` | Both show `Guest` at 14:00, `(changed)` | Half, Guest and changed show but no 14:00 |
+| D3 | `b except ID 2027-01-11 --cancel`, sync, `a list` | That date is `(cancelled)` | OK |
+| D4 | `a except ID 2027-01-11 --restore`, `a except ID 2027-01-04 --reset`, `a list` | Back to normal | Date is back, but still Guest and changed on 2027-01-04 |
+| D5 | `a edit ID --title Seminar --start 2027-01-04T11:00`, `a list` | All dates renamed, 11:00 to 12:30 | All except the Guest changed renamed, all times changed |
+| D6 | `a peers`, `a revoke <ID shown for B>`, `a revoked`, `a peers` | B under revoked, with time; no paired devices | OK |
+| D7 | Sync, then `b list` | B was told it is revoked (see terminal 2) | OK |
 
 ### Windows
 
@@ -196,7 +211,7 @@ Open PowerShell in the copied `windows` folder and run:
 
 | # | Expect | Result |
 |---|---|---|
-| D8 | `list` shows `Test`; no errors | |
+| D8 | `list` shows `Test`; no errors | OK |
 
 ## Part E: fake backend (Linux browser)
 
@@ -214,10 +229,12 @@ run = (p) => { p.then((v) => console.log("OK", JSON.stringify(v)), (e) => consol
 
 | # | Do | Expect | Result |
 |---|---|---|---|
-| E1 | Look at the page | `mock backend: Study PC`, with counts | |
-| E2 | `mock.remoteTask("x")` | Task count goes up | |
-| E3 | `run(c.pair("SS1OFFLINE"))` | `peer_unreachable` | |
-| E4 | `run(c.pair("SS1SLOWSLOW")); setTimeout(() => run(c.cancelPair()), 1000)` | `pairing_cancelled` | |
-| E5 | `mock.failNext("addTask", "storage"); run(c.addTask("x", null, null, "UTC"))` | `storage` | |
-| E6 | `mock.revoke("tablet"); run(c.revokedDevices())` | The tablet is listed | |
-| E7 | Open <http://localhost:1420/?fail=keystore_unavailable>, press **Try again** | Error first, then the counts | |
+| E1 | Look at the page | `mock backend: Study PC`, with counts | OK |
+| E2 | `mock.remoteTask("x")` | Task count goes up | OK |
+| E3 | `run(c.pair("SS1OFFLINE"))` | `peer_unreachable` | ERR 2 |
+| E4 | `run(c.pair("SS1SLOWSLOW")); setTimeout(() => run(c.cancelPair()), 1000)` | `pairing_cancelled` | 46 OK null ERR 2 |
+| E5 | `mock.failNext("addTask", "storage"); run(c.addTask("x", null, null, "UTC"))` | `storage` | undefined  ERR 2 |
+| E6 | `mock.revoke("tablet"); run(c.revokedDevices())` | The tablet is listed | OK i think |
+| E7 | Open <http://localhost:1420/?fail=keystore_unavailable>, press **Try again** | Error first, then the counts | OK |
+
+I cant guarantee the tests were right or not because i typed and not copied so maybe there were some typing errors
