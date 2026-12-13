@@ -147,7 +147,7 @@ every other Homeroom first.
 | # | Run | Expect | Result |
 |---|---|---|---|
 | C1 | `env SCHOOLAPP_DATA_DIR=/tmp/hr-test SCHOOLSYNC_KEYSTORE=file out/linux/homeroom` | Starts empty (with a key warning). **Add a task**, then close it | OK |
-| C2 | `rm /tmp/hr-test/data.key`, then the C1 command | Error with **Try again**: "the data is encrypted, but its key is ... turned off". Close it | |
+| C2 | `rm /tmp/hr-test/data.key`, then the C1 command | Error with **Try again**: "the data is encrypted, but its key is ... turned off". Close it | OK |
 | C3 | `rm -r /tmp/hr-test`, the C1 command, close, `echo junk > /tmp/hr-test/tasks.automerge`, the C1 command | Error saying the data is damaged. Close it | OK?, Invalid magic bytes |
 | C4 | Lock the login keyring (app "Passwords and Keys" → right-click **Login** → Lock), run `out/linux/homeroom`, dismiss the unlock prompt | Error with **Try again** | Skipped |
 | C5 | Press **Try again** and unlock | Opens with all your data | Skipped |
