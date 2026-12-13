@@ -53,17 +53,17 @@ Then open Homeroom on the phone.
 
 | # | On | Do | Expect | Result |
 |---|---|---|---|---|
-| A1 | all | Open the app | Starts without errors; old data is there | |
-| A2 | all | Read the first lines of **Debug log** | Both keys in the OS keystore; no red warning | |
-| A3 | PC, phone | If not yet paired: **Pair: show code** on PC, **Pair: enter code** → **Scan QR code** on phone | Paired | |
-| A4 | PC, laptop | Same, pasting the code and pressing **Pair** | Paired | |
-| A5 | all | Add a task, tick it, delete it (✕ twice) | Same on all | |
-| A6 | all | Add a weekly event, press **skip** on one date, then delete the series | Same on all | |
-| A7 | all | Close and reopen each | Data kept; devices reconnect | |
-| A8 | phone | Leave the app for a minute, return | Catches up | |
-| A9 | PC | **Pair: show code**, wait 5 minutes | The panel closes or the code stops working | |
-| A10 | PC, phone | Show a code on PC, then quit the PC app. Enter the code on the phone, press **Pair**, then **Cancel** | Stops at once; nothing new paired | |
-| A11 | PC, phone | Click **rename** on the PC | Phone shows the new name | |
+| A1 | all | Open the app | Starts without errors; old data is there | OK |
+| A2 | all | Read the first lines of **Debug log** | Both keys in the OS keystore; no red warning | OK |
+| A3 | PC, phone | If not yet paired: **Pair: show code** on PC, **Pair: enter code** → **Scan QR code** on phone | Paired | OK |
+| A4 | PC, laptop | Same, pasting the code and pressing **Pair** | Paired | OK |
+| A5 | all | Add a task, tick it, delete it (✕ twice) | Same on all | OK |
+| A6 | all | Add a weekly event, press **skip** on one date, then delete the series | Same on all | OK |
+| A7 | all | Close and reopen each | Data kept; devices reconnect | OK, reconnect fast, notice till devices go offline takes longer 7-8s |
+| A8 | phone | Leave the app for a minute, return | Catches up | OK |
+| A9 | PC | **Pair: show code**, wait 5 minutes | The panel closes or the code stops working | OK |
+| A10 | PC, phone | Show a code on PC, then quit the PC app. Enter the code on the phone, press **Pair**, then **Cancel** | Stops at once; nothing new paired | OK |
+| A11 | PC, phone | Click **rename** on the PC | Phone shows the new name | OK |
 
 Leave revoking until Part D, so your real devices stay paired.
 
@@ -81,47 +81,56 @@ cd app && npm run tauri dev
 ```
 
 3. In the window that opens: right-click → **Inspect Element** → **Console**.
-4. Paste this once:
+4. Paste this block and press Enter:
 
 ```js
-const c = api.commands, tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const day = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("sv");
-const today = day(0), next = day(7);
-await api.events.onCoreEvent((e) => console.log("EVENT", e.type, e));
-await c.addTask("Essay", today + "T18:00", null, tz);
-await c.addEvent("Lecture", today + "T09:00", today + "T10:30", "FREQ=WEEKLY", tz);
-const essay = (await c.listTasks(today, null, null, "all", 0, 100)).items.find((t) => t.title === "Essay").id;
-const events = async () => (await c.listEvents(today, next, 0, 50)).items;
-const lecture = (await events()).find((e) => e.title === "Lecture").id;
+c = api.commands;
+run = (p) => { p.then((v) => console.log("OK", JSON.stringify(v)), (e) => console.log("ERR", JSON.stringify(e))); };
+tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+day = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("sv");
+today = day(0); next = day(7);
+events = () => c.listEvents(today, next, 0, 50).then((p) => p.items);
+(async () => {
+  await api.events.onCoreEvent((e) => console.log("EVENT", e.type, JSON.stringify(e)));
+  await c.addTask("Essay", today + "T18:00", null, tz);
+  await c.addEvent("Lecture", today + "T09:00", today + "T10:30", "FREQ=WEEKLY", tz);
+  essay = (await c.listTasks(today, null, null, "all", 0, 100)).items.find((t) => t.title === "Essay").id;
+  lecture = (await events()).find((e) => e.title === "Lecture").id;
+  console.log("READY");
+})().catch((e) => console.log("SETUP FAILED", String(e), JSON.stringify(e)));
 ```
 
-5. Paste the lines below one at a time. "Phone" means: look at the phone.
+Wait for `READY`. If you see `SETUP FAILED`, stop and send me that line.
+
+5. Paste the lines below one at a time. Each prints `OK` and the answer, or
+   `ERR` and the error. "Phone" means: look at the phone.
 
 | # | Paste | Expect | Result |
 |---|---|---|---|
-| B1 | `await c.updateTask(essay, "Essay draft", today + "T20:00", tz)` | Phone: new title and time | |
-| B2 | `await c.updateTask(essay, null, "", null)` | Phone: no due date, title kept | |
-| B3 | `await c.updateEvent(lecture, null, today + "T11:00", null, null)` | Phone: every date at 11:00, 90 minutes long | |
-| B4 | `await c.editOccurrence(lecture, today, "Guest", today + "T14:00", null, null)` | Phone: only today changes | |
-| B5 | `await c.resetOccurrence(lecture, today)` | Phone: today like the others | |
-| B6 | `await c.skipOccurrence(lecture, next); await c.cancelledOccurrences(lecture)` | Console lists the date; phone drops it | |
-| B7 | `await c.restoreOccurrence(lecture, next)` | Phone: date is back | |
-| B8 | `await events()` | A list containing Lecture | |
-| B9 | `await c.listEvents(next, today, 0, 10).catch((e) => e)` | `invalid_range` | |
-| B10 | `await c.addTask("", null, null, tz).catch((e) => e)` | `empty_title` | |
-| B11 | `await c.getItem("nothing").catch((e) => e)` | `not_found` | |
-| B12 | `await c.setDiscovery("lan"); await c.setDiscovery("auto")` | Console: `discovery_changed` | |
+| B1 | `run(c.updateTask(essay, "Essay draft", today + "T20:00", tz))` | Phone: new title and time | |
+| B2 | `run(c.updateTask(essay, null, "", null))` | Phone: no due date, title kept | |
+| B3 | `run(c.updateEvent(lecture, null, today + "T11:00", null, null))` | Phone: every date at 11:00, 90 minutes long | |
+| B4 | `run(c.editOccurrence(lecture, today, "Guest", today + "T14:00", null, null))` | Phone: only today changes | |
+| B5 | `run(c.resetOccurrence(lecture, today))` | Phone: today like the others | |
+| B6 | `run(c.skipOccurrence(lecture, next).then(() => c.cancelledOccurrences(lecture)))` | Console lists the date; phone drops it | |
+| B7 | `run(c.restoreOccurrence(lecture, next))` | Phone: date is back | |
+| B8 | `run(events())` | A list containing Lecture | |
+| B9 | `run(c.listEvents(next, today, 0, 10))` | `ERR` with `invalid_range` | |
+| B10 | `run(c.addTask("", null, null, tz))` | `ERR` with `empty_title` | |
+| B11 | `run(c.getItem("nothing"))` | `ERR` with `not_found` | |
+| B12 | `run(c.setDiscovery("lan").then(() => c.setDiscovery("auto")))` | Console: `discovery_changed` | |
 
 **B13, edits on both sides.** Turn off the phone's Wi-Fi and mobile data.
 On the phone press **skip** on next week's Lecture. In the console:
-`await c.editOccurrence(lecture, today, "Room 2", null, null, null)`.
+`run(c.editOccurrence(lecture, today, "Room 2", null, null, null))`.
 Turn the network on. Expect both changes on both. Result:
 
 **B14, networking off.** Quit the app (Ctrl-C in the terminal). In a second
 terminal run `out/linux/homeroom-cli --data-dir /tmp/hr-port run` and leave it.
 Run `npm run tauri dev` again (still in `app`), open the console and run
-`await api.commands.startupStatus()`: `network_error` is filled in. Stop the
-second terminal with Ctrl-C, then run `await api.commands.retryStartup()`:
+`api.commands.startupStatus().then((v) => console.log(JSON.stringify(v)))`:
+`network_error` is filled in. Stop the second terminal with Ctrl-C, then run
+`api.commands.retryStartup().then((v) => console.log(JSON.stringify(v)))`:
 `network_error` is `null`. Result:
 
 Quit the app and `cd ..` when done.
@@ -199,15 +208,16 @@ npm --prefix ui run dev
 Open <http://localhost:1420>, press F12, open **Console**, and paste:
 
 ```js
-const c = api.commands;
+c = api.commands;
+run = (p) => { p.then((v) => console.log("OK", JSON.stringify(v)), (e) => console.log("ERR", JSON.stringify(e))); };
 ```
 
 | # | Do | Expect | Result |
 |---|---|---|---|
 | E1 | Look at the page | `mock backend: Study PC`, with counts | |
 | E2 | `mock.remoteTask("x")` | Task count goes up | |
-| E3 | `await c.pair("SS1OFFLINE").catch((e) => e)` | `peer_unreachable` | |
-| E4 | `const p = c.pair("SS1SLOW").catch((e) => e); await c.cancelPair(); await p` | `pairing_cancelled` | |
-| E5 | `mock.failNext("addTask", "storage"); await c.addTask("x", null, null, "UTC").catch((e) => e)` | `storage` | |
-| E6 | `mock.revoke("tablet"); await c.revokedDevices()` | The tablet is listed | |
+| E3 | `run(c.pair("SS1OFFLINE"))` | `peer_unreachable` | |
+| E4 | `run(c.pair("SS1SLOWSLOW")); setTimeout(() => run(c.cancelPair()), 1000)` | `pairing_cancelled` | |
+| E5 | `mock.failNext("addTask", "storage"); run(c.addTask("x", null, null, "UTC"))` | `storage` | |
+| E6 | `mock.revoke("tablet"); run(c.revokedDevices())` | The tablet is listed | |
 | E7 | Open <http://localhost:1420/?fail=keystore_unavailable>, press **Try again** | Error first, then the counts | |
