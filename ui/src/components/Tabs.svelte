@@ -82,6 +82,8 @@
   }
   .tabs button:hover {
     background: var(--color-hover);
+    /* Keep the divider; other buttons get an accent border here. */
+    border-color: var(--color-border);
   }
   .tabs button:last-child {
     border-right: 0;

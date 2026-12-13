@@ -70,8 +70,10 @@
   }
   input {
     flex: none;
-    width: 1.2em;
-    height: 1.2em;
+    /* Odd, like the height of the text beside it: centering then lands on a
+       whole pixel, and every box is drawn the same size. */
+    width: 19px;
+    height: 19px;
   }
   .text {
     flex: 1;
@@ -82,6 +84,8 @@
   }
   .small {
     font-size: 0.9em;
+    /* Whole pixels, or rows drift to fractions of one. */
+    line-height: 18px;
   }
   .description {
     display: -webkit-box;
