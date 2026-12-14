@@ -249,7 +249,7 @@ test("a repeating event asks which dates to change", async () => {
   const add = use("Add event");
   await add.set("Title", "Choir");
   await add.date("Start date", today);
-  await fireEvent.change(form("Add event").getByRole("combobox"), { target: { value: "FREQ=WEEKLY" } });
+  await fireEvent.change(form("Add event").getByRole("combobox", { name: "Repeat" }), { target: { value: "FREQ=WEEKLY" } });
   await add.click("Add");
   const edit = use("Edit event");
   const click = (name: string) => fireEvent.click(pane.getByRole("button", { name }));
@@ -270,7 +270,8 @@ test("a repeating event asks which dates to change", async () => {
   await fireEvent.click((await rows())[0]!);
   await click("All dates");
   await waitFor(() => expect(title().value).toBe("Choir"));
-  expect(form("Edit event").queryByRole("combobox")).toBeNull();
+  // Reminders belong to the whole series, so they are offered here only.
+  expect(form("Edit event").getByRole("combobox", { name: "Reminder" })).toBeTruthy();
   await edit.set("Title", "School choir");
   await edit.click("Save");
   await waitFor(async () => expect((await rows()).filter((b) => b.textContent!.includes("School choir")).length).toBe(count - 1));
@@ -324,4 +325,52 @@ test("a chosen date format applies to what is typed and listed", async () => {
   expect((await row(/Format check/)).textContent).toContain(shown);
   chooseDateFormat("system");
   localStorage.removeItem("dateFormat");
+});
+
+test("a repeat rule can be changed from a date on", async () => {
+  const { pane, form, use, today, row } = await manage();
+  const add = use("Add event");
+  await add.set("Title", "Swimming");
+  await add.date("Start date", today);
+  await fireEvent.change(form("Add event").getByRole("combobox", { name: "Repeat" }), { target: { value: "FREQ=WEEKLY" } });
+  await add.click("Add");
+  const rows = async () => {
+    await row(/Swimming/);
+    return screen.getAllByRole("button", { name: /Swimming/ }).filter((b) => b.title === "Edit");
+  };
+  const weekly = (await rows()).length;
+  await fireEvent.click((await rows())[2]!);
+  await fireEvent.click(pane.getByRole("button", { name: "All dates" }));
+  const edit = use("Edit event");
+  await waitFor(() => expect(edit.title().value).toBe("Swimming"));
+  const repeat = form("Edit event").getByRole("combobox", { name: "Repeat" }) as HTMLSelectElement;
+  expect(repeat.value).toBe("FREQ=WEEKLY");
+  await fireEvent.change(repeat, { target: { value: "" } });
+  expect(pane.getByText(/applies from/)).toBeTruthy();
+  await edit.click("Save");
+  // Two weekly dates stay, the third is the last.
+  await waitFor(async () => expect((await rows()).length).toBe(3));
+  expect(weekly).toBeGreaterThan(3);
+});
+
+test("mixed times are refused, and a reminder shows only when turned on", async () => {
+  const { pane, form, use, today } = await manage();
+  const add = use("Add event");
+  await add.set("Title", "Exam");
+  await add.date("Start date", today);
+  await add.date("End date", today);
+  await add.set("End time", "15:00");
+  await add.click("Add");
+  expect((await pane.findByRole("alert")).textContent).toContain("neither");
+  await add.set("End date", "");
+  await add.set("End time", "");
+  // 08:00 the day before an all-day event today is past, whatever the time.
+  await fireEvent.change(form("Add event").getByRole("combobox", { name: "Reminder" }), { target: { value: "960" } });
+  await add.click("Add");
+  await waitFor(() => expect(add.title().value).toBe(""));
+  expect(screen.queryByText(/Reminder: Exam/)).toBeNull();
+  await fireEvent.click(tab("Settings"));
+  await fireEvent.click(screen.getByRole("checkbox", { name: "Reminders" }));
+  expect(await screen.findByText(/Reminder: Exam/)).toBeTruthy();
+  localStorage.removeItem("reminders");
 });

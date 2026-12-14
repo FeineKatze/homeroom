@@ -13,7 +13,7 @@ name stays at the top, above pairing.
   time (empty: no time), description with a gray placeholder, color picker.
 - **Editing:** click an item in a list or the calendar; it fills the Manage form
   with a Save button. A repeating item asks "this date or all dates?". The repeat
-  rule of an existing series cannot be changed.
+  rule can be changed, and then applies from the edited date on.
   Color presets are renamed, recolored and removed at the bottom of Manage.
 - **Calendar:** month view from Monday, `<` `>` arrows, tasks and events.
 - **WebUntis:** placeholder for now. The owner's screenshot of the real WebUntis
@@ -51,3 +51,13 @@ name stays at the top, above pairing.
 - Settings also has the date format: the system's regional one, or a fixed one.
   Times of day follow the system's.
 - Error messages from the backend are English for now.
+
+## Reminders
+
+- Each event has one: the standard (15 minutes before, 08:00 for all-day), none,
+  or another choice. Tasks have none.
+- A setting of each device, **off** until turned on.
+- For now they show inside the app while it is open. Later: Android
+  notifications and the desktop tray, also with the app closed. Adding the
+  notification plugin needs asking first; `ui/src/platform/notify.ts` is the
+  place for it.

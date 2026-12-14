@@ -28,6 +28,7 @@ export interface Task {
 }
 
 export interface CalendarEvent {
+  remind: string | null;
   id: string;
   title: string;
   start: When;
@@ -77,7 +78,7 @@ export function newEvent(
   end: When | null = null,
   rrule: string | null = null,
 ): CalendarEvent {
-  return { id: newId(), title, start, end, rrule, color: DEFAULT_COLOR, preset: null, description: null, exceptions: new Map() };
+  return { id: newId(), title, start, end, rrule, remind: null, color: DEFAULT_COLOR, preset: null, description: null, exceptions: new Map() };
 }
 
 export function tasks(today: Date): Task[] {

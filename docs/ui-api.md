@@ -285,6 +285,24 @@ For all-day events, `end` is the **last** day, inclusive (**⚠ 2**).
 Rules: `FREQ=DAILY|WEEKLY|MONTHLY|YEARLY` plus RFC 5545 parts such as `BYDAY`,
 `COUNT`, `UNTIL`, `INTERVAL`. `BYHOUR`, `BYMINUTE` and `BYSECOND` are refused.
 
+For an event, the start and the end both have a time or neither has
+(`invalid_input`). `add_event` returns the new event's id.
+
+#### `set_repeat({ id, date, rrule }) → string`
+
+Change how a task or event repeats, from the date `date` on (`null`: all of it).
+`rrule: ""` means once. A series is split: the old one ends the day before, the
+new one takes the later dates' ticks and changes. Returns the id of the record
+that has `date` afterwards. Errors: `not_found`, `invalid_rrule`,
+`date_required`, `not_an_occurrence`, `invalid_date`.
+
+#### `set_reminder({ id, remind }) → void`
+
+Events only. `""`: the standard time (15 minutes before, or 08:00 for an all-day
+event). `"off"`: none. Otherwise minutes before the start, negative for after it
+(`"-480"` is 08:00 on an all-day event). Items carry it as `remind`, `null` for
+standard. Errors: `not_found`, `invalid_input`.
+
 #### `set_task_done({ id, done: boolean }) → void`
 
 For one-off tasks. Errors: `not_found`, `repeating_task`.
@@ -351,7 +369,7 @@ given.
 For a series, both commands change **every** date. Changes to single dates stay
 attached to their date: after moving a series to another weekday they no longer
 show, and they come back if it is moved back. A moved occurrence keeps its own
-time when the series' time changes. The rule itself cannot be changed (**⚠ 5**).
+time when the series' time changes. The rule is changed with `set_repeat`.
 
 #### Concurrent edits
 
@@ -596,8 +614,7 @@ These use web platform features directly.
 
 | ⚠ | Point |
 |---|---|
-| 2 | `end` for all-day events is inclusive by the old UI's and the expansion's convention; nothing states or enforces it. A timed end with an all-day start is accepted. |
-| 5 | The recurrence rule of an existing series cannot be changed. |
+| 2 | `end` for all-day events is inclusive by the old UI's and the expansion's convention; nothing states or enforces it. |
 | 11 | `peer_found.addr` is a joined string rather than a list. |
 | 13 | `tasks_changed` also covers events and revocations. |
 | 14 | The `info` event is never emitted. |

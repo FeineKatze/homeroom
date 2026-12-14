@@ -161,6 +161,7 @@ function item(
     ...paint(record),
     description: record.description,
     changed: false,
+    remind: "remind" in record ? record.remind : null,
     ...fields,
   };
 }
@@ -253,8 +254,15 @@ function times(
   else if (from && oldStart && oldEnd && from.all_day === oldStart.all_day) {
     to = { ...from, utc_ms: from.utc_ms + (oldEnd.utc_ms - oldStart.utc_ms) };
   }
+  if (end !== null || start !== null) checkEnds(from, to);
   if (from && to && to.utc_ms < from.utc_ms) throw appError("end_before_start", "an event cannot end before it starts");
   return [from, to];
+}
+
+function checkEnds(from: When | null, to: When | null) {
+  if (from && to && from.all_day !== to.all_day) {
+    throw appError("invalid_input", "give both the start and the end a time, or neither");
+  }
 }
 
 function newTitle(title: string | null, old: string): string {
@@ -611,11 +619,13 @@ const handlers = {
     const from = parseWhen(start);
     const to = end ? parseWhen(end) : null;
     if (to && to.utc_ms < from.utc_ms) throw appError("end_before_start", "an event cannot end before it starts");
+    checkEnds(from, to);
     checkRule(rrule);
     const extra = details(color, preset, description);
-    state.events.push(Object.assign(data.newEvent(title.trim(), from, to, rrule || null), extra));
+    const added = Object.assign(data.newEvent(title.trim(), from, to, rrule || null), extra);
+    state.events.push(added);
     changed();
-    return null;
+    return added.id;
   },
   async deleteTask(id: string) {
     findTask(id);
@@ -695,6 +705,45 @@ const handlers = {
     changed();
     return null;
   },
+  async setRepeat(id: string, date: string | null, rrule: string) {
+    checkRule(rrule || null);
+    const task = state.tasks.find((t) => t.id === id);
+    const record = task ?? state.events.find((e) => e.id === id);
+    if (!record) throw appError("not_found", `nothing with id ${id}`);
+    if ((record.rrule ?? "") === rrule) return id;
+    const start = "start" in record ? record.start : record.due;
+    if (!start) throw appError("date_required", "a repeating task needs a date");
+    const first = dateKey(new Date(start.utc_ms));
+    if (!record.rrule || !date || date <= first) {
+      record.rrule = rrule || null;
+      changed();
+      return id;
+    }
+    // A simple split: enough to see what the UI does with it.
+    const from = occurrence(record, date);
+    const before = dateKey(addDays(new Date(parseWhen(date).utc_ms), -1)).replaceAll("-", "");
+    const next = {
+      ...record,
+      id: `${id}.${date.replaceAll("-", "")}`,
+      rrule: rrule || null,
+      doneDates: "doneDates" in record ? new Set([...record.doneDates].filter((d) => d >= date)) : undefined,
+      exceptions: new Map([...record.exceptions].filter(([d]) => rrule && d >= date)),
+    };
+    if ("start" in next) Object.assign(next, { start: from.when, end: from.end });
+    else Object.assign(next, { due: from.when });
+    record.rrule = `${record.rrule.split(";")[0]};UNTIL=${before}`;
+    if (task) state.tasks.push(next as data.Task);
+    else state.events.push(next as data.CalendarEvent);
+    changed();
+    return next.id;
+  },
+  async setReminder(id: string, remind: string) {
+    const event = state.events.find((e) => e.id === id);
+    if (!event) throw appError("not_found", `nothing with id ${id}`);
+    event.remind = remind || null;
+    changed();
+    return null;
+  },
   async cancelledOccurrences(id: string) {
     const record = [...state.tasks, ...state.events].find((r) => r.id === id);
     if (!record) throw appError("not_found", `nothing with id ${id}`);
@@ -718,6 +767,7 @@ const handlers = {
       done: task?.done ?? false,
       ...paint(record),
       description: record.description,
+      remind: event?.remind ?? null,
     };
   },
   async updateTask(

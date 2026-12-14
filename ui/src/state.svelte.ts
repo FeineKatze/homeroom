@@ -12,6 +12,7 @@ import {
   type Snapshot,
 } from "./api";
 import { useLocale } from "./format";
+import { remindersStored } from "./reminders";
 
 /** How far ahead the event list looks. */
 export const EVENT_DAYS = 60;
@@ -26,13 +27,15 @@ export const app = $state<{
   notes: NoteInfo[];
   deletedNotes: NoteInfo[];
   presets: ColorPreset[];
+  /** Whether this device reminds of events. */
+  reminders: boolean;
   /** Why the data could not be opened or read. */
   error?: AppError;
   /** A problem the backend reported that stays until the app restarts. */
   notice?: AppError;
   /** Why the last action failed, shown for a moment. */
   failed?: AppError;
-}>({ status: "loading", tasks: { items: [] as Item[], total: 0 }, events: { items: [] as Item[], total: 0 }, notes: [], deletedNotes: [], presets: [] });
+}>({ status: "loading", tasks: { items: [] as Item[], total: 0 }, events: { items: [] as Item[], total: 0 }, notes: [], deletedNotes: [], presets: [], reminders: remindersStored() });
 
 /** `YYYY-MM-DD`, in local time. */
 function day(offset: number): string {
@@ -110,6 +113,7 @@ export async function retry() {
 export function start(): () => void {
   // Nothing from an earlier run is shown before it has been read again.
   app.status = "loading";
+  app.reminders = remindersStored();
   Object.assign(view, { left: undefined, editing: undefined });
   const stops = [
     api.events.onCoreEvent(() => void load()),

@@ -47,6 +47,11 @@ export function parseWhen(text: string): When {
 export function occurrenceDays(start: Date, rrule: string, until: Date): Date[] {
   const frequency = /FREQ=(\w+)/.exec(rrule)?.[1];
   const days: Date[] = [];
+  const end = /UNTIL=(\d{4})(\d{2})(\d{2})/.exec(rrule);
+  if (end) {
+    const last = new Date(Number(end[1]), Number(end[2]) - 1, Number(end[3]));
+    if (last < until) until = last;
+  }
   for (let n = 0; n < 2000; n++) {
     const day =
       frequency === "DAILY" || frequency === "WEEKLY"

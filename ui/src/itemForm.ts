@@ -18,6 +18,9 @@ export interface Fields {
   description: string;
   color: string;
   preset: string | null;
+  /** As the backend stores it; empty for the standard time. */
+  remind: string;
+  rrule: string;
 }
 
 export const emptyFields = (): Fields => ({
@@ -29,6 +32,8 @@ export const emptyFields = (): Fields => ({
   description: "",
   color: NO_COLOR,
   preset: null,
+  remind: "",
+  rrule: "",
 });
 
 /** A timed value is edited in this device's zone. A date stays the same date. */
@@ -46,11 +51,14 @@ export function fieldsOf(item: {
   description: string | null;
   color: string;
   preset: string | null;
+  remind: string | null;
+  rrule: string | null;
 }): Fields {
   const [date, time] = split(item.when);
   const [endDate, endTime] = split(item.end);
   const { title, color, preset } = item;
-  return { title, date, time, endDate, endTime, color, preset, description: item.description ?? "" };
+  const [description, remind, rrule] = [item.description ?? "", item.remind ?? "", item.rrule ?? ""];
+  return { title, date, time, endDate, endTime, color, preset, description, remind, rrule };
 }
 
 /** `HH:MM` from "8", "815", "8:15" or "8.15"; `null` if it is no time. */
@@ -70,6 +78,16 @@ export function joinWhen(date: string, typed: string, what: string): string {
   if (time === null) throw new Error(i18n.t.form.badTime(what));
   if (time && !date) throw new Error(i18n.t.form.timeNeedsDate(what));
   return time ? `${date}T${time}` : date;
+}
+
+/** The choices besides the standard time and none, in minutes before the
+    start. An all-day event starts at midnight. */
+export const reminderChoices = (allDay: boolean): string[] => (allDay ? ["960"] : ["0", "5", "30", "60", "1440"]);
+
+/** The menu entry for a rule: how often, without where it ends. */
+export function ruleChoice(rule: string): string {
+  const parts = rule.split(";").filter((p) => !p.startsWith("UNTIL=") && !p.startsWith("COUNT="));
+  return parts.join(";");
 }
 
 /** `date` moved by as many days as lie between `from` and `to`. */

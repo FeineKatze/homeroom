@@ -33,6 +33,8 @@ macro_rules! commands {
             delete_note,
             restore_note,
             purge_note,
+            set_repeat,
+            set_reminder,
             list_presets,
             add_preset,
             update_preset,
@@ -326,6 +328,27 @@ fn purge_note(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     running.device.purge_note(&id).map_err(text)
 }
 
+/// Returns the id of the record that has `date` afterwards.
+#[tauri::command]
+fn set_repeat(
+    state: State<'_, AppState>,
+    id: String,
+    date: Option<String>,
+    rrule: String,
+) -> Result<String, AppError> {
+    let running = state.running()?;
+    running
+        .device
+        .set_repeat(&id, date.as_deref(), &rrule)
+        .map_err(text)
+}
+
+#[tauri::command]
+fn set_reminder(state: State<'_, AppState>, id: String, remind: String) -> Result<(), AppError> {
+    let running = state.running()?;
+    running.device.set_reminder(&id, &remind).map_err(text)
+}
+
 #[tauri::command]
 fn list_presets(state: State<'_, AppState>) -> Result<Vec<ColorPreset>, AppError> {
     Ok(state.running()?.device.presets())
@@ -413,7 +436,7 @@ fn add_event(
     color: Option<String>,
     description: Option<String>,
     preset: Option<String>,
-) -> Result<(), AppError> {
+) -> Result<String, AppError> {
     let running = state.running()?;
     let title = title.trim();
     if title.is_empty() {
@@ -435,7 +458,7 @@ fn add_event(
             end: end.as_deref().map(parse).transpose()?,
             rrule: rrule.as_deref().filter(|r| !r.is_empty()),
         })
-        .map(drop)
+        .map(|event| event.id)
         .map_err(text)
 }
 

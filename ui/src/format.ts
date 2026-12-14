@@ -1,3 +1,4 @@
+import { ruleChoice } from "./itemForm";
 import { i18n } from "./i18n/index.svelte";
 // Dates and repeat rules as people read them.
 
@@ -34,7 +35,7 @@ const REPEATS = {
 
 /** A rule with more to it than how often is shown as written. */
 function repeats(rule: string): string {
-  const known = REPEATS[rule as keyof typeof REPEATS];
+  const known = REPEATS[ruleChoice(rule) as keyof typeof REPEATS];
   return known ? i18n.t.repeat[known] : rule;
 }
 

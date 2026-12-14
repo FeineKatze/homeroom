@@ -73,6 +73,8 @@ pub struct Item {
     pub changed: bool,
     /// The preset the color comes from.
     pub preset: Option<String>,
+    /// When to remind of an event; `None` for the standard time.
+    pub remind: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -228,6 +230,7 @@ pub(crate) struct Series<'a> {
     color: &'a str,
     preset: Option<&'a str>,
     description: Option<&'a str>,
+    remind: Option<&'a str>,
 }
 
 /// The occurrences shown in `from..=to`, with exceptions applied. A moved
@@ -267,6 +270,7 @@ pub(crate) fn expand(
                 .and_then(|e| e.description.clone())
                 .or_else(|| series.description.map(Into::into)),
             changed: exception.is_some_and(Exception::changes),
+            remind: series.remind.map(Into::into),
         }
     };
     let shown = |i: &Item| {
@@ -319,6 +323,7 @@ fn one_off(id: &str, title: &str, when: Option<When>) -> Item {
         preset: None,
         description: None,
         changed: false,
+        remind: None,
     }
 }
 
@@ -333,6 +338,7 @@ pub(crate) fn task_series(task: &Task) -> Option<Series<'_>> {
         color: &task.color,
         preset: task.preset.as_deref(),
         description: task.description.as_deref(),
+        remind: None,
     })
 }
 
@@ -346,6 +352,7 @@ pub(crate) fn event_series(event: &CalendarEvent) -> Option<Series<'_>> {
         color: &event.color,
         preset: event.preset.as_deref(),
         description: event.description.as_deref(),
+        remind: event.remind.as_deref(),
     })
 }
 
@@ -368,6 +375,7 @@ pub(crate) fn single_event(event: &CalendarEvent) -> Item {
         color: event.color.clone(),
         preset: event.preset.clone(),
         description: event.description.clone(),
+        remind: event.remind.clone(),
         ..one_off(&event.id, &event.title, Some(event.start.clone()))
     }
 }

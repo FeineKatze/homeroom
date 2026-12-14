@@ -5,8 +5,18 @@
   import { onMount, untrack } from "svelte";
 
   import { api, toAppError } from "../api";
-  import { readDate } from "../format";
-  import { emptyFields, fieldsOf, joinWhen, NO_COLOR, shiftDate, timeZone, type Fields } from "../itemForm";
+  import { readDate, showDate } from "../format";
+  import {
+    emptyFields,
+    fieldsOf,
+    joinWhen,
+    NO_COLOR,
+    reminderChoices,
+    ruleChoice,
+    shiftDate,
+    timeZone,
+    type Fields,
+  } from "../itemForm";
   import { act, app, view, type Editing } from "../state.svelte";
   import ColorPicker from "./ColorPicker.svelte";
   import DateField from "./DateField.svelte";
@@ -22,10 +32,9 @@
   const oneDate = untrack(() => scope) === "date";
 
   const kind = target?.kind ?? untrack(() => adds);
-  let rrule = $state("");
   let fields = $state<Fields>(emptyFields());
   /** What the form was filled with: only what differs from it is sent. */
-  let initial = emptyFields();
+  let initial = $state(emptyFields());
   let ready = $state(!target);
   let problem = $state("");
   /** The start date before the last change of it, for moving the end along. */
@@ -43,8 +52,8 @@
     try {
       // A row shows one date; all dates are changed from the series itself.
       const item = oneDate || !target.item.date ? target.item : await api.commands.getItem(target.item.id);
-      rrule = item.rrule ?? "";
-      fill(fieldsOf(item));
+      const fields = fieldsOf({ ...item, remind: item.remind });
+      fill({ ...fields, rrule: ruleChoice(fields.rrule) });
     } catch (e) {
       problem = toAppError(e).message;
     }
@@ -61,6 +70,12 @@
     // Nothing to measure while out of sight; the normal size stays then.
     if (box.scrollHeight) box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
   });
+
+  const allDay = $derived(!fields.time.trim());
+  const reminders = $derived(reminderChoices(allDay));
+  /** A choice made for a timed event means nothing for an all-day one. */
+  const remind = $derived(["", "off", ...reminders].includes(fields.remind) ? fields.remind : "");
+  const known = ["", "FREQ=DAILY", "FREQ=WEEKLY", "FREQ=MONTHLY", "FREQ=YEARLY"];
 
   function startMoved() {
     // Half typed dates have nothing to move by.
@@ -93,6 +108,7 @@
       start = joinWhen(fields.date, fields.time, kind === "task" ? i18n.t.form.due : i18n.t.form.start);
       end = kind === "event" ? joinWhen(fields.endDate, fields.endTime, i18n.t.form.end) : "";
       if (kind === "event" && !start) throw new Error(i18n.t.form.eventNeedsDate);
+      if (end && start.includes("T") !== end.includes("T")) throw new Error(i18n.t.form.mixedTimes);
       if (oneDate && !start) throw new Error(i18n.t.form.oneDateNeedsDate);
       before = [joinWhen(initial.date, initial.time, ""), joinWhen(initial.endDate, initial.endTime, "")];
     } catch (e) {
@@ -106,12 +122,17 @@
     const [from, to] = moved ? [start, kind === "event" ? end : null] : [null, null];
     const tz = moved ? timeZone() : null;
     let done = false;
+    const rrule = fields.rrule;
+    const reminder = kind === "event" && !oneDate && remind !== initial.remind ? remind : null;
 
     await act(async (c) => {
       if (!target) {
         const rest = [color, description || null, preset] as const;
         if (kind === "task") await c.addTask(title, start || null, rrule || null, timeZone(), ...rest);
-        else await c.addEvent(title, start, end || null, rrule || null, timeZone(), ...rest);
+        else {
+          const id = await c.addEvent(title, start, end || null, rrule || null, timeZone(), ...rest);
+          if (reminder !== null) await c.setReminder(id, reminder);
+        }
       } else {
         const { id, date } = target.item;
         const name = changed(title, initial.title);
@@ -119,6 +140,9 @@
         if (oneDate) await c.editOccurrence(id, date!, name, from, to, tz, color, preset, text);
         else if (kind === "task") await c.updateTask(id, name, from, tz, color, text, preset);
         else await c.updateEvent(id, name, from, to, tz, color, text, preset);
+        // Before the rule, so that a new series takes it along.
+        if (reminder !== null) await c.setReminder(id, reminder);
+        if (rrule !== initial.rrule) await c.setRepeat(id, date, rrule);
       }
       done = true;
     });
@@ -126,7 +150,6 @@
     if (!done) return;
     if (target) view.editing = undefined;
     else {
-      rrule = "";
       fill(emptyFields());
     }
   }
@@ -168,20 +191,33 @@
 
   <textarea bind:this={description} bind:value={fields.description} rows="2" placeholder={i18n.t.form.description} aria-label={i18n.t.form.description} disabled={!ready}></textarea>
 
-  {#if target && rrule && !oneDate}
-    <p class="muted">{i18n.t.form.ruleLocked}</p>
+  {#if target?.item.date && fields.rrule !== initial.rrule}
+    <p class="muted">{i18n.t.form.ruleFrom(showDate(target.item.date))}</p>
   {/if}
   {#if problem}<p role="alert">{problem}</p>{/if}
 
   <div class="row">
     <div class="color"><ColorPicker color={fields.color} preset={fields.preset} align="left" onpick={pick} /></div>
-    {#if !target}
-      <select bind:value={rrule} aria-label={i18n.t.repeat.label}>
-        <option value="">{i18n.t.repeat.once}</option>
-        <option value="FREQ=DAILY">{i18n.t.repeat.daily}</option>
-        <option value="FREQ=WEEKLY">{i18n.t.repeat.weekly}</option>
-        <option value="FREQ=MONTHLY">{i18n.t.repeat.monthly}</option>
-        <option value="FREQ=YEARLY">{i18n.t.repeat.yearly}</option>
+    <select bind:value={fields.rrule} aria-label={i18n.t.repeat.label} disabled={!ready}>
+      <option value="">{i18n.t.repeat.once}</option>
+      <option value="FREQ=DAILY">{i18n.t.repeat.daily}</option>
+      <option value="FREQ=WEEKLY">{i18n.t.repeat.weekly}</option>
+      <option value="FREQ=MONTHLY">{i18n.t.repeat.monthly}</option>
+      <option value="FREQ=YEARLY">{i18n.t.repeat.yearly}</option>
+      {#if !known.includes(fields.rrule)}<option value={fields.rrule}>{fields.rrule}</option>{/if}
+    </select>
+    {#if kind === "event" && !oneDate}
+      <select
+        value={remind}
+        onchange={(e) => (fields.remind = e.currentTarget.value)}
+        aria-label={i18n.t.remind.label}
+        disabled={!ready}
+      >
+        <option value="">{allDay ? i18n.t.remind.standardDay : i18n.t.remind.standard}</option>
+        <option value="off">{i18n.t.remind.off}</option>
+        {#each reminders as minutes (minutes)}
+          <option value={minutes}>{i18n.t.remind.before[minutes as keyof typeof i18n.t.remind.before]}</option>
+        {/each}
       </select>
     {/if}
     {#if target}<button type="button" onclick={() => (view.editing = undefined)}>{i18n.t.common.cancel}</button>{/if}

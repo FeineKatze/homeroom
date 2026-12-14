@@ -1,6 +1,7 @@
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
   import type { DiscoveryMode } from "../api";
+  import { storeReminders } from "../reminders";
   import { act, app } from "../state.svelte";
   import { chooseDateFormat, chooseLanguage, DATE_FORMATS, LANGUAGES, type DateFormat, type LanguageChoice } from "../i18n/index.svelte";
   import { chooseTheme, THEMES, themeChoice, type ThemeChoice } from "../theme";
@@ -34,6 +35,11 @@
     {/each}
   </select>
 </label>
+<label>
+  <input type="checkbox" bind:checked={app.reminders} onchange={() => storeReminders(app.reminders)} />
+  {i18n.t.reminders.setting}
+</label>
+<p class="muted">{i18n.t.reminders.explained}</p>
 <details>
   <summary>{i18n.t.settings.advanced}</summary>
   <label>

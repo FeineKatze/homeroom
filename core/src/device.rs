@@ -355,6 +355,19 @@ impl Device {
         self.edit(|doc| doc.purge_note(id))
     }
 
+    /// See [`TaskDoc::set_repeat`].
+    pub fn set_repeat(&self, id: &str, from: Option<&str>, rule: &str) -> Result<String> {
+        let from = from
+            .map(str::parse)
+            .transpose()
+            .map_err(|_| crate::error::fail(crate::ErrorCode::InvalidDate, "not a date"))?;
+        self.edit(|doc| doc.set_repeat(id, from, rule))
+    }
+
+    pub fn set_reminder(&self, id: &str, remind: &str) -> Result<()> {
+        self.edit(|doc| doc.set_reminder(id, remind))
+    }
+
     /// Leave out one date of a series.
     pub fn cancel_occurrence(&self, id: &str, date: &str) -> Result<()> {
         let date = parse_date(date)?;

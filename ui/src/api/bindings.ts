@@ -25,6 +25,9 @@ export const commands = {
 	deleteNote: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_note", { id }, options),
 	restoreNote: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_note", { id }, options),
 	purgeNote: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("purge_note", { id }, options),
+	/** Returns the id of the record that has `date` afterwards. */
+	setRepeat: (id: string, date: string | null, rrule: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("set_repeat", { id, date, rrule }, options),
+	setReminder: (id: string, remind: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_reminder", { id, remind }, options),
 	listPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ColorPreset_Serialize[]>("list_presets", undefined, options),
 	/** Returns the new preset's id. */
 	addPreset: (name: string | null, color: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_preset", { name, color }, options),
@@ -32,7 +35,7 @@ export const commands = {
 	deletePreset: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_preset", { id }, options),
 	/** `due` is wall-clock time in zone `tz`, as the date and time inputs give it. */
 	addTask: (title: string, due: string | null, rrule: string | null, tz: string, color: string | null, description: string | null, preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_task", { title, due, rrule, tz, color, description, preset }, options),
-	addEvent: (title: string, start: string, end: string | null, rrule: string | null, tz: string, color: string | null, description: string | null, preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_event", { title, start, end, rrule, tz, color, description, preset }, options),
+	addEvent: (title: string, start: string, end: string | null, rrule: string | null, tz: string, color: string | null, description: string | null, preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_event", { title, start, end, rrule, tz, color, description, preset }, options),
 	deleteEvent: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_event", { id }, options),
 	setTaskDone: (id: string, done: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_done", { id, done }, options),
 	setOccurrenceDone: (id: string, date: string, done: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_occurrence_done", { id, date, done }, options),
@@ -218,6 +221,8 @@ export type Item_Deserialize = {
 	changed: boolean,
 	/**  The preset the color comes from. */
 	preset?: string | null,
+	/**  When to remind of an event; `None` for the standard time. */
+	remind?: string | null,
 };
 
 /**  One line of the agenda: a one-off record, or one occurrence of a series. */
@@ -238,6 +243,8 @@ export type Item_Serialize = {
 	changed: boolean,
 	/**  The preset the color comes from. */
 	preset: string | null,
+	/**  When to remind of an event; `None` for the standard time. */
+	remind: string | null,
 };
 
 export type Kind = "task" | "event";
@@ -474,6 +481,8 @@ export type StoredItem_Deserialize = {
 	description?: string | null,
 	/**  The preset the color comes from. */
 	preset?: string | null,
+	/**  When to remind of an event; `None` for the standard time. */
+	remind?: string | null,
 };
 
 /**  A task or event as stored: for a series, the series rather than one date. */
@@ -492,6 +501,8 @@ export type StoredItem_Serialize = {
 	description: string | null,
 	/**  The preset the color comes from. */
 	preset: string | null,
+	/**  When to remind of an event; `None` for the standard time. */
+	remind: string | null,
 };
 
 export type TaskStatus = "all" | "open" | "done";

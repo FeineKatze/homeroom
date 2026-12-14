@@ -30,6 +30,17 @@ pub struct Change<'a> {
     pub description: Option<&'a str>,
 }
 
+/// An event's ends are both a date, or both a time of day.
+pub(crate) fn check_ends(start: &When, end: Option<&When>) -> Result<()> {
+    if end.is_some_and(|end| end.all_day != start.all_day) {
+        return Err(fail(
+            ErrorCode::InvalidInput,
+            "give both the start and the end a time, or neither",
+        ));
+    }
+    Ok(())
+}
+
 /// Start and end.
 pub(crate) type Times = (Option<When>, Option<When>);
 

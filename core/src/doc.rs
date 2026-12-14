@@ -49,7 +49,8 @@ const SCHEMA_KEY: &str = "schema_version";
 /// * 6: colors and descriptions.
 /// * 7: color presets, and color and description per date of a series.
 /// * 8: notes.
-pub const SCHEMA_VERSION: u32 = 8;
+/// * 9: reminder times, and series split by a change of their rule.
+pub const SCHEMA_VERSION: u32 = 9;
 
 /// What a task or event without a color of its own reads as: a neutral gray.
 pub const DEFAULT_COLOR: &str = "#808080";
@@ -85,6 +86,9 @@ pub struct CalendarEvent {
     pub description: Option<String>,
     /// The preset the color comes from.
     pub preset: Option<String>,
+    /// See [`TaskDoc::set_reminder`].
+    #[serde(default)]
+    pub remind: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -150,6 +154,8 @@ pub struct StoredItem {
     pub description: Option<String>,
     /// The preset the color comes from.
     pub preset: Option<String>,
+    /// When to remind of an event; `None` for the standard time.
+    pub remind: Option<String>,
 }
 
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -162,6 +168,7 @@ pub enum Kind {
 
 mod note;
 mod preset;
+mod repeat;
 pub use note::{Note, NoteInfo, SavedNote};
 pub use preset::ColorPreset;
 
@@ -340,6 +347,7 @@ impl TaskDoc {
                     "an event cannot end before it starts",
                 ));
             }
+            edit::check_ends(&new.start, Some(end))?;
         }
         if let Some(rule) = new.rrule {
             check_rrule(rule)?;
@@ -370,6 +378,7 @@ impl TaskDoc {
             color,
             preset,
             description: description.map(Into::into),
+            remind: None,
             created_at: now,
             updated_at: now,
         })
@@ -445,6 +454,7 @@ impl TaskDoc {
                     color,
                     preset,
                     description: self.string(&obj, "description"),
+                    remind: self.string(&obj, "remind"),
                     created_at: self.timestamp(&obj, "created_at"),
                     updated_at: self.timestamp(&obj, "updated_at"),
                 })
@@ -523,6 +533,7 @@ impl TaskDoc {
                 color: task.color,
                 preset: task.preset,
                 description: task.description,
+                remind: None,
             });
         }
         let event = self.events().into_iter().find(|e| e.id == id);
@@ -539,6 +550,7 @@ impl TaskDoc {
             color: event.color,
             preset: event.preset,
             description: event.description,
+            remind: event.remind,
         })
     }
 
@@ -601,6 +613,7 @@ impl TaskDoc {
             self.doc.put(&obj, "title", title)?;
         }
         if start != old.start || end != old.end {
+            edit::check_ends(&start, end.as_ref())?;
             let span = serde_json::to_string(&Span { start, end })?;
             self.doc.put(&obj, "time", span)?;
         }
@@ -696,6 +709,7 @@ impl TaskDoc {
             }
         }
         if new_start != start || new_end != end {
+            edit::check_ends(&new_start, new_end.as_ref())?;
             let span = serde_json::to_string(&Span {
                 start: new_start,
                 end: new_end,
@@ -777,6 +791,7 @@ impl TaskDoc {
                     .clone()
                     .or_else(|| record.description.clone()),
                 changed: exception.changes(),
+                remind: record.remind.clone(),
             });
         }
         Ok(items)
