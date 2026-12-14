@@ -5,6 +5,7 @@
   import { onMount, untrack } from "svelte";
 
   import { api, toAppError } from "../api";
+  import { deleting } from "../deleting.svelte";
   import { readDate, showDate } from "../format";
   import {
     emptyFields,
@@ -123,12 +124,12 @@
 
   const changed = (now: string, before: string) => (now === before ? null : now);
 
-  /** Deleting a whole series takes a second click. */
+  /** Clicked once, and waiting for the second. */
   let armed = $state(false);
   const series = !!target?.item.date && !oneDate;
 
   async function remove() {
-    if (series && !armed) {
+    if (deleting.twice && !armed) {
       armed = true;
       return;
     }

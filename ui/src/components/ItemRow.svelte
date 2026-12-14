@@ -2,13 +2,14 @@
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
   import type { Item } from "../api";
+  import { deleting } from "../deleting.svelte";
   import { details } from "../format";
   import { act, closeEdit, edit, view } from "../state.svelte";
 
   let { item, kind }: { item: Item; kind: "task" | "event" } = $props();
 
-  /** Deleting a whole series takes a second click. */
-  let armed = $state(false);
+  /** The button clicked once, and waiting for the second click. */
+  let armed = $state<"delete" | "skip">();
 
   const line = $derived(details(item));
   const open = $derived(view.editing?.item.id === item.id && view.editing.item.date === item.date);
@@ -19,8 +20,8 @@
   }
 
   function remove() {
-    if (item.date && !armed) {
-      armed = true;
+    if (deleting.twice && armed !== "delete") {
+      armed = "delete";
       return;
     }
     const { id } = item;
@@ -29,6 +30,10 @@
   }
 
   function skip() {
+    if (deleting.twice && armed !== "skip") {
+      armed = "skip";
+      return;
+    }
     const { id, date } = item;
     if (date) void act((c) => c.skipOccurrence(id, date));
   }
@@ -51,14 +56,17 @@
     {/if}
   </button>
   {#if item.date}
-    <button class="link" title={i18n.t.item.skipHint} onclick={skip}>{i18n.t.item.skip}</button>
+    <button class="link" title={i18n.t.item.skipHint} onclick={skip} onblur={() => (armed = undefined)}
+      >{armed === "skip" ? i18n.t.item.sure : i18n.t.item.skip}</button
+    >
   {/if}
   <button
     class="delete"
     aria-label={i18n.t.item.deleteLabel(item.title)}
     title={item.date ? i18n.t.item.deleteSeries : i18n.t.item.delete}
     onclick={remove}
-    onblur={() => (armed = false)}>{armed ? i18n.t.item.deleteAll : "✕"}</button
+    onblur={() => (armed = undefined)}
+    >{armed === "delete" ? (item.date ? i18n.t.item.deleteAll : i18n.t.item.sure) : "✕"}</button
   >
 </li>
 

@@ -230,6 +230,7 @@ export const enUS = {
     language: "Language",
     followSystem: "Follow system",
     dateFormat: "Date format",
+    deleteTwice: "Click twice to delete",
     theme: "Theme",
     themes: { light: "Light", dark: "Dark" },
     advanced: "Advanced",

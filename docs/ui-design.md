@@ -76,3 +76,5 @@ name stays at the top, above pairing.
   two rings, then minutes). Settings, Advanced can switch to columns (arrows,
   scroll wheel, dragging; 1 hour and 5 minute steps). No lesson time shortcuts
   for now.
+- Delete buttons take two clicks; Settings can turn that off for all of them.
+  Unpair and Revoke always take two.

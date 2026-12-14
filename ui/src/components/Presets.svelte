@@ -1,12 +1,13 @@
 <!-- The color presets: rename, recolor, remove, add. -->
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
+  import { deleting } from "../deleting.svelte";
   import { act, app, attempt } from "../state.svelte";
 
   let name = $state("");
   let problem = $state("");
   let color = $state<string>();
-  /** Removing takes a second click. */
+  /** Clicked once, and waiting for the second. */
   let armed = $state<string>();
 
   async function add(event: SubmitEvent) {
@@ -17,7 +18,7 @@
   }
 
   function remove(id: string) {
-    if (armed !== id) armed = id;
+    if (deleting.twice && armed !== id) armed = id;
     else void act((c) => c.deletePreset(id));
   }
 </script>

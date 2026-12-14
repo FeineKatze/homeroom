@@ -3,6 +3,7 @@
   import type { DiscoveryMode } from "../api";
   import type { WeekStart } from "../calendar";
   import { calendar, chooseWeekStart, WEEK_STARTS } from "../calendarSettings.svelte";
+  import { chooseDeleting, deleting } from "../deleting.svelte";
   import { storeReminders } from "../reminders";
   import { chooseSelector, SELECTORS, timeSelector, type Selector } from "../timeSelector.svelte";
   import { act, app } from "../state.svelte";
@@ -51,6 +52,10 @@
   {i18n.t.reminders.setting}
 </label>
 <p class="muted">{i18n.t.reminders.explained}</p>
+<label>
+  <input type="checkbox" checked={deleting.twice} onchange={(e) => chooseDeleting(e.currentTarget.checked)} />
+  {i18n.t.settings.deleteTwice}
+</label>
 <details>
   <summary>{i18n.t.settings.advanced}</summary>
   <label>
