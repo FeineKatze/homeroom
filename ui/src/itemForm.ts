@@ -24,16 +24,16 @@ const DAY_MINUTES = 24 * 60;
 const dayBefore = (allDay: boolean) => (allDay ? "960" : String(DAY_MINUTES));
 
 export function toReminder(stored: string | null, allDay = false): Reminder {
-  const custom: Reminder = { choice: "custom", days: "0", mode: "at", time: "18:00", hours: "1" };
+  const custom: Reminder = { choice: "custom", days: "0", mode: "hours", time: "18:00", hours: "1" };
   if (!stored) return { ...custom, choice: "" };
   if (stored === "off") return { ...custom, choice: "off" };
   if (stored === dayBefore(allDay)) return { ...custom, choice: "day" };
   const at = /^d(\d+)@(\d\d:\d\d)$/.exec(stored);
-  if (at) return { ...custom, days: at[1]!, time: at[2]! };
+  if (at) return { ...custom, mode: "at", days: at[1]!, time: at[2]! };
   const minutes = Math.max(0, Number(stored) || 0);
   const days = Math.floor(minutes / DAY_MINUTES);
   const hours = Math.round(((minutes - days * DAY_MINUTES) / 60) * 100) / 100;
-  return { ...custom, mode: "hours", days: String(days), hours: String(hours) };
+  return { ...custom, days: String(days), hours: String(hours) };
 }
 
 /** As the backend stores it; `null` if the custom values make no sense. */

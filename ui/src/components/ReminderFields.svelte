@@ -19,8 +19,8 @@
   <span>{i18n.t.remind.daysBefore}</span>
   {#if !allDay}
     <select bind:value={reminder.mode} aria-label={i18n.t.remind.mode}>
-      <option value="at">{i18n.t.remind.at}</option>
       <option value="hours">{i18n.t.remind.and}</option>
+      <option value="at">{i18n.t.remind.at}</option>
     </select>
   {:else}
     <span>{i18n.t.remind.at}</span>
@@ -38,6 +38,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: var(--space-2);
   }
   .number {

@@ -209,7 +209,10 @@
   {/if}
 
   {#if !oneDate && dated && fields.remind.choice === "custom"}
-    <ReminderFields bind:reminder={fields.remind} {allDay} />
+    <!-- Ends where the reminder menu below it ends. -->
+    <div class="custom" class:editing={target}>
+      <ReminderFields bind:reminder={fields.remind} {allDay} />
+    </div>
   {/if}
 
   <div class="row">
@@ -281,8 +284,15 @@
   .color :global(.picker > button) {
     width: 100%;
   }
-  .submit {
-    min-width: 5rem;
+  /* A known width, which the custom reminder above leaves free. */
+  .row > button {
+    width: 5rem;
+  }
+  .custom {
+    padding-right: calc(5rem + var(--space-2));
+  }
+  .custom.editing {
+    padding-right: calc(10rem + 2 * var(--space-2));
   }
   [role="alert"] {
     color: var(--color-danger);

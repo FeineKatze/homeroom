@@ -27,3 +27,7 @@ test("reminders come back as they were stored", () => {
   expect(fromReminder({ ...toReminder("d1@18:00"), time: "" }, false)).toBeNull();
   expect(fromReminder({ ...toReminder("d1@18:00"), days: "99" }, false)).toBeNull();
 });
+
+test("a new custom reminder counts hours before", () => {
+  expect(toReminder(null).mode).toBe("hours");
+});
