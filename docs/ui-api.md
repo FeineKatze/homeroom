@@ -304,6 +304,20 @@ negative for after it (`"-480"`). `"d2@18:00"`: at 18:00, 2 days before. Items
 carry it as `remind`, `null` for standard. `add_task` returns the new task's id.
 Errors: `not_found`, `invalid_input`.
 
+#### Recently deleted
+
+`delete_task` and `delete_event` only mark the record. It is then left out of
+every list and `get_item` says `not_found`.
+
+```ts
+interface Trashed { kind: "task" | "event"; item: Item; deleted_at: number | null }
+```
+
+- `list_trash() → Trashed[]`: deleted records, last deleted first; then the
+  skipped dates of series (`item.date` set, `deleted_at` null).
+- `restore_item({ id })`: a record. A skipped date: `restore_occurrence`.
+- `purge_item({ id })`: for good; only a deleted record (`invalid_input`).
+
 #### `set_task_done({ id, done: boolean }) → void`
 
 For one-off tasks. Errors: `not_found`, `repeating_task`.

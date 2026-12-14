@@ -284,7 +284,7 @@
       <button
         type="button"
         class="delete"
-        title={oneDate ? i18n.t.item.skipHint : series ? i18n.t.item.deleteSeries : i18n.t.item.delete}
+        title={oneDate ? i18n.t.item.skipHint : series ? i18n.t.item.deleteSeries : i18n.t.item.deleteHint}
         onclick={remove}
         onblur={() => (armed = false)}>{armed ? i18n.t.item.sure : i18n.t.item.delete}</button
       >

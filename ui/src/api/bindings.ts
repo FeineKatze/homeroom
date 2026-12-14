@@ -28,6 +28,10 @@ export const commands = {
 	/** Returns the id of the record that has `date` afterwards. */
 	setRepeat: (id: string, date: string | null, rrule: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("set_repeat", { id, date, rrule }, options),
 	setReminder: (id: string, remind: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_reminder", { id, remind }, options),
+	listTrash: (options?: InvokeOptions) => __TAURI_INVOKE<Trashed_Serialize[]>("list_trash", undefined, options),
+	restoreItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_item", { id }, options),
+	/** For good; only what is in "Recently deleted". */
+	purgeItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("purge_item", { id }, options),
 	listPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ColorPreset_Serialize[]>("list_presets", undefined, options),
 	/** Returns the new preset's id. */
 	addPreset: (name: string | null, color: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_preset", { name, color }, options),
@@ -506,6 +510,27 @@ export type StoredItem_Serialize = {
 };
 
 export type TaskStatus = "all" | "open" | "done";
+
+/**  One line of "Recently deleted". */
+export type Trashed = Trashed_Serialize | Trashed_Deserialize;
+
+/**  One line of "Recently deleted". */
+export type Trashed_Deserialize = {
+	kind: Kind,
+	/**  With a `date`: that one date of a series, which is otherwise still there. */
+	item: Item_Deserialize,
+	/**  Not recorded for single dates. */
+	deleted_at?: number | null,
+};
+
+/**  One line of "Recently deleted". */
+export type Trashed_Serialize = {
+	kind: Kind,
+	/**  With a `date`: that one date of a series, which is otherwise still there. */
+	item: Item_Serialize,
+	/**  Not recorded for single dates. */
+	deleted_at: number | null,
+};
 
 export type When = When_Serialize | When_Deserialize;
 

@@ -4,6 +4,7 @@
   import { i18n } from "../i18n/index.svelte";
   import ItemForm from "../components/ItemForm.svelte";
   import Presets from "../components/Presets.svelte";
+  import Trash from "../components/Trash.svelte";
   import { details } from "../format";
   import { closeEdit, view } from "../state.svelte";
 
@@ -49,6 +50,9 @@
   </section>
   <section>
     <Presets />
+  </section>
+  <section>
+    <Trash />
   </section>
 </div>
 

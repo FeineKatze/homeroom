@@ -51,7 +51,8 @@ const SCHEMA_KEY: &str = "schema_version";
 /// * 8: notes.
 /// * 9: reminder times, and series split by a change of their rule.
 /// * 10: reminders of tasks, and reminders at a time of day.
-pub const SCHEMA_VERSION: u32 = 10;
+/// * 11: "Recently deleted" for tasks and events.
+pub const SCHEMA_VERSION: u32 = 11;
 
 /// What a task or event without a color of its own reads as: a neutral gray.
 pub const DEFAULT_COLOR: &str = "#808080";
@@ -173,8 +174,10 @@ pub enum Kind {
 mod note;
 mod preset;
 mod repeat;
+mod trash;
 pub use note::{Note, NoteInfo, SavedNote};
 pub use preset::ColorPreset;
+pub use trash::Trashed;
 
 #[derive(Default)]
 pub struct TaskDoc {
@@ -442,12 +445,20 @@ impl TaskDoc {
 
     /// All events, earliest first. Entries without a readable time are skipped.
     pub fn events(&self) -> Vec<CalendarEvent> {
+        self.events_where(false)
+    }
+
+    /// The events in "Recently deleted", or all the others.
+    fn events_where(&self, deleted: bool) -> Vec<CalendarEvent> {
         let mut events: Vec<CalendarEvent> = self
             .doc
             .keys(ROOT)
             .filter_map(|key| {
                 let id = key.strip_prefix(EVENT_PREFIX)?;
                 let obj = self.record(EVENT_PREFIX, id).ok()?;
+                if self.is_trashed(&obj) != deleted {
+                    return None;
+                }
                 let span: Span = serde_json::from_str(&self.string(&obj, "time")?).ok()?;
                 let (color, preset) = self.paint(&obj);
                 Some(CalendarEvent {
@@ -842,12 +853,20 @@ impl TaskDoc {
 
     /// All tasks, oldest first.
     pub fn tasks(&self) -> Vec<Task> {
+        self.tasks_where(false)
+    }
+
+    /// The tasks in "Recently deleted", or all the others.
+    fn tasks_where(&self, deleted: bool) -> Vec<Task> {
         let mut tasks: Vec<Task> = self
             .doc
             .keys(ROOT)
             .filter_map(|key| {
                 let id = key.strip_prefix(TASK_PREFIX)?;
                 let obj = self.task_obj(id).ok()?;
+                if self.is_trashed(&obj) != deleted {
+                    return None;
+                }
                 let (color, preset) = self.paint(&obj);
                 Some(Task {
                     id: id.to_string(),

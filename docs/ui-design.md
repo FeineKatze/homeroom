@@ -78,3 +78,6 @@ name stays at the top, above pairing.
   for now.
 - Delete buttons take two clicks; Settings can turn that off for all of them.
   Unpair and Revoke always take two.
+- **Recently deleted** (bottom of Manage): deleting a task or event, or one date
+  of a series, can be undone. Only "Delete for good" there, and removing a color
+  preset, cannot.

@@ -15,7 +15,7 @@ use crate::{
     discovery::DiscoveryMode,
     doc::{
         CalendarEvent, ColorPreset, NewEvent, NewTask, Note, NoteInfo, SavedNote, StoredItem, Task,
-        TaskDoc,
+        TaskDoc, Trashed,
     },
     edit::Change,
     error::{ErrorCode, code_of, coded, fail, recode},
@@ -254,7 +254,7 @@ impl Device {
     }
 
     pub fn delete_event(&self, id: &str) -> Result<()> {
-        self.edit(|doc| doc.delete_event(id))
+        self.edit(|doc| doc.trash(id))
     }
 
     /// Tasks and events as they should be listed on `today` (`YYYY-MM-DD`).
@@ -405,7 +405,20 @@ impl Device {
     }
 
     pub fn delete_task(&self, id: &str) -> Result<()> {
-        self.edit(|doc| doc.delete(id))
+        self.edit(|doc| doc.trash(id))
+    }
+
+    /// See [`TaskDoc::trashed`].
+    pub fn trashed(&self) -> Vec<Trashed> {
+        self.doc().doc.trashed()
+    }
+
+    pub fn restore_item(&self, id: &str) -> Result<()> {
+        self.edit(|doc| doc.untrash(id))
+    }
+
+    pub fn purge_item(&self, id: &str) -> Result<()> {
+        self.edit(|doc| doc.purge(id))
     }
 
     fn edit<R>(&self, f: impl FnOnce(&mut TaskDoc) -> Result<R>) -> Result<R> {

@@ -63,7 +63,7 @@
   <button
     class="delete"
     aria-label={i18n.t.item.deleteLabel(item.title)}
-    title={item.date ? i18n.t.item.deleteSeries : i18n.t.item.delete}
+    title={item.date ? i18n.t.item.deleteSeries : i18n.t.item.deleteHint}
     onclick={remove}
     onblur={() => (armed = undefined)}
     >{armed === "delete" ? (item.date ? i18n.t.item.deleteAll : i18n.t.item.sure) : "✕"}</button

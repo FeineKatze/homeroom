@@ -76,9 +76,9 @@ test("skipping a date and deleting a series each take two clicks", async () => {
   expect(rows()).toBe(before);
   await fireEvent.click(row().getByRole("button", { name: "Sure?" }));
   await waitFor(() => expect(rows()).toBe(before - 1));
-  await fireEvent.click(row().getByRole("button", { name: "Delete Maths · room 204" }));
+  await fireEvent.click(row().getByRole("button", { name: "Trash Maths · room 204" }));
   expect(rows()).toBe(before - 1);
-  await fireEvent.click(row().getByRole("button", { name: "Delete Maths · room 204" }));
+  await fireEvent.click(row().getByRole("button", { name: "Trash Maths · room 204" }));
   await waitFor(() => expect(rows()).toBe(0));
 });
 
@@ -512,14 +512,14 @@ test("deleting from the edit form: one date, then the whole series, then back", 
 
   await fireEvent.click(shown()[0]!);
   await fireEvent.click(pane.getByRole("button", { name: "Only this date" }));
-  await fireEvent.click(await pane.findByRole("button", { name: "Delete" }));
+  await fireEvent.click(await pane.findByRole("button", { name: "Trash" }));
   await fireEvent.click(pane.getByRole("button", { name: "Sure?" }));
   await waitFor(() => expect(tab("Calendar").getAttribute("aria-selected")).toBe("true"));
   await waitFor(() => expect(shown().length).toBe(count - 1));
 
   await fireEvent.click(shown()[0]!);
   await fireEvent.click(pane.getByRole("button", { name: "All dates" }));
-  await fireEvent.click(await pane.findByRole("button", { name: "Delete" }));
+  await fireEvent.click(await pane.findByRole("button", { name: "Trash" }));
   await fireEvent.click(pane.getByRole("button", { name: "Sure?" }));
   await waitFor(() => expect(shown().length).toBe(0));
   await waitFor(() => expect(tab("Calendar").getAttribute("aria-selected")).toBe("true"));
@@ -534,7 +534,7 @@ test("delete buttons take two clicks, unless that is turned off", async () => {
     await waitFor(() => expect(add.title().value).toBe(""));
   }
   const lists = within(screen.getByRole("tabpanel", { name: "Tasks/Events" }));
-  const cross = (title: string) => lists.queryByRole("button", { name: `Delete ${title}` });
+  const cross = (title: string) => lists.queryByRole("button", { name: `Trash ${title}` });
 
   await fireEvent.click(cross("First throwaway")!);
   expect(cross("First throwaway")!.textContent).toBe("Sure?");
@@ -547,4 +547,30 @@ test("delete buttons take two clicks, unless that is turned off", async () => {
   await waitFor(() => expect(cross("Second throwaway")).toBeNull());
   chooseDeleting(true);
   localStorage.removeItem("confirmDelete");
+});
+
+test("a trashed task can be restored, or deleted for good", async () => {
+  const { pane, use } = await manage();
+  const add = use("Add task");
+  await add.set("Title", "Recoverable");
+  await add.click("Add");
+  await waitFor(() => expect(add.title().value).toBe(""));
+  const lists = within(screen.getByRole("tabpanel", { name: "Tasks/Events" }));
+  const cross = () => lists.queryByRole("button", { name: "Trash Recoverable" });
+  const remove = async () => {
+    await fireEvent.click(cross()!);
+    await fireEvent.click(cross()!);
+    await waitFor(() => expect(cross()).toBeNull());
+  };
+
+  await remove();
+  await fireEvent.click(pane.getByText(/Recently deleted/));
+  await fireEvent.click(await pane.findByRole("button", { name: "Restore Recoverable" }));
+  await waitFor(() => expect(cross()).toBeTruthy());
+
+  await remove();
+  const purge = () => pane.getByRole("button", { name: "Delete Recoverable for good" });
+  await fireEvent.click(await pane.findByRole("button", { name: "Delete Recoverable for good" }));
+  await fireEvent.click(purge());
+  await waitFor(() => expect(pane.queryByRole("button", { name: "Restore Recoverable" })).toBeNull());
 });

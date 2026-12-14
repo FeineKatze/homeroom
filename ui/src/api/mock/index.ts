@@ -5,7 +5,8 @@
 import { createEvents, type Backend, type CoreEvent, type Commands } from "../backend";
 import type { ColorPreset,
   Note,
-  NoteInfo, AppError, ErrorCode, DiscoveryMode, Item, ItemPage, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, TaskStatus, When } from "..";
+  NoteInfo,
+  Trashed, AppError, ErrorCode, DiscoveryMode, Item, ItemPage, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, TaskStatus, When } from "..";
 import * as data from "./data";
 import { addDays, appError, dateKey, occurrenceDays, parseWhen, when } from "./time";
 
@@ -19,6 +20,7 @@ interface State {
   discovery: DiscoveryMode;
   presets: ColorPreset[];
   notes: data.Note[];
+  trash: { kind: "task" | "event"; record: data.Task | data.CalendarEvent; deleted_at: number }[];
   tasks: data.Task[];
   events: data.CalendarEvent[];
   peers: PeerStatus[];
@@ -113,6 +115,7 @@ function reset() {
     discovery: "auto",
     presets: data.presets(),
     notes: data.notes(Date.now()),
+    trash: [],
     tasks: data.tasks(today),
     events: data.events(today),
     peers: data.peers(Date.now()),
@@ -629,13 +632,16 @@ const handlers = {
     return added.id;
   },
   async deleteTask(id: string) {
-    findTask(id);
+    const record = findTask(id);
+    state.trash.unshift({ kind: "task", record, deleted_at: Date.now() });
     state.tasks = state.tasks.filter((t) => t.id !== id);
     changed();
     return null;
   },
   async deleteEvent(id: string) {
-    if (!state.events.some((e) => e.id === id)) throw appError("not_found", `nothing with id ${id}`);
+    const record = state.events.find((e) => e.id === id);
+    if (!record) throw appError("not_found", `nothing with id ${id}`);
+    state.trash.unshift({ kind: "event", record, deleted_at: Date.now() });
     state.events = state.events.filter((e) => e.id !== id);
     changed();
     return null;
@@ -742,6 +748,38 @@ const handlers = {
     const record = [...state.tasks, ...state.events].find((r) => r.id === id);
     if (!record) throw appError("not_found", `nothing with id ${id}`);
     record.remind = remind || null;
+    changed();
+    return null;
+  },
+  async listTrash(): Promise<Trashed[]> {
+    const deleted = state.trash.map(({ kind, record, deleted_at }) => {
+      const when = "start" in record ? record.start : record.due;
+      const end = "end" in record ? record.end : null;
+      return { kind, item: item(record, { when, end }), deleted_at };
+    });
+    const skipped = [...state.tasks, ...state.events].flatMap((record) =>
+      [...record.exceptions]
+        .filter(([, e]) => e.cancelled)
+        .map(([date]) => ({
+          kind: "start" in record ? ("event" as const) : ("task" as const),
+          item: occurrence(record, date),
+          deleted_at: null,
+        })),
+    );
+    return [...deleted, ...skipped];
+  },
+  async restoreItem(id: string) {
+    const found = state.trash.find((t) => t.record.id === id);
+    if (!found) throw appError("not_found", `nothing with id ${id}`);
+    if (found.kind === "task") state.tasks.push(found.record as data.Task);
+    else state.events.push(found.record as data.CalendarEvent);
+    state.trash = state.trash.filter((t) => t !== found);
+    changed();
+    return null;
+  },
+  async purgeItem(id: string) {
+    if (!state.trash.some((t) => t.record.id === id)) throw appError("invalid_input", "delete it first");
+    state.trash = state.trash.filter((t) => t.record.id !== id);
     changed();
     return null;
   },
@@ -1022,6 +1060,7 @@ export const controls = {
     changed();
     peersChanged();
     state.notes = [];
+    state.trash = [];
   },
   reset() {
     reset();

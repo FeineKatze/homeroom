@@ -25,6 +25,7 @@ export type {
   Note_Serialize as Note,
   NoteInfo_Serialize as NoteInfo,
   SavedNote_Serialize as SavedNote,
+  Trashed_Serialize as Trashed,
   AppError,
   ConnPath,
   DiscoveryMode,

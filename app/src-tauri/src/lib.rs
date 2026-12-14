@@ -12,7 +12,7 @@ mod locale;
 use schoolsync_core::{
     AppError, Change, ColorPreset, Device, DiscoveryMode, ErrorCode, Event, Item, ItemPage,
     NewEvent, NewTask, Node, NodeOptions, Note, NoteInfo, PageRequest, PeerStatus, RevokedDevice,
-    SavedNote, StoredItem, TaskStatus, When, secrets,
+    SavedNote, StoredItem, TaskStatus, Trashed, When, secrets,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
@@ -35,6 +35,9 @@ macro_rules! commands {
             purge_note,
             set_repeat,
             set_reminder,
+            list_trash,
+            restore_item,
+            purge_item,
             list_presets,
             add_preset,
             update_preset,
@@ -347,6 +350,24 @@ fn set_repeat(
 fn set_reminder(state: State<'_, AppState>, id: String, remind: String) -> Result<(), AppError> {
     let running = state.running()?;
     running.device.set_reminder(&id, &remind).map_err(text)
+}
+
+#[tauri::command]
+fn list_trash(state: State<'_, AppState>) -> Result<Vec<Trashed>, AppError> {
+    Ok(state.running()?.device.trashed())
+}
+
+#[tauri::command]
+fn restore_item(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    let running = state.running()?;
+    running.device.restore_item(&id).map_err(text)
+}
+
+/// For good; only what is in "Recently deleted".
+#[tauri::command]
+fn purge_item(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    let running = state.running()?;
+    running.device.purge_item(&id).map_err(text)
 }
 
 #[tauri::command]
