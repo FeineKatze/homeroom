@@ -1,8 +1,9 @@
 // The frame, against the mock backend.
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
+import { api } from "./api";
 import { controls } from "./api/mock";
 import App from "./App.svelte";
 
@@ -193,4 +194,74 @@ test("the color choices close on a press elsewhere", async () => {
   expect(choices()).toBeTruthy();
   await fireEvent.pointerDown(tab("Calendar"));
   expect(choices()).toBeNull();
+});
+
+async function manage() {
+  controls.latency(0);
+  render(App);
+  const pane = within(await screen.findByRole("tabpanel", { name: "Manage" }));
+  const set = (label: string, value: string) => fireEvent.input(pane.getByRole("textbox", { name: label }), { target: { value } });
+  const click = (name: string | RegExp) => fireEvent.click(pane.getByRole("button", { name }));
+  const today = new Date().toLocaleDateString("sv");
+  const date = (label: string, value: string) => fireEvent.input(pane.getByLabelText(label), { target: { value } });
+  /** A row in the lists on the right. */
+  const row = async (title: RegExp) =>
+    (await within(screen.getByRole("tabpanel", { name: "Tasks/Events" })).findAllByRole("button", { name: title }))
+      .find((b) => b.title === "Edit")!;
+  return { pane, set, click, date, today, row };
+}
+
+test("adding a task, then editing only what changed", async () => {
+  const { pane, set, click, date, today, row } = await manage();
+  await set("Title", "Bring the atlas");
+  await date("Due date", today);
+  await set("Due time", "25");
+  await click("Add task");
+  expect((await pane.findByRole("alert")).textContent).toContain("HH:MM");
+  await set("Due time", "915");
+  await click("Add task");
+  await waitFor(() => expect((pane.getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe(""));
+
+  await set("Title", "half typed");
+  await fireEvent.click(await row(/Bring the atlas/));
+  const title = pane.getByRole("textbox", { name: "Title" }) as HTMLInputElement;
+  await waitFor(() => expect(title.value).toBe("Bring the atlas"));
+  expect((pane.getByRole("textbox", { name: "Due time" }) as HTMLInputElement).value).toBe("09:15");
+  const spy = vi.spyOn(api.commands, "updateTask");
+  await set("Title", "Bring the big atlas");
+  await click("Save");
+  expect(await row(/big atlas/)).toBeTruthy();
+  expect(spy.mock.calls[0]!.slice(1)).toEqual(["Bring the big atlas", null, null, null, null, null]);
+  // The half filled add form is still there.
+  expect((pane.getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe("half typed");
+});
+
+test("a repeating event asks which dates to change", async () => {
+  const { pane, set, click, date, today, row } = await manage();
+  await click("Event");
+  await set("Title", "Choir");
+  await date("Start date", today);
+  await fireEvent.change(pane.getByRole("combobox"), { target: { value: "FREQ=WEEKLY" } });
+  await click("Add event");
+
+  const rows = async () => {
+    await row(/choir/i);
+    return screen.getAllByRole("button", { name: /choir/i }).filter((b) => b.title === "Edit");
+  };
+  const count = (await rows()).length;
+  await fireEvent.click((await rows())[1]!);
+  await click("Only this date");
+  const title = () => pane.getByRole("textbox", { name: "Title" }) as HTMLInputElement;
+  await waitFor(() => expect(title().value).toBe("Choir"));
+  await set("Title", "Choir concert");
+  await click("Save");
+  await waitFor(async () => expect((await rows()).filter((b) => b.textContent!.includes("concert")).length).toBe(1));
+
+  await fireEvent.click((await rows())[0]!);
+  await click("All dates");
+  await waitFor(() => expect(title().value).toBe("Choir"));
+  expect(pane.queryByRole("combobox")).toBeNull();
+  await set("Title", "School choir");
+  await click("Save");
+  await waitFor(async () => expect((await rows()).filter((b) => b.textContent!.includes("School choir")).length).toBe(count - 1));
 });

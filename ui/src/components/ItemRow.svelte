@@ -2,7 +2,7 @@
 <script lang="ts">
   import type { Item } from "../api";
   import { details } from "../format";
-  import { act } from "../state.svelte";
+  import { act, edit, view } from "../state.svelte";
 
   let { item, kind }: { item: Item; kind: "task" | "event" } = $props();
 
@@ -10,6 +10,7 @@
   let armed = $state(false);
 
   const line = $derived(details(item));
+  const open = $derived(view.editing?.item.id === item.id && view.editing.item.date === item.date);
 
   function tick(done: boolean) {
     const { id, date } = item;
@@ -22,6 +23,7 @@
       return;
     }
     const { id } = item;
+    if (view.editing?.item.id === id) view.editing = undefined;
     void act((c) => (kind === "task" ? c.deleteTask(id) : c.deleteEvent(id)));
   }
 
@@ -31,7 +33,7 @@
   }
 </script>
 
-<li class:done={item.done} style:--bar={item.color}>
+<li class:done={item.done} class:open style:--bar={item.color}>
   {#if kind === "task"}
     <input
       type="checkbox"
@@ -40,13 +42,13 @@
       onchange={(e) => tick(e.currentTarget.checked)}
     />
   {/if}
-  <div class="text">
+  <button class="text" title="Edit" aria-current={open} onclick={() => edit(kind, item)}>
     <span class="title">{item.title}</span>
     {#if line}<span class="muted small">{line}</span>{/if}
     {#if item.description}
       <span class="muted small description" title={item.description}>{item.description}</span>
     {/if}
-  </div>
+  </button>
   {#if item.date}
     <button class="link" title="Leave out only this date" onclick={skip}>skip</button>
   {/if}
@@ -80,6 +82,18 @@
     display: flex;
     flex-direction: column;
     overflow-wrap: anywhere;
+    /* A button that reads as the row's text. */
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+  }
+  button.text:hover {
+    background: none;
+    color: var(--color-accent);
+  }
+  .open {
+    background: var(--color-surface);
   }
   .small {
     font-size: 0.9em;
@@ -98,7 +112,7 @@
     text-decoration: line-through;
     opacity: 0.6;
   }
-  button {
+  button:not(.text) {
     flex: none;
   }
   .link {

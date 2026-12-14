@@ -6,9 +6,12 @@
     color,
     preset,
     onpick,
+    align = "right",
   }: {
     color: string;
     preset: string | null;
+    /** The side of the button the choices line up with. */
+    align?: "left" | "right";
     /** As the commands take them: a preset id, or a color, `""` for none. */
     onpick: (color: string | null, preset: string | null) => void;
   } = $props();
@@ -52,7 +55,7 @@
     {current?.name ?? "Color"}
   </button>
   {#if open}
-    <div class="choices">
+    <div class="choices" class:left={align === "left"}>
       <div class="swatches">
         <button type="button" title="No color" aria-label="No color" onclick={() => pick("", null)}>
           <span class="swatch none"></span>
@@ -105,6 +108,10 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-2);
     background: var(--color-bg);
+  }
+  .choices.left {
+    right: auto;
+    left: 0;
   }
   .swatches,
   label,

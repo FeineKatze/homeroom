@@ -13,7 +13,7 @@
   import TasksEvents from "./panes/TasksEvents.svelte";
   import WebUntis from "./panes/WebUntis.svelte";
   import { limitWindowSize } from "./platform/window";
-  import { app, retry, start } from "./state.svelte";
+  import { app, retry, start, view } from "./state.svelte";
 
   const left = [
     { id: "manage", title: "Manage", hint: "Add and edit tasks and events", pane: Manage },
@@ -37,7 +37,7 @@
   <div class="frame">
     <Warnings />
     <main>
-      <Tabs label="Planning" tabs={left} />
+      <Tabs label="Planning" tabs={left} bind:chosen={view.left} />
       <Tabs label="Overview" tabs={right} />
     </main>
   </div>

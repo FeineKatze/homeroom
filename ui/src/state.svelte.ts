@@ -41,6 +41,22 @@ function day(offset: number): string {
   return date.toLocaleDateString("sv");
 }
 
+/** A row that was clicked to be changed. */
+export interface Editing {
+  kind: "task" | "event";
+  item: Item;
+}
+
+/** What the panels show, where one has a say in the other. */
+export const view = $state<{ left?: string; editing?: Editing }>({});
+
+export function edit(kind: Editing["kind"], item: Item) {
+  view.left = "manage";
+  const open = view.editing?.item;
+  // Clicking the open row again keeps what has been typed.
+  if (open?.id !== item.id || open.date !== item.date) view.editing = { kind, item };
+}
+
 let latest = 0;
 
 export async function load() {
@@ -94,6 +110,7 @@ export async function retry() {
 export function start(): () => void {
   // Nothing from an earlier run is shown before it has been read again.
   app.status = "loading";
+  Object.assign(view, { left: undefined, editing: undefined });
   const stops = [
     api.events.onCoreEvent(() => void load()),
     api.events.onError((e) => {

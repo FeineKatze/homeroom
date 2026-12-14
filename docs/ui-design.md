@@ -12,6 +12,7 @@ Agreed before building. The sketch is `Layout.png`.
 - **Editing:** click an item in a list or the calendar; it fills the Manage form
   with a Save button. A repeating item asks "this date or all dates?". The repeat
   rule of an existing series cannot be changed.
+  Color presets are renamed, recolored and removed at the bottom of Manage.
 - **Calendar:** month view from Monday, `<` `>` arrows, tasks and events.
 - **WebUntis:** placeholder for now. The owner's screenshot of the real WebUntis
   timetable is the model for **this pane only**: week from Monday to Friday,

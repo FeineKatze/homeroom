@@ -15,9 +15,8 @@
     flush?: boolean;
   }
 
-  let { label, tabs }: { label: string; tabs: Tab[] } = $props();
+  let { label, tabs, chosen = $bindable() }: { label: string; tabs: Tab[]; chosen?: string } = $props();
 
-  let chosen = $state<string>();
   const current = $derived(chosen ?? tabs[0]!.id);
 
   function onkeydown(event: KeyboardEvent) {
