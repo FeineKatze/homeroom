@@ -49,6 +49,18 @@
     }
   });
 
+  let description = $state<HTMLTextAreaElement>();
+
+  // As tall as what is in it, also after the form is filled or emptied.
+  $effect(() => {
+    void fields.description;
+    const box = description;
+    if (!box) return;
+    box.style.height = "auto";
+    // Nothing to measure while out of sight; the normal size stays then.
+    if (box.scrollHeight) box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
+  });
+
   function startMoved() {
     // Half typed dates have nothing to move by.
     if (readDate(fields.date)) {
@@ -151,7 +163,7 @@
     </div>
   {/if}
 
-  <textarea bind:value={fields.description} rows="2" placeholder="Description" aria-label="Description" disabled={!ready}></textarea>
+  <textarea bind:this={description} bind:value={fields.description} rows="2" placeholder="Description" aria-label="Description" disabled={!ready}></textarea>
 
   {#if target && rrule && !oneDate}
     <p class="muted">The repeat rule of a series cannot be changed.</p>
@@ -206,7 +218,10 @@
     width: 5.5em;
   }
   textarea {
-    resize: vertical;
+    flex: none;
+    resize: none;
+    /* Beyond this it scrolls. */
+    max-height: 12rem;
   }
   .color {
     flex: 1;
