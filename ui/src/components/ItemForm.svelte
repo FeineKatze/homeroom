@@ -1,6 +1,7 @@
 <!-- Adds a task or event, or changes one: a whole record, or one date of a
      series. -->
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
   import { onMount, untrack } from "svelte";
 
   import { api, toAppError } from "../api";
@@ -89,10 +90,10 @@
     problem = "";
     let start: string, end: string, before: [string, string];
     try {
-      start = joinWhen(fields.date, fields.time, kind === "task" ? "Due" : "Start");
-      end = kind === "event" ? joinWhen(fields.endDate, fields.endTime, "End") : "";
-      if (kind === "event" && !start) throw new Error("An event needs a date.");
-      if (oneDate && !start) throw new Error("One date of a series needs a date.");
+      start = joinWhen(fields.date, fields.time, kind === "task" ? i18n.t.form.due : i18n.t.form.start);
+      end = kind === "event" ? joinWhen(fields.endDate, fields.endTime, i18n.t.form.end) : "";
+      if (kind === "event" && !start) throw new Error(i18n.t.form.eventNeedsDate);
+      if (oneDate && !start) throw new Error(i18n.t.form.oneDateNeedsDate);
       before = [joinWhen(initial.date, initial.time, ""), joinWhen(initial.endDate, initial.endTime, "")];
     } catch (e) {
       problem = (e as Error).message;
@@ -136,53 +137,55 @@
     <span>{label}</span>
     {#if end}
       <DateField bind:value={fields.endDate} label={names[0]} />
-      <input class="time" bind:value={fields.endTime} placeholder="HH:MM" aria-label={names[1]} />
+      <input class="time" bind:value={fields.endTime} placeholder={i18n.t.form.time} aria-label={names[1]} />
     {:else}
       <DateField bind:value={fields.date} label={names[0]} onchange={startMoved} />
-      <input class="time" bind:value={fields.time} placeholder="HH:MM" aria-label={names[1]} />
+      <input class="time" bind:value={fields.time} placeholder={i18n.t.form.time} aria-label={names[1]} />
     {/if}
   </div>
 {/snippet}
 
 <!-- Arranged as in Layout.png. -->
-<form onsubmit={submit} novalidate aria-label="{target ? 'Edit' : 'Add'} {kind}">
+<form onsubmit={submit} novalidate aria-label={target
+    ? kind === "task" ? i18n.t.form.editTask : i18n.t.form.editEvent
+    : kind === "task" ? i18n.t.form.addTask : i18n.t.form.addEvent}>
   <div class="row">
     <input
       class="title"
       bind:value={fields.title}
-      placeholder={kind === "task" ? "New task / title" : "New event"}
-      aria-label="Title"
+      placeholder={kind === "task" ? i18n.t.form.newTask : i18n.t.form.newEvent}
+      aria-label={i18n.t.form.title}
       disabled={!ready}
     />
-    {#if kind === "task"}{@render when("Due", ["Due date", "Due time"], false)}{/if}
+    {#if kind === "task"}{@render when(i18n.t.form.due, [i18n.t.form.dueDate, i18n.t.form.dueTime], false)}{/if}
   </div>
   {#if kind === "event"}
     <div class="row">
-      {@render when("From", ["Start date", "Start time"], false)}
-      {@render when("To", ["End date", "End time"], true)}
+      {@render when(i18n.t.form.from, [i18n.t.form.startDate, i18n.t.form.startTime], false)}
+      {@render when(i18n.t.form.to, [i18n.t.form.endDate, i18n.t.form.endTime], true)}
     </div>
   {/if}
 
-  <textarea bind:this={description} bind:value={fields.description} rows="2" placeholder="Description" aria-label="Description" disabled={!ready}></textarea>
+  <textarea bind:this={description} bind:value={fields.description} rows="2" placeholder={i18n.t.form.description} aria-label={i18n.t.form.description} disabled={!ready}></textarea>
 
   {#if target && rrule && !oneDate}
-    <p class="muted">The repeat rule of a series cannot be changed.</p>
+    <p class="muted">{i18n.t.form.ruleLocked}</p>
   {/if}
   {#if problem}<p role="alert">{problem}</p>{/if}
 
   <div class="row">
     <div class="color"><ColorPicker color={fields.color} preset={fields.preset} align="left" onpick={pick} /></div>
     {#if !target}
-      <select bind:value={rrule} aria-label="Repeat">
-        <option value="">Once</option>
-        <option value="FREQ=DAILY">Daily</option>
-        <option value="FREQ=WEEKLY">Weekly</option>
-        <option value="FREQ=MONTHLY">Monthly</option>
-        <option value="FREQ=YEARLY">Yearly</option>
+      <select bind:value={rrule} aria-label={i18n.t.repeat.label}>
+        <option value="">{i18n.t.repeat.once}</option>
+        <option value="FREQ=DAILY">{i18n.t.repeat.daily}</option>
+        <option value="FREQ=WEEKLY">{i18n.t.repeat.weekly}</option>
+        <option value="FREQ=MONTHLY">{i18n.t.repeat.monthly}</option>
+        <option value="FREQ=YEARLY">{i18n.t.repeat.yearly}</option>
       </select>
     {/if}
-    {#if target}<button type="button" onclick={() => (view.editing = undefined)}>Cancel</button>{/if}
-    <button class="submit" disabled={!ready}>{target ? "Save" : "Add"}</button>
+    {#if target}<button type="button" onclick={() => (view.editing = undefined)}>{i18n.t.common.cancel}</button>{/if}
+    <button class="submit" disabled={!ready}>{target ? i18n.t.common.save : i18n.t.common.add}</button>
   </div>
 </form>
 

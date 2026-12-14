@@ -1,5 +1,6 @@
 <!-- A preset, a color of one's own, or none. -->
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
   import { act, app } from "../state.svelte";
 
   let {
@@ -50,14 +51,14 @@
 />
 
 <div class="picker" bind:this={root}>
-  <button type="button" aria-expanded={open} title="Color" onclick={() => (open = !open)}>
+  <button type="button" aria-expanded={open} title={i18n.t.color.color} onclick={() => (open = !open)}>
     <span class="swatch" style:background={color}></span>
-    {current?.name ?? "Color"}
+    {current?.name ?? i18n.t.color.color}
   </button>
   {#if open}
     <div class="choices" class:left={align === "left"}>
       <div class="swatches">
-        <button type="button" title="No color" aria-label="No color" onclick={() => pick("", null)}>
+        <button type="button" title={i18n.t.color.none} aria-label={i18n.t.color.none} onclick={() => pick("", null)}>
           <span class="swatch none"></span>
         </button>
         {#each app.presets as p (p.id)}
@@ -73,13 +74,13 @@
         {/each}
       </div>
       <label>
-        Custom
+        {i18n.t.color.custom}
         <input type="color" value={color} onchange={(e) => pick(e.currentTarget.value, null)} />
       </label>
       {#if !preset}
         <form onsubmit={keep}>
-          <input bind:value={name} placeholder="Name (optional)" aria-label="Preset name" />
-          <button>Save as preset</button>
+          <input bind:value={name} placeholder={i18n.t.common.nameOptional} aria-label={i18n.t.color.presetName} />
+          <button>{i18n.t.color.saveAsPreset}</button>
         </form>
       {/if}
     </div>

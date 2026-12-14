@@ -1,5 +1,6 @@
 <!-- The color presets: rename, recolor, remove, add. -->
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
   import { act, app } from "../state.svelte";
 
   let name = $state("");
@@ -21,14 +22,14 @@
 </script>
 
 <details>
-  <summary>Color presets ({app.presets.length})</summary>
+  <summary>{i18n.t.presets.heading(app.presets.length)}</summary>
   <ul>
     {#each app.presets as p (p.id)}
       <li>
         <input
           type="color"
           value={p.color}
-          aria-label="Color of {p.name ?? p.color}"
+          aria-label={i18n.t.presets.colorOf(p.name ?? p.color)}
           onchange={(e) => {
             const [id, to] = [p.id, e.currentTarget.value];
             void act((c) => c.updatePreset(id, null, to));
@@ -36,8 +37,8 @@
         />
         <input
           value={p.name ?? ""}
-          placeholder="Name (optional)"
-          aria-label="Name of {p.name ?? p.color}"
+          placeholder={i18n.t.common.nameOptional}
+          aria-label={i18n.t.presets.nameOf(p.name ?? p.color)}
           onchange={(e) => {
             const [id, to] = [p.id, e.currentTarget.value];
             void act((c) => c.updatePreset(id, to, null));
@@ -45,17 +46,17 @@
         />
         <button
           class="remove"
-          title="What uses it keeps the color"
+          title={i18n.t.presets.keepsColor}
           onclick={() => remove(p.id)}
-          onblur={() => (armed = undefined)}>{armed === p.id ? "Remove?" : "✕"}</button
+          onblur={() => (armed = undefined)}>{armed === p.id ? i18n.t.presets.confirmRemove : "✕"}</button
         >
       </li>
     {/each}
   </ul>
   <form onsubmit={add}>
-    <input type="color" bind:value={color} aria-label="Color of the new preset" />
-    <input bind:value={name} placeholder="Name (optional)" aria-label="Name of the new preset" />
-    <button>Add preset</button>
+    <input type="color" bind:value={color} aria-label={i18n.t.presets.newColor} />
+    <input bind:value={name} placeholder={i18n.t.common.nameOptional} aria-label={i18n.t.presets.newName} />
+    <button>{i18n.t.presets.add}</button>
   </form>
 </details>
 

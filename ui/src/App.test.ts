@@ -294,3 +294,16 @@ test("a date is picked from the calendar, and a half typed one is refused", asyn
   expect(field.value).toBe(showDate(today));
   expect(pane.queryByRole("button", { name: "No date" })).toBeNull();
 });
+
+test("the language can be chosen, and is remembered", async () => {
+  controls.latency(0);
+  render(App);
+  await screen.findByRole("tabpanel", { name: "Manage" });
+  await fireEvent.click(tab("Settings"));
+  const select = screen.getByRole("combobox", { name: "Language" }) as HTMLSelectElement;
+  expect(select.value).toBe("system");
+  await fireEvent.change(select, { target: { value: "en-US" } });
+  expect(localStorage.getItem("language")).toBe("en-US");
+  expect(document.documentElement.lang).toBe("en-US");
+  localStorage.removeItem("language");
+});

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
 </script>
 
-<p class="muted">The month view comes in step 5.</p>
+<p class="muted">{i18n.t.placeholders.calendar}</p>

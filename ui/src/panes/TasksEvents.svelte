@@ -1,12 +1,13 @@
 <!-- Tasks above, events below, each with its own half and its own scrolling. -->
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
   import ItemList from "../components/ItemList.svelte";
-  import { app } from "../state.svelte";
+  import { app, EVENT_DAYS } from "../state.svelte";
 </script>
 
 <div>
-  <ItemList heading="Tasks" kind="task" page={app.tasks} empty="No tasks." />
-  <ItemList heading="Events" kind="event" page={app.events} empty="Nothing in the next 60 days." />
+  <ItemList heading={i18n.t.lists.tasks} kind="task" page={app.tasks} empty={i18n.t.lists.noTasks} />
+  <ItemList heading={i18n.t.lists.events} kind="event" page={app.events} empty={i18n.t.lists.noEvents(EVENT_DAYS)} />
 </div>
 
 <style>

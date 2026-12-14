@@ -1,6 +1,7 @@
 <!-- The text of one note. It saves by itself, and takes in what other devices
      write while it is open. Mounted anew for each note. -->
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
   import { onMount } from "svelte";
 
   import { api, toAppError, type Note } from "../api";
@@ -62,7 +63,7 @@
     } catch (e) {
       const error = toAppError(e);
       // Gone for good on another device; the list is about to drop it.
-      if (error.code !== "not_found") problem = `Not saved: ${error.message}`;
+      if (error.code !== "not_found") problem = i18n.t.notes.notSaved(error.message);
     }
   }
 
@@ -103,8 +104,8 @@
 {#if problem}<p role="alert">{problem}</p>{/if}
 <textarea
   bind:this={area}
-  aria-label="Note text"
-  placeholder="Write something…"
+  aria-label={i18n.t.notes.text}
+  placeholder={i18n.t.notes.write}
   disabled={!loaded}
   oninput={typed}
   onblur={sync}

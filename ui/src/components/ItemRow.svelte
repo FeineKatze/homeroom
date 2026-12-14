@@ -1,5 +1,6 @@
 <!-- One task or event in a list. -->
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
   import type { Item } from "../api";
   import { details } from "../format";
   import { act, edit, view } from "../state.svelte";
@@ -38,11 +39,11 @@
     <input
       type="checkbox"
       checked={item.done}
-      aria-label="Done: {item.title}"
+      aria-label={i18n.t.item.done(item.title)}
       onchange={(e) => tick(e.currentTarget.checked)}
     />
   {/if}
-  <button class="text" title="Edit" aria-current={open} onclick={() => edit(kind, item)}>
+  <button class="text" title={i18n.t.item.edit} aria-current={open} onclick={() => edit(kind, item)}>
     <span class="title">{item.title}</span>
     {#if line}<span class="muted small">{line}</span>{/if}
     {#if item.description}
@@ -50,14 +51,14 @@
     {/if}
   </button>
   {#if item.date}
-    <button class="link" title="Leave out only this date" onclick={skip}>skip</button>
+    <button class="link" title={i18n.t.item.skipHint} onclick={skip}>{i18n.t.item.skip}</button>
   {/if}
   <button
     class="delete"
-    aria-label="Delete {item.title}"
-    title={item.date ? "Delete every date of this series" : "Delete"}
+    aria-label={i18n.t.item.deleteLabel(item.title)}
+    title={item.date ? i18n.t.item.deleteSeries : i18n.t.item.delete}
     onclick={remove}
-    onblur={() => (armed = false)}>{armed ? "Delete all?" : "✕"}</button
+    onblur={() => (armed = false)}>{armed ? i18n.t.item.deleteAll : "✕"}</button
   >
 </li>
 

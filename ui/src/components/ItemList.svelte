@@ -1,5 +1,6 @@
 <!-- A heading over a list that scrolls on its own. -->
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
   import type { ItemPage } from "../api";
   import ItemRow from "./ItemRow.svelte";
 
@@ -21,7 +22,7 @@
         {/each}
       </ul>
       {#if page.total > page.items.length}
-        <p class="muted">{page.total - page.items.length} more not shown.</p>
+        <p class="muted">{i18n.t.lists.more(page.total - page.items.length)}</p>
       {/if}
     {:else}
       <p class="muted">{empty}</p>

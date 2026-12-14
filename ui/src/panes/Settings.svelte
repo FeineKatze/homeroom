@@ -1,24 +1,35 @@
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
   import type { DiscoveryMode } from "../api";
   import { act, app } from "../state.svelte";
+  import { chooseLanguage, LANGUAGES, type LanguageChoice } from "../i18n/index.svelte";
   import { chooseTheme, THEMES, themeChoice, type ThemeChoice } from "../theme";
 
   let choice = $state(themeChoice());
 </script>
 
 <label>
-  Theme
+  {i18n.t.settings.language}
+  <select value={i18n.choice} onchange={(e) => chooseLanguage(e.currentTarget.value as LanguageChoice)}>
+    <option value="system">{i18n.t.settings.followSystem}</option>
+    {#each LANGUAGES as language (language.id)}
+      <option value={language.id}>{language.name}</option>
+    {/each}
+  </select>
+</label>
+<label>
+  {i18n.t.settings.theme}
   <select bind:value={choice} onchange={() => chooseTheme(choice as ThemeChoice)}>
-    <option value="system">Follow system</option>
+    <option value="system">{i18n.t.settings.followSystem}</option>
     {#each THEMES as theme (theme.id)}
-      <option value={theme.id}>{theme.name}</option>
+      <option value={theme.id}>{i18n.t.settings.themes[theme.id]}</option>
     {/each}
   </select>
 </label>
 <details>
-  <summary>Advanced</summary>
+  <summary>{i18n.t.settings.advanced}</summary>
   <label>
-    Discovery
+    {i18n.t.settings.discovery}
     <select
       value={app.snapshot?.discovery}
       onchange={(e) => {
@@ -26,16 +37,13 @@
         void act((c) => c.setDiscovery(mode));
       }}
     >
-      <option value="lan">LAN only</option>
-      <option value="auto">Auto</option>
-      <option value="known">Always try known addresses</option>
+      <option value="lan">{i18n.t.settings.lanOnly}</option>
+      <option value="auto">{i18n.t.settings.auto}</option>
+      <option value="known">{i18n.t.settings.known}</option>
     </select>
   </label>
-  <p class="muted">
-    How other devices are found. Auto is right unless your network blocks discovery, or you want to stay on
-    the local network only.
-  </p>
-  <p class="muted">The debug log comes in step 6.</p>
+  <p class="muted">{i18n.t.settings.discoveryExplained}</p>
+  <p class="muted">{i18n.t.settings.logLater}</p>
 </details>
 
 <style>

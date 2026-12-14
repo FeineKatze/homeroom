@@ -1,3 +1,4 @@
+import { i18n } from "./i18n/index.svelte";
 // Dates and repeat rules as people read them.
 
 import type { Item, When } from "./api";
@@ -24,19 +25,25 @@ function formatWhen(when: When): string {
     : at.toLocaleString(locale, { ...DATE, hour: "2-digit", minute: "2-digit" });
 }
 
-const REPEATS: Record<string, string> = {
-  "FREQ=DAILY": "Daily",
-  "FREQ=WEEKLY": "Weekly",
-  "FREQ=MONTHLY": "Monthly",
-  "FREQ=YEARLY": "Yearly",
-};
+const REPEATS = {
+  "FREQ=DAILY": "daily",
+  "FREQ=WEEKLY": "weekly",
+  "FREQ=MONTHLY": "monthly",
+  "FREQ=YEARLY": "yearly",
+} as const;
+
+/** A rule with more to it than how often is shown as written. */
+function repeats(rule: string): string {
+  const known = REPEATS[rule as keyof typeof REPEATS];
+  return known ? i18n.t.repeat[known] : rule;
+}
 
 /** The line under a title: when, how often, and whether this date differs. */
 export function details(item: Item): string {
   return [
     item.when ? formatWhen(item.when) + (item.end ? ` – ${formatWhen(item.end)}` : "") : "",
-    item.rrule ? (REPEATS[item.rrule] ?? item.rrule) : "",
-    item.changed ? "changed" : "",
+    item.rrule ? repeats(item.rrule) : "",
+    item.changed ? i18n.t.item.changed : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -44,10 +51,10 @@ export function details(item: Item): string {
 
 export function ago(then: number, now: number): string {
   const s = Math.max(0, Math.round((now - then) / 1000));
-  if (s < 60) return `${s}s ago`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
+  if (s < 60) return i18n.t.ago.seconds(s);
+  if (s < 3600) return i18n.t.ago.minutes(Math.floor(s / 60));
+  if (s < 86400) return i18n.t.ago.hours(Math.floor(s / 3600));
+  return i18n.t.ago.days(Math.floor(s / 86400));
 }
 
 type Part = "day" | "month" | "year";
@@ -64,7 +71,7 @@ function dateShape(): { order: Part[]; separator: string } {
 /** What to type, such as `DD.MM.YYYY`. */
 export function datePlaceholder(): string {
   const { order, separator } = dateShape();
-  return order.map((p) => ({ day: "DD", month: "MM", year: "YYYY" })[p]).join(separator);
+  return order.map((p) => i18n.t.date[p]).join(separator);
 }
 
 /** `YYYY-MM-DD` as the regional format writes it; anything else unchanged. */

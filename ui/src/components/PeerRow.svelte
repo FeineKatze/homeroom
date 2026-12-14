@@ -1,19 +1,18 @@
 <!-- A paired device, or one that has been revoked. -->
 <script lang="ts">
-  import type { ConnPath, PeerStatus } from "../api";
+  import { i18n } from "../i18n/index.svelte";
+  import type { PeerStatus } from "../api";
   import { ago } from "../format";
   import { act } from "../state.svelte";
 
   let { peer, now }: { peer: PeerStatus; now: number } = $props();
-
-  const PATHS: Record<ConnPath, string> = { lan: "LAN", tailnet: "Tailnet", manual: "Manual" };
 
   let address = $state("");
   /** Unpairing and revoking take a second click. */
   let armed = $state<"unpair" | "revoke">();
 
   const progress = $derived(
-    peer.newer_format ? " · not syncing: update this app" : peer.synced ? "" : " · syncing…",
+    peer.newer_format ? ` · ${i18n.t.peer.updateApp}` : peer.synced ? "" : ` · ${i18n.t.peer.syncing}`,
   );
 
   async function addAddress(event: SubmitEvent) {
@@ -41,40 +40,43 @@
     <strong>{peer.name}</strong>
   </div>
   {#if peer.revoked}
-    <div class="muted">revoked</div>
+    <div class="muted">{i18n.t.peer.revoked}</div>
   {:else}
     <div>
-      {peer.online ? `online via ${PATHS[peer.path!]} (${peer.addr})${progress}` : "offline"}
+      {peer.online
+        ? i18n.t.peer.online(i18n.t.peer.paths[peer.path!], peer.addr!) + progress
+        : i18n.t.peer.offline}
     </div>
-    <div class="muted">{peer.last_sync ? `last sync ${ago(peer.last_sync, now)}` : "never synced"}</div>
+    <div class="muted">{peer.last_sync ? i18n.t.peer.lastSync(ago(peer.last_sync, now)) : i18n.t.peer.neverSynced}</div>
     <details>
-      <summary class="muted">Manage</summary>
+      <summary class="muted">{i18n.t.peer.manage}</summary>
       <ul class="muted">
         {#each peer.addresses as a (a.addr)}
-          <li>{a.tailnet ? "tailnet" : "local"}: {a.addr}</li>
+          <li>{a.tailnet ? i18n.t.peer.tailnet : i18n.t.peer.local}: {a.addr}</li>
         {/each}
         {#each peer.manual_addresses as manual (manual)}
           <li>
-            manual: {manual}
-            <button class="link" onclick={() => act((c) => c.removeAddress(peer.id, manual))}>remove</button>
+            {i18n.t.peer.manual}: {manual}
+            <button class="link" onclick={() => act((c) => c.removeAddress(peer.id, manual))}>{i18n.t.common.remove}</button
+            >
           </li>
         {/each}
       </ul>
       <form onsubmit={addAddress}>
-        <input bind:value={address} placeholder="IP or host[:port]" aria-label="Add address for {peer.name}" />
-        <button>Add address</button>
+        <input bind:value={address} placeholder={i18n.t.peer.addressHint} aria-label={i18n.t.peer.addressFor(peer.name)} />
+        <button>{i18n.t.peer.addAddress}</button>
       </form>
       <div class="actions">
-        <button title="This device only forgets it" onclick={unpair} onblur={() => (armed = undefined)}>
-          {armed === "unpair" ? "Click again to unpair (this device only)" : "Unpair"}
+        <button title={i18n.t.peer.unpairHint} onclick={unpair} onblur={() => (armed = undefined)}>
+          {armed === "unpair" ? i18n.t.peer.confirmUnpair : i18n.t.peer.unpair}
         </button>
         <button
           class="danger"
-          title="Shut it out of every device"
+          title={i18n.t.peer.revokeHint}
           onclick={revoke}
           onblur={() => (armed = undefined)}
         >
-          {armed === "revoke" ? "Click again: permanent, on all devices" : "Revoke"}
+          {armed === "revoke" ? i18n.t.peer.confirmRevoke : i18n.t.peer.revoke}
         </button>
       </div>
     </details>

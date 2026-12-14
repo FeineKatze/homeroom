@@ -41,3 +41,12 @@ name stays at the top, above pairing.
   written anywhere else.
 - The legacy UI is the starting point for the look. `legacy-ui/` is frozen; copy
   from it, do not change it.
+
+## Language
+
+- No text is written into a component: all of it is in `ui/src/i18n/`, one file
+  per language. A new language is a file of the same shape and a line in
+  `LANGUAGES`.
+- Settings: follow the system, or choose one. So far there is only English (US).
+- Dates and times follow the system's regional format, whatever the language.
+- Error messages from the backend are English for now.

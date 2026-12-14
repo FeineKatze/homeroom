@@ -1,5 +1,6 @@
 <!-- The two ways to pair: show a code here, or enter the other device's. -->
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
   import { onMount } from "svelte";
 
   import { api, toAppError, type PairingOffer } from "../api";
@@ -18,10 +19,10 @@
       mode = "none";
       offer = undefined;
       message = {
-        used: "Paired.",
-        expired: "The code expired.",
+        used: i18n.t.pairing.paired,
+        expired: i18n.t.pairing.expired,
         cancelled: "",
-        too_many_attempts: "Too many wrong attempts. Show a new code.",
+        too_many_attempts: i18n.t.pairing.tooManyAttempts,
       }[e.reason];
     });
     return () => void stop.then((s) => s());
@@ -62,13 +63,13 @@
       const name = await api.commands.pair(code);
       code = "";
       mode = "none";
-      message = `Paired with ${name}.`;
+      message = i18n.t.pairing.pairedWith(name);
     } catch (e) {
       const error = toAppError(e);
       // Cancelling is what the user asked for, not a failure.
       if (error.code !== "pairing_cancelled") {
         const unreachable = error.code === "peer_unreachable" || error.code === "pairing_timeout";
-        const advice = unreachable ? " Check that both devices are on the same network." : "";
+        const advice = unreachable ? ` ${i18n.t.pairing.sameNetwork}` : "";
         message = `${error.message}.${advice}`;
       }
     }
@@ -77,29 +78,29 @@
 </script>
 
 <div class="buttons">
-  <button onclick={show}>Pair: show code</button>
-  <button onclick={enter}>Pair: enter code</button>
+  <button onclick={show}>{i18n.t.pairing.show}</button>
+  <button onclick={enter}>{i18n.t.pairing.enter}</button>
 </div>
 
 {#if mode === "show" && offer}
   <div class="box">
-    <p>Enter this code on the other device. It works once and expires in 5 minutes.</p>
+    <p>{i18n.t.pairing.explain}</p>
     {#if offer.qr_svg}
-      <img alt="Pairing code as QR code" src="data:image/svg+xml,{encodeURIComponent(offer.qr_svg)}" />
+      <img alt={i18n.t.pairing.qr} src="data:image/svg+xml,{encodeURIComponent(offer.qr_svg)}" />
     {/if}
-    <textarea readonly rows="4" aria-label="Pairing code" value={offer.code}></textarea>
+    <textarea readonly rows="4" aria-label={i18n.t.pairing.code} value={offer.code}></textarea>
     <div class="buttons">
-      <button onclick={() => void navigator.clipboard.writeText(offer!.code)}>Copy</button>
-      <button onclick={close}>Cancel</button>
+      <button onclick={() => void navigator.clipboard.writeText(offer!.code)}>{i18n.t.pairing.copy}</button>
+      <button onclick={close}>{i18n.t.common.cancel}</button>
     </div>
   </div>
 {:else if mode === "enter"}
   <form class="box" onsubmit={join}>
-    <textarea bind:value={code} rows="4" placeholder="Paste the code (SS1…)" aria-label="Pairing code" required
+    <textarea bind:value={code} rows="4" placeholder={i18n.t.pairing.paste} aria-label={i18n.t.pairing.code} required
     ></textarea>
     <div class="buttons">
-      <button disabled={joining}>{joining ? "Pairing…" : "Pair"}</button>
-      <button type="button" onclick={close}>Cancel</button>
+      <button disabled={joining}>{joining ? i18n.t.pairing.pairing : i18n.t.pairing.pair}</button>
+      <button type="button" onclick={close}>{i18n.t.common.cancel}</button>
     </div>
   </form>
 {/if}

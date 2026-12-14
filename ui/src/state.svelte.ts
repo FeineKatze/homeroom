@@ -14,7 +14,7 @@ import {
 import { useLocale } from "./format";
 
 /** How far ahead the event list looks. */
-const EVENT_DAYS = 60;
+export const EVENT_DAYS = 60;
 /** The most one query returns. */
 const PAGE = 500;
 

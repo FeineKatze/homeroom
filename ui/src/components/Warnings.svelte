@@ -1,12 +1,12 @@
 <!-- What is wrong, across the top, for as long as it is. -->
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
   import { app } from "../state.svelte";
 
   const warnings = $derived(
     [
-      app.snapshot?.this_device_revoked &&
-        "This device has been revoked by another device. It no longer syncs.",
-      app.snapshot?.network_error && `Networking is off: ${app.snapshot.network_error.message}`,
+      app.snapshot?.this_device_revoked && i18n.t.warnings.revoked,
+      app.snapshot?.network_error && i18n.t.warnings.networkOff(app.snapshot.network_error.message),
       app.snapshot?.key_warning,
       app.notice?.message,
       app.failed?.message,

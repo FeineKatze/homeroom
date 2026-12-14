@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
   import { onMount } from "svelte";
 
   import Pairing from "../components/Pairing.svelte";
@@ -27,22 +28,22 @@
 
 <div class="this">
   {#if draft === undefined}
-    <span><strong>{snapshot.name}</strong> <span class="muted">(this device)</span></span>
-    <button onclick={() => (draft = snapshot.name)}>Rename</button>
+    <span><strong>{snapshot.name}</strong> <span class="muted">{i18n.t.devices.thisDevice}</span></span>
+    <button onclick={() => (draft = snapshot.name)}>{i18n.t.devices.rename}</button>
   {:else}
     <form onsubmit={rename}>
       <!-- svelte-ignore a11y_autofocus -->
-      <input bind:value={draft} aria-label="Device name" autofocus />
-      <button>Save</button>
-      <button type="button" onclick={() => (draft = undefined)}>Cancel</button>
+      <input bind:value={draft} aria-label={i18n.t.devices.name} autofocus />
+      <button>{i18n.t.common.save}</button>
+      <button type="button" onclick={() => (draft = undefined)}>{i18n.t.common.cancel}</button>
     </form>
   {/if}
 </div>
-<p class="muted id">{snapshot.device_id} · port {snapshot.port}</p>
+<p class="muted id">{snapshot.device_id} · {i18n.t.devices.port(snapshot.port)}</p>
 
 <Pairing />
 
-<h2>Paired devices</h2>
+<h2>{i18n.t.devices.paired}</h2>
 {#if snapshot.peers.length}
   <ul class="peers">
     {#each snapshot.peers as peer (peer.id)}
@@ -50,7 +51,7 @@
     {/each}
   </ul>
 {:else}
-  <p class="muted">No paired devices yet.</p>
+  <p class="muted">{i18n.t.devices.nonePaired}</p>
 {/if}
 
 <style>

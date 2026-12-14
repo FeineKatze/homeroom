@@ -1,5 +1,6 @@
 <!-- The notes, and the one that is open. -->
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
   import type { NoteInfo } from "../api";
   import ColorPicker from "../components/ColorPicker.svelte";
   import NoteEditor from "../components/NoteEditor.svelte";
@@ -15,7 +16,7 @@
   const listed = $derived(showDeleted ? app.deletedNotes : app.notes);
   const note = $derived(listed.find((n) => n.id === selected));
 
-  const title = (n: NoteInfo) => n.name ?? (n.preview || "Empty note");
+  const title = (n: NoteInfo) => n.name ?? (n.preview || i18n.t.notes.empty);
 
   async function add() {
     showDeleted = false;
@@ -43,8 +44,8 @@
 </script>
 
 <div class="notes">
-  <nav aria-label="Notes">
-    <button onclick={add}>+ New</button>
+  <nav aria-label={i18n.t.notes.list}>
+    <button onclick={add}>{i18n.t.notes.new}</button>
     <ul>
       {#each listed as n (n.id)}
         <li style:--bar={n.color}>
@@ -54,7 +55,7 @@
           </button>
         </li>
       {:else}
-        <li class="muted empty">{showDeleted ? "Nothing deleted." : "No notes yet."}</li>
+        <li class="muted empty">{showDeleted ? i18n.t.notes.noneDeleted : i18n.t.notes.none}</li>
       {/each}
     </ul>
     <button
@@ -64,28 +65,28 @@
         selected = undefined;
       }}
     >
-      {showDeleted ? "Back to notes" : `Recently deleted (${app.deletedNotes.length})`}
+      {showDeleted ? i18n.t.notes.back : i18n.t.notes.deleted(app.deletedNotes.length)}
     </button>
   </nav>
 
   <div class="open">
     {#if !note}
-      <p class="muted">{listed.length ? "Choose a note." : ""}</p>
+      <p class="muted">{listed.length ? i18n.t.notes.choose : ""}</p>
     {:else if showDeleted}
       <p><strong>{title(note)}</strong></p>
       <p class="muted">{note.preview}</p>
       <div class="bar">
-        <button onclick={() => restore(note.id)}>Restore</button>
+        <button onclick={() => restore(note.id)}>{i18n.t.notes.restore}</button>
         <button class="danger" onclick={() => purge(note.id)} onblur={() => (armed = false)}>
-          {armed ? "Click again: gone for good" : "Delete for good"}
+          {armed ? i18n.t.notes.confirmPurge : i18n.t.notes.purge}
         </button>
       </div>
     {:else}
       {#key note.id}
         <div class="bar">
           <input
-            aria-label="Note name"
-            placeholder="Name (optional)"
+            aria-label={i18n.t.notes.name}
+            placeholder={i18n.t.common.nameOptional}
             value={note.name ?? ""}
             onchange={(e) => {
               const [id, name] = [note.id, e.currentTarget.value];
@@ -102,11 +103,11 @@
           />
           <button
             class="danger"
-            title="Can be restored from Recently deleted"
+            title={i18n.t.notes.trashHint}
             onclick={() => {
               const id = note.id;
               void act((c) => c.deleteNote(id));
-            }}>Trash</button
+            }}>{i18n.t.notes.trash}</button
           >
         </div>
         <NoteEditor id={note.id} focus={note.id === fresh} />

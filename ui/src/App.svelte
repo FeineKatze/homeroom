@@ -1,5 +1,6 @@
 <!-- The frame: warnings, then two panels that switch tabs on their own. -->
 <script lang="ts">
+  import { i18n } from "./i18n/index.svelte";
   import { onMount } from "svelte";
 
   import GearIcon from "./components/GearIcon.svelte";
@@ -15,17 +16,17 @@
   import { limitWindowSize } from "./platform/window";
   import { app, retry, start, view } from "./state.svelte";
 
-  const left = [
-    { id: "manage", title: "Manage", hint: "Add and edit tasks and events", pane: Manage, flush: true },
-    { id: "calendar", title: "Calendar", hint: "Month view of tasks and events", pane: Calendar },
-    { id: "webuntis", title: "WebUntis", hint: "Your school timetable", pane: WebUntis },
-    { id: "notes", title: "Notes", hint: "Notes shared between your devices", pane: Notes, flush: true },
-    { id: "settings", title: "Settings", hint: "Settings", pane: Settings, icon: GearIcon },
-  ];
-  const right = [
-    { id: "lists", title: "Tasks/Events", hint: "Lists of your tasks and events", pane: TasksEvents, flush: true },
-    { id: "devices", title: "Devices", hint: "Pair and manage your devices", pane: Devices },
-  ];
+  const left = $derived([
+    { id: "manage", ...i18n.t.tabs.manage, pane: Manage, flush: true },
+    { id: "calendar", ...i18n.t.tabs.calendar, pane: Calendar },
+    { id: "webuntis", ...i18n.t.tabs.webuntis, pane: WebUntis },
+    { id: "notes", ...i18n.t.tabs.notes, pane: Notes, flush: true },
+    { id: "settings", ...i18n.t.tabs.settings, pane: Settings, icon: GearIcon },
+  ]);
+  const right = $derived([
+    { id: "lists", ...i18n.t.tabs.lists, pane: TasksEvents, flush: true },
+    { id: "devices", ...i18n.t.tabs.devices, pane: Devices },
+  ]);
 
   onMount(() => {
     void limitWindowSize();
@@ -37,18 +38,18 @@
   <div class="frame">
     <Warnings />
     <main>
-      <Tabs label="Planning" tabs={left} bind:chosen={view.left} />
-      <Tabs label="Overview" tabs={right} />
+      <Tabs label={i18n.t.app.planning} tabs={left} bind:chosen={view.left} />
+      <Tabs label={i18n.t.app.overview} tabs={right} />
     </main>
   </div>
 {:else if app.status === "failed"}
   <div class="message">
-    <h1>Homeroom cannot open its data</h1>
+    <h1>{i18n.t.app.cannotOpen}</h1>
     <p role="alert">{app.error?.message}</p>
-    <button onclick={retry}>Try again</button>
+    <button onclick={retry}>{i18n.t.app.tryAgain}</button>
   </div>
 {:else}
-  <p class="message">Loading…</p>
+  <p class="message">{i18n.t.app.loading}</p>
 {/if}
 
 <style>

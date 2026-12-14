@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
 </script>
 
-<p class="muted">The timetable placeholder comes in step 6.</p>
+<p class="muted">{i18n.t.placeholders.webuntis}</p>

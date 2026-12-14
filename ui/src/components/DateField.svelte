@@ -1,6 +1,7 @@
 <!-- A date typed in, or picked from a small calendar. The web view's own date
      field cannot be made to look like the fields beside it. -->
 <script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
   import { untrack } from "svelte";
 
   import { datePlaceholder, readDate, showDate } from "../format";
@@ -33,7 +34,7 @@
   });
 
   const iso = (date: Date) => date.toLocaleDateString("sv");
-  const title = $derived(month.toLocaleDateString("en-GB", { month: "long", year: "numeric" }));
+  const title = $derived(month.toLocaleDateString(i18n.id, { month: "long", year: "numeric" }));
   /** Six weeks from the Monday on or before the first. */
   const days = $derived.by(() => {
     const [y, m] = [month.getFullYear(), month.getMonth()];
@@ -89,12 +90,12 @@
   {#if open}
     <div class="calendar" class:right={alignRight}>
       <div class="month">
-        <button type="button" aria-label="Previous month" onclick={() => move(-1)}>&lt;</button>
+        <button type="button" aria-label={i18n.t.date.previousMonth} onclick={() => move(-1)}>&lt;</button>
         <span>{title}</span>
-        <button type="button" aria-label="Next month" onclick={() => move(1)}>&gt;</button>
+        <button type="button" aria-label={i18n.t.date.nextMonth} onclick={() => move(1)}>&gt;</button>
       </div>
       <div class="days">
-        {#each ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] as weekday (weekday)}
+        {#each i18n.t.date.weekdays as weekday (weekday)}
           <span class="muted">{weekday}</span>
         {/each}
         {#each days as day (day.getTime())}
@@ -108,7 +109,7 @@
           >
         {/each}
       </div>
-      <button type="button" onclick={() => pick("")}>No date</button>
+      <button type="button" onclick={() => pick("")}>{i18n.t.date.none}</button>
     </div>
   {/if}
 </div>

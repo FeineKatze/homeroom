@@ -1,9 +1,10 @@
 // Which theme is shown. To add one: a file in styles/themes/ with a
-// `:root[data-theme="<id>"]` block, its import in main.ts, and a line in THEMES.
+// `:root[data-theme="<id>"]` block, its import in main.ts, a line in THEMES and
+// its name under `settings.themes` in every language.
 
 export const THEMES = [
-  { id: "light", name: "Light" },
-  { id: "dark", name: "Dark" },
+  { id: "light" },
+  { id: "dark" },
 ] as const;
 
 /** A theme's id, or following the system between light and dark. */
