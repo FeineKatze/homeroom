@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import type { DiscoveryMode } from "../api";
   import Pairing from "../components/Pairing.svelte";
   import PeerRow from "../components/PeerRow.svelte";
   import { act, app } from "../state.svelte";
@@ -54,25 +53,9 @@
   <p class="muted">No paired devices yet.</p>
 {/if}
 
-<label>
-  Discovery
-  <select
-    value={snapshot.discovery}
-    onchange={(e) => {
-      const mode = e.currentTarget.value as DiscoveryMode;
-      void act((c) => c.setDiscovery(mode));
-    }}
-  >
-    <option value="lan">LAN only</option>
-    <option value="auto">Auto</option>
-    <option value="known">Always try known addresses</option>
-  </select>
-</label>
-
 <style>
   .this,
-  form,
-  label {
+  form {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -92,10 +75,6 @@
     margin-bottom: var(--space-3);
   }
   h2 {
-    margin-top: var(--space-4);
-  }
-  label {
-    justify-content: flex-start;
     margin-top: var(--space-4);
   }
 </style>

@@ -12,6 +12,24 @@ input,
 textarea {
   background: var(--color-bg);
 }
+select {
+  appearance: none;
+  padding-right: 2em;
+  /* The arrow, as two halves of a small triangle in the text color. */
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    right 0.95em center,
+    right 0.65em center;
+  background-size: 0.3em 0.3em;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+select:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  background-color: var(--color-hover);
+}
 ::placeholder {
   color: var(--color-muted);
 }
