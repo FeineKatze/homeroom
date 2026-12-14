@@ -57,6 +57,35 @@ enum Command {
     },
     /// List paired devices.
     Peers,
+    /// List notes.
+    Notes {
+        /// The recently deleted ones instead.
+        #[arg(long)]
+        deleted: bool,
+    },
+    /// Print a note.
+    ShowNote {
+        id: String,
+    },
+    /// Add a note.
+    AddNote {
+        #[arg(long)]
+        name: Option<String>,
+        /// The note's text.
+        #[arg(long)]
+        text: Option<String>,
+    },
+    /// Replace the text of a note.
+    WriteNote {
+        id: String,
+        text: String,
+    },
+    DeleteNote {
+        id: String,
+    },
+    RestoreNote {
+        id: String,
+    },
     /// List the color presets.
     Presets,
     /// Add a color preset.
@@ -320,6 +349,25 @@ async fn main() -> Result<()> {
                 }
             }
         }
+        Command::Notes { deleted } => {
+            for n in device.notes(deleted) {
+                let title = n.name.unwrap_or(n.preview);
+                println!("{}  {title}", n.id);
+            }
+        }
+        Command::ShowNote { id } => println!("{}", device.note(&id)?.text),
+        Command::AddNote { name, text } => {
+            let id = device.add_note(name.as_deref(), None, None)?;
+            if let Some(text) = text {
+                device.save_note(&id, &text, &device.note(&id)?.version)?;
+            }
+            println!("Added {id}");
+        }
+        Command::WriteNote { id, text } => {
+            device.save_note(&id, &text, &device.note(&id)?.version)?;
+        }
+        Command::DeleteNote { id } => device.delete_note(&id)?,
+        Command::RestoreNote { id } => device.restore_note(&id)?,
         Command::Presets => {
             for p in device.presets() {
                 println!("{}  {}  {}", p.id, p.color, p.name.unwrap_or_default());

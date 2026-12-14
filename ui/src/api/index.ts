@@ -22,6 +22,9 @@ export type { Backend, Commands, CoreEvent, CoreEventOf, CoreEventType, Events, 
 // Values only travel from the shell to the UI, so these are the shapes as sent.
 export type {
   ColorPreset_Serialize as ColorPreset,
+  Note_Serialize as Note,
+  NoteInfo_Serialize as NoteInfo,
+  SavedNote_Serialize as SavedNote,
   AppError,
   ConnPath,
   DiscoveryMode,

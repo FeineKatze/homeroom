@@ -10,7 +10,9 @@ use anyhow::Result;
 use automerge::{ROOT, ScalarValue, transaction::Transactable};
 use serde::Serialize;
 
-use super::{DEFAULT_COLOR, EVENT_PREFIX, EXCEPTION_PREFIX, TASK_PREFIX, TaskDoc};
+use super::{
+    DEFAULT_COLOR, EVENT_PREFIX, EXCEPTION_PREFIX, TASK_PREFIX, TaskDoc, note::NOTE_PREFIX,
+};
 use crate::error::{ErrorCode, fail};
 
 const PRESET_PREFIX: &str = "preset:";
@@ -105,7 +107,7 @@ impl TaskDoc {
         let link = format!("@{id}");
         let color = self.preset(id).map(|p| p.color);
         let color = color.unwrap_or_else(|| DEFAULT_COLOR.into());
-        for prefix in [TASK_PREFIX, EVENT_PREFIX] {
+        for prefix in [TASK_PREFIX, EVENT_PREFIX, NOTE_PREFIX] {
             for key in self.keys_with(prefix) {
                 let Some(id) = key.strip_prefix(prefix) else {
                     continue;

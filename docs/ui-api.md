@@ -179,6 +179,53 @@ use the web view's default. Linux: from `LC_ALL`, `LC_TIME` or `LANG`, `null` fo
 `C`/`POSIX`. Windows: the user's regional format (not hand-customised patterns).
 Android: always `null`. No errors.
 
+### Notes
+
+Plain text, synced, merged character by character. Changes send `tasks_changed`.
+
+```ts
+interface NoteInfo {
+  id: string;
+  name: string | null;       // optional
+  preview: string;           // first non-empty line, at most 80 characters
+  color: string;             // "#rrggbb"
+  preset: string | null;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null; // set while in "Recently deleted"
+}
+interface Note extends NoteInfo { text: string; version: string }
+interface SavedNote { base: string; note: Note }
+```
+
+- `list_notes({ deleted }) → NoteInfo[]`: oldest first, or with `deleted`, last
+  deleted first.
+- `get_note({ id }) → Note`
+- `add_note({ name, color, preset }) → string`, the new id. All optional.
+- `update_note({ id, name, color, preset })`: as for items, `null` leaves a field
+  and `""` removes it.
+- `save_note({ id, content, version }) → SavedNote`
+- `delete_note({ id })`, `restore_note({ id })`
+- `purge_note({ id })`: for good; only a deleted note.
+
+Errors: `not_found`, `invalid_input` (unknown version, or purging a note that is
+not deleted), `invalid_color`, `newer_data`.
+
+**Saving.** `content` is the whole text, and `version` is the version it was
+written against: what `get_note` or the last save returned. Text that arrived
+from elsewhere since then is merged in, not overwritten. In the answer:
+
+- if the editor still shows `content`, show `note.text` and save next from
+  `note.version`;
+- if the user has typed on meanwhile, leave the editor and save next from `base`.
+
+When `tasks_changed` arrives for an open note with unsaved text, save first; the
+answer holds the merged text. Keeping the cursor in place is up to the UI. Save
+when typing pauses, not on every key.
+
+A note deleted on one device and written in on another stays deleted, with the
+new text, and can be restored.
+
 ### Color presets
 
 ```ts

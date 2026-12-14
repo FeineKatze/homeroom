@@ -15,6 +15,16 @@ export const commands = {
 	/** A page of the events between two dates. */
 	listEvents: (from: string, to: string, offset: number, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<ItemPage_Serialize>("list_events", { from, to, offset, limit }, options),
 	logLines: (options?: InvokeOptions) => __TAURI_INVOKE<LogLine[]>("log_lines", undefined, options),
+	listNotes: (deleted: boolean, options?: InvokeOptions) => __TAURI_INVOKE<NoteInfo_Serialize[]>("list_notes", { deleted }, options),
+	getNote: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Note_Serialize>("get_note", { id }, options),
+	/** Returns the new note's id. */
+	addNote: (name: string | null, color: string | null, preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_note", { name, color, preset }, options),
+	updateNote: (id: string, name: string | null, color: string | null, preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_note", { id, name, color, preset }, options),
+	/** `version` is the one the new text was written against. */
+	saveNote: (id: string, content: string, version: string, options?: InvokeOptions) => __TAURI_INVOKE<SavedNote_Serialize>("save_note", { id, content, version }, options),
+	deleteNote: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_note", { id }, options),
+	restoreNote: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_note", { id }, options),
+	purgeNote: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("purge_note", { id }, options),
 	listPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ColorPreset_Serialize[]>("list_presets", undefined, options),
 	/** Returns the new preset's id. */
 	addPreset: (name: string | null, color: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_preset", { name, color }, options),
@@ -239,6 +249,55 @@ export type LogLine = {
 	error: boolean,
 };
 
+export type Note = Note_Serialize | Note_Deserialize;
+
+/**  A note without its text, for lists. */
+export type NoteInfo = NoteInfo_Serialize | NoteInfo_Deserialize;
+
+/**  A note without its text, for lists. */
+export type NoteInfo_Deserialize = {
+	id: string,
+	name?: string | null,
+	/**  The first line that has something in it, shortened. */
+	preview: string,
+	/**  `#rrggbb`. */
+	color: string,
+	/**  The preset the color comes from. */
+	preset?: string | null,
+	created_at: number,
+	updated_at: number,
+	/**  Set while the note is in "Recently deleted". */
+	deleted_at?: number | null,
+};
+
+/**  A note without its text, for lists. */
+export type NoteInfo_Serialize = {
+	id: string,
+	name: string | null,
+	/**  The first line that has something in it, shortened. */
+	preview: string,
+	/**  `#rrggbb`. */
+	color: string,
+	/**  The preset the color comes from. */
+	preset: string | null,
+	created_at: number,
+	updated_at: number,
+	/**  Set while the note is in "Recently deleted". */
+	deleted_at: number | null,
+};
+
+export type Note_Deserialize = {
+	text: string,
+	/**  What `text` is as of. Give it back when saving. */
+	version: string,
+} & NoteInfo_Deserialize;
+
+export type Note_Serialize = {
+	text: string,
+	/**  What `text` is as of. Give it back when saving. */
+	version: string,
+} & NoteInfo_Serialize;
+
 /**  Why a pairing code stopped working. */
 export type PairingEnd = 
 /**  A device paired with it. */
@@ -320,6 +379,28 @@ export type RevokedDevice_Serialize = {
 	/**  ID of the device that revoked it. */
 	revoked_by: string | null,
 	this_device: boolean,
+};
+
+export type SavedNote = SavedNote_Serialize | SavedNote_Deserialize;
+
+export type SavedNote_Deserialize = {
+	/**
+	 *  The version whose text is exactly what was just saved. Save from this
+	 *  one if the editor has moved on in the meantime.
+	 */
+	base: string,
+	/**  The note now, with anything merged in from elsewhere. */
+	note: Note_Deserialize,
+};
+
+export type SavedNote_Serialize = {
+	/**
+	 *  The version whose text is exactly what was just saved. Save from this
+	 *  one if the editor has moved on in the meantime.
+	 */
+	base: string,
+	/**  The note now, with anything merged in from elsewhere. */
+	note: Note_Serialize,
 };
 
 export type Snapshot = Snapshot_Serialize | Snapshot_Deserialize;

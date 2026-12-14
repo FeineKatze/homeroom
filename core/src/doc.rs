@@ -48,7 +48,8 @@ const SCHEMA_KEY: &str = "schema_version";
 /// * 5: exceptions stored field by field, so that edits to one date merge.
 /// * 6: colors and descriptions.
 /// * 7: color presets, and color and description per date of a series.
-pub const SCHEMA_VERSION: u32 = 7;
+/// * 8: notes.
+pub const SCHEMA_VERSION: u32 = 8;
 
 /// What a task or event without a color of its own reads as: a neutral gray.
 pub const DEFAULT_COLOR: &str = "#808080";
@@ -159,7 +160,9 @@ pub enum Kind {
     Event,
 }
 
+mod note;
 mod preset;
+pub use note::{Note, NoteInfo, SavedNote};
 pub use preset::ColorPreset;
 
 #[derive(Default)]

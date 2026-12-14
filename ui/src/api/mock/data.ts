@@ -232,3 +232,46 @@ export function peers(now: number): PeerStatus[] {
     revokedPeer("lostphone000000d", "Lost phone", now - 6 * 86_400_000, "phone0000000000a"),
   ];
 }
+
+export interface Note {
+  id: string;
+  name: string | null;
+  color: string;
+  preset: string | null;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+  text: string;
+  /** Counts the changes; what a version names. */
+  revision: number;
+  /** Text added by "another device", and at which revision. */
+  remote: { revision: number; line: string }[];
+}
+
+export function newNote(text: string, name: string | null = null, created = Date.now()): Note {
+  return {
+    id: newId(),
+    name,
+    color: DEFAULT_COLOR,
+    preset: null,
+    created_at: created,
+    updated_at: created,
+    deleted_at: null,
+    text,
+    revision: 1,
+    remote: [],
+  };
+}
+
+export function notes(now: number): Note[] {
+  const hour = 3_600_000;
+  const list = [
+    newNote("Calculator, gym shoes, signed form\n", "Pack for Friday", now - 72 * hour),
+    newNote("Ideas for the history talk\n\n- the printing press\n- who could read at all?\n", null, now - 48 * hour),
+    newNote("Locker code is with Jonas\n", null, now - 5 * hour),
+    newNote("Old timetable\n", null, now - 200 * hour),
+  ];
+  Object.assign(list[0]!, { color: "#3b82f6", preset: "preset000000000a" });
+  Object.assign(list[3]!, { deleted_at: now - 24 * hour });
+  return list;
+}

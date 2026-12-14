@@ -13,7 +13,10 @@ use tokio::sync::{broadcast, watch};
 use crate::{
     Event, PairingEnd,
     discovery::DiscoveryMode,
-    doc::{CalendarEvent, ColorPreset, NewEvent, NewTask, StoredItem, Task, TaskDoc},
+    doc::{
+        CalendarEvent, ColorPreset, NewEvent, NewTask, Note, NoteInfo, SavedNote, StoredItem, Task,
+        TaskDoc,
+    },
     edit::Change,
     error::{ErrorCode, code_of, coded, fail, recode},
     identity::{Fingerprint, Identity},
@@ -306,6 +309,50 @@ impl Device {
 
     pub fn delete_preset(&self, id: &str) -> Result<()> {
         self.edit(|doc| doc.delete_preset(id))
+    }
+
+    /// Notes without their text; see [`TaskDoc::notes`].
+    pub fn notes(&self, deleted: bool) -> Vec<NoteInfo> {
+        self.doc().doc.notes(deleted)
+    }
+
+    pub fn note(&self, id: &str) -> Result<Note> {
+        self.doc().doc.note(id)
+    }
+
+    pub fn add_note(
+        &self,
+        name: Option<&str>,
+        color: Option<&str>,
+        preset: Option<&str>,
+    ) -> Result<String> {
+        self.edit(|doc| doc.add_note(name, color, preset))
+    }
+
+    pub fn update_note(
+        &self,
+        id: &str,
+        name: Option<&str>,
+        color: Option<&str>,
+        preset: Option<&str>,
+    ) -> Result<()> {
+        self.edit(|doc| doc.update_note(id, name, color, preset))
+    }
+
+    pub fn save_note(&self, id: &str, text: &str, version: &str) -> Result<SavedNote> {
+        self.edit(|doc| doc.save_note(id, text, version))
+    }
+
+    pub fn delete_note(&self, id: &str) -> Result<()> {
+        self.edit(|doc| doc.delete_note(id))
+    }
+
+    pub fn restore_note(&self, id: &str) -> Result<()> {
+        self.edit(|doc| doc.restore_note(id))
+    }
+
+    pub fn purge_note(&self, id: &str) -> Result<()> {
+        self.edit(|doc| doc.purge_note(id))
     }
 
     /// Leave out one date of a series.

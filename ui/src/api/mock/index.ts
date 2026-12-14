@@ -3,7 +3,9 @@
 // is saved. Control it from the browser console through `mock`.
 
 import { createEvents, type Backend, type CoreEvent, type Commands } from "../backend";
-import type { ColorPreset, AppError, ErrorCode, DiscoveryMode, Item, ItemPage, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, TaskStatus, When } from "..";
+import type { ColorPreset,
+  Note,
+  NoteInfo, AppError, ErrorCode, DiscoveryMode, Item, ItemPage, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, TaskStatus, When } from "..";
 import * as data from "./data";
 import { addDays, appError, dateKey, occurrenceDays, parseWhen, when } from "./time";
 
@@ -16,6 +18,7 @@ interface State {
   name: string;
   discovery: DiscoveryMode;
   presets: ColorPreset[];
+  notes: data.Note[];
   tasks: data.Task[];
   events: data.CalendarEvent[];
   peers: PeerStatus[];
@@ -109,6 +112,7 @@ function reset() {
     name: "Study PC",
     discovery: "auto",
     presets: data.presets(),
+    notes: data.notes(Date.now()),
     tasks: data.tasks(today),
     events: data.events(today),
     peers: data.peers(Date.now()),
@@ -332,6 +336,20 @@ function details(
   return changes;
 }
 
+function findNote(id: string) {
+  const note = state.notes.find((n) => n.id === id);
+  if (!note) throw appError("not_found", `nothing with id ${id}`);
+  return note;
+}
+
+function noteInfo(note: data.Note): NoteInfo {
+  const line = note.text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  const { id, name, created_at, updated_at, deleted_at } = note;
+  return { id, name, preview: line.slice(0, 80), ...paint(note), created_at, updated_at, deleted_at };
+}
+
+const fullNote = (note: data.Note): Note => ({ ...noteInfo(note), text: note.text, version: `${note.revision}` });
+
 function checkRule(rrule: string | null) {
   if (rrule && !/(^|;)FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;|$)/.test(rrule)) {
     throw appError("invalid_rrule", "an RRULE needs FREQ=DAILY, WEEKLY, MONTHLY or YEARLY");
@@ -407,6 +425,60 @@ const startupStatus = (): StartupStatus => ({
 });
 
 const handlers = {
+  async listNotes(deleted: boolean) {
+    const notes = state.notes.filter((n) => (n.deleted_at !== null) === deleted);
+    notes.sort((a, b) => (b.deleted_at ?? 0) - (a.deleted_at ?? 0) || a.created_at - b.created_at);
+    return notes.map(noteInfo);
+  },
+  async getNote(id: string) {
+    return fullNote(findNote(id));
+  },
+  async addNote(name: string | null, color: string | null, preset: string | null) {
+    const note = data.newNote("", name?.trim() || null);
+    Object.assign(note, details(color, preset, null));
+    state.notes.push(note);
+    changed();
+    return note.id;
+  },
+  async updateNote(id: string, name: string | null, color: string | null, preset: string | null) {
+    const note = findNote(id);
+    Object.assign(note, details(color, preset, null, note), { updated_at: Date.now() });
+    if (name !== null) note.name = name.trim() || null;
+    changed();
+    return null;
+  },
+  async saveNote(id: string, content: string, version: string) {
+    const note = findNote(id);
+    const at = Number(version);
+    if (!Number.isInteger(at) || at < 1 || at > note.revision) {
+      throw appError("invalid_input", "unknown version of the note");
+    }
+    // Stands in for the real merge: lines that arrived since are kept.
+    const missed = note.remote.filter((r) => r.revision > at).map((r) => r.line);
+    const merged = content + missed.join("");
+    const base = missed.length ? at : note.revision + 1;
+    if (merged !== note.text) {
+      Object.assign(note, { text: merged, revision: note.revision + 1, updated_at: Date.now() });
+      changed();
+    }
+    return { base: `${missed.length ? base : note.revision}`, note: fullNote(note) };
+  },
+  async deleteNote(id: string) {
+    findNote(id).deleted_at = Date.now();
+    changed();
+    return null;
+  },
+  async restoreNote(id: string) {
+    findNote(id).deleted_at = null;
+    changed();
+    return null;
+  },
+  async purgeNote(id: string) {
+    if (findNote(id).deleted_at === null) throw appError("invalid_input", "delete the note first");
+    state.notes = state.notes.filter((n) => n.id !== id);
+    changed();
+    return null;
+  },
   async listPresets() {
     return structuredClone(state.presets);
   },
@@ -431,6 +503,9 @@ const handlers = {
       for (const exception of record.exceptions.values()) {
         if (exception.preset === id) Object.assign(exception, { color, preset: null });
       }
+    }
+    for (const note of state.notes) {
+      if (note.preset === id) Object.assign(note, { color, preset: null });
     }
     state.presets = state.presets.filter((p) => p.id !== id);
     changed();
@@ -801,10 +876,20 @@ export const controls = {
         'mock.pairingTime(5000)           mock.renamePeer("pixel", "New phone")',
         'mock.error("text")               mock.networkError("text" | null)    mock.keyWarning(true)',
         'mock.failNext("addTask", "storage") mock.latency(2000)',
+        'mock.remoteNote("Pack", "a line")   // another device adds to a note',
         "mock.empty()                     mock.reset()",
         "Pairing codes to paste: SS1 plus OFFLINE, EXPIRED, REVOKED, SELF, SLOW, or anything else to succeed.",
       ].join("\n"),
     );
+  },
+  /** Another device adds a line to the note whose name or first line has `part`. */
+  remoteNote(part: string, line: string) {
+    const note = state.notes.find((n) => (n.name ?? noteInfo(n).preview).includes(part));
+    if (!note) throw new Error(`no note matches ${part}`);
+    note.revision++;
+    note.remote.push({ revision: note.revision, line: `${line}\n` });
+    Object.assign(note, { text: `${note.text}${line}\n`, updated_at: Date.now() });
+    changed();
   },
   peerOffline(name: string) {
     const peer = peerCalled(name);
@@ -885,6 +970,7 @@ export const controls = {
     Object.assign(state, { tasks: [], events: [], peers: [] });
     changed();
     peersChanged();
+    state.notes = [];
   },
   reset() {
     reset();

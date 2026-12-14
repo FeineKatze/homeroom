@@ -84,3 +84,19 @@ test("presets color what follows them", async () => {
   await commands.deletePreset(preset);
   expect(await find()).toMatchObject({ color: "#00aa00", preset: null });
 });
+
+test("notes: saving from an old version keeps what arrived, deleting is undoable", async () => {
+  const id = await commands.addNote("Shared", null, null);
+  const open = await commands.getNote(id);
+  controls.remoteNote("Shared", "from the phone");
+  const saved = await commands.saveNote(id, "typed here\n", open.version);
+  expect(saved.note.text).toBe("typed here\nfrom the phone\n");
+  // Still typing: saving from `base` keeps the other line once.
+  const again = await commands.saveNote(id, "typed here, more\n", saved.base);
+  expect(again.note.text).toBe("typed here, more\nfrom the phone\n");
+
+  await commands.deleteNote(id);
+  expect((await commands.listNotes(true)).map((n) => n.id)).toContain(id);
+  await commands.restoreNote(id);
+  expect((await commands.listNotes(false)).map((n) => n.id)).toContain(id);
+});

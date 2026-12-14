@@ -11,8 +11,8 @@ mod locale;
 
 use schoolsync_core::{
     AppError, Change, ColorPreset, Device, DiscoveryMode, ErrorCode, Event, Item, ItemPage,
-    NewEvent, NewTask, Node, NodeOptions, PageRequest, PeerStatus, RevokedDevice, StoredItem,
-    TaskStatus, When, secrets,
+    NewEvent, NewTask, Node, NodeOptions, Note, NoteInfo, PageRequest, PeerStatus, RevokedDevice,
+    SavedNote, StoredItem, TaskStatus, When, secrets,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
@@ -25,6 +25,14 @@ macro_rules! commands {
             list_tasks,
             list_events,
             log_lines,
+            list_notes,
+            get_note,
+            add_note,
+            update_note,
+            save_note,
+            delete_note,
+            restore_note,
+            purge_note,
             list_presets,
             add_preset,
             update_preset,
@@ -243,6 +251,79 @@ fn log_lines(state: State<'_, AppState>) -> Vec<LogLine> {
         .lock()
         .map(|l| l.iter().cloned().collect())
         .unwrap_or_default()
+}
+
+#[tauri::command]
+fn list_notes(state: State<'_, AppState>, deleted: bool) -> Result<Vec<NoteInfo>, AppError> {
+    Ok(state.running()?.device.notes(deleted))
+}
+
+#[tauri::command]
+fn get_note(state: State<'_, AppState>, id: String) -> Result<Note, AppError> {
+    state.running()?.device.note(&id).map_err(text)
+}
+
+/// Returns the new note's id.
+#[tauri::command]
+fn add_note(
+    state: State<'_, AppState>,
+    name: Option<String>,
+    color: Option<String>,
+    preset: Option<String>,
+) -> Result<String, AppError> {
+    let running = state.running()?;
+    running
+        .device
+        .add_note(name.as_deref(), color.as_deref(), preset.as_deref())
+        .map_err(text)
+}
+
+#[tauri::command]
+fn update_note(
+    state: State<'_, AppState>,
+    id: String,
+    name: Option<String>,
+    color: Option<String>,
+    preset: Option<String>,
+) -> Result<(), AppError> {
+    let running = state.running()?;
+    running
+        .device
+        .update_note(&id, name.as_deref(), color.as_deref(), preset.as_deref())
+        .map_err(text)
+}
+
+/// `version` is the one the new text was written against.
+#[tauri::command]
+fn save_note(
+    state: State<'_, AppState>,
+    id: String,
+    content: String,
+    version: String,
+) -> Result<SavedNote, AppError> {
+    let running = state.running()?;
+    running
+        .device
+        .save_note(&id, &content, &version)
+        .map_err(text)
+}
+
+#[tauri::command]
+fn delete_note(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    let running = state.running()?;
+    running.device.delete_note(&id).map_err(text)
+}
+
+#[tauri::command]
+fn restore_note(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    let running = state.running()?;
+    running.device.restore_note(&id).map_err(text)
+}
+
+#[tauri::command]
+fn purge_note(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    let running = state.running()?;
+    running.device.purge_note(&id).map_err(text)
 }
 
 #[tauri::command]
