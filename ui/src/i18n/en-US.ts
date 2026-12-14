@@ -214,6 +214,18 @@ export const enUS = {
     hours: (n: number) => `${n}h ago`,
     days: (n: number) => `${n}d ago`,
   },
+  time: {
+    selector: "Time selector",
+    hours: "Hour",
+    minutes: "Minute",
+    more: (what: string) => `${what}: later`,
+    less: (what: string) => `${what}: earlier`,
+    clock: "Clock face",
+    none: "No time",
+    ok: "OK",
+    setting: "Time selector (testing)",
+    kinds: { columns: "Columns", clock: "Clock" },
+  },
   settings: {
     language: "Language",
     followSystem: "Follow system",

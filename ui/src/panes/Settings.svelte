@@ -2,6 +2,7 @@
   import { i18n } from "../i18n/index.svelte";
   import type { DiscoveryMode } from "../api";
   import { storeReminders } from "../reminders";
+  import { chooseSelector, SELECTORS, timeSelector, type Selector } from "../timeSelector.svelte";
   import { act, app } from "../state.svelte";
   import { chooseDateFormat, chooseLanguage, DATE_FORMATS, LANGUAGES, type DateFormat, type LanguageChoice } from "../i18n/index.svelte";
   import { chooseTheme, THEMES, themeChoice, type ThemeChoice } from "../theme";
@@ -57,6 +58,14 @@
     </select>
   </label>
   <p class="muted">{i18n.t.settings.discoveryExplained}</p>
+  <label>
+    {i18n.t.time.setting}
+    <select value={timeSelector.kind} onchange={(e) => chooseSelector(e.currentTarget.value as Selector)}>
+      {#each SELECTORS as kind (kind)}
+        <option value={kind}>{i18n.t.time.kinds[kind]}</option>
+      {/each}
+    </select>
+  </label>
   <p class="muted">{i18n.t.settings.logLater}</p>
 </details>
 

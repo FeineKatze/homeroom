@@ -7,6 +7,7 @@ import { api } from "./api";
 import { controls } from "./api/mock";
 import App from "./App.svelte";
 import { showDate } from "./format";
+import { chooseSelector } from "./timeSelector.svelte";
 import { chooseDateFormat } from "./i18n/index.svelte";
 
 afterEach(() => {
@@ -399,4 +400,36 @@ test("a task takes a custom reminder, and errors show in the form", async () => 
   await waitFor(() => expect(add.title().value).toBe(""));
   expect(spy.mock.calls[0]![1]).toBe("d0@17:00");
   spy.mockRestore();
+});
+
+test("both time selectors set the field", async () => {
+  const { pane, use } = await manage();
+  const add = use("Add task");
+  const field = pane.getByRole("textbox", { name: "Due time" }) as HTMLInputElement;
+  const inPopup = () => within(pane.getByRole("group", { name: "Time selector" }));
+
+  await fireEvent.click(field);
+  await fireEvent.click(inPopup().getByRole("button", { name: "Hour: later" }));
+  await fireEvent.wheel(inPopup().getByRole("spinbutton", { name: "Minute" }), { deltaY: -100 });
+  expect(field.value).toBe("09:55");
+  await fireEvent.keyDown(inPopup().getByRole("spinbutton", { name: "Minute" }), { key: "ArrowUp" });
+  expect(field.value).toBe("09:00");
+  await fireEvent.click(inPopup().getByRole("button", { name: "No time" }));
+  expect(field.value).toBe("");
+
+  await fireEvent.click(tab("Settings"));
+  await fireEvent.change(screen.getByRole("combobox", { name: "Time selector (testing)", hidden: true }), {
+    target: { value: "clock" },
+  });
+  await fireEvent.click(tab("Manage"));
+  await add.set("Due time", "14:30");
+  await fireEvent.click(field);
+  const face = inPopup().getByRole("slider");
+  await fireEvent.keyDown(face, { key: "ArrowUp" });
+  // Nothing changes until OK.
+  expect(field.value).toBe("14:30");
+  await fireEvent.click(inPopup().getByRole("button", { name: "OK" }));
+  expect(field.value).toBe("15:30");
+  chooseSelector("columns");
+  localStorage.removeItem("timeSelector");
 });

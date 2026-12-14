@@ -5,6 +5,7 @@
   import { untrack } from "svelte";
 
   import { datePlaceholder, readDate, showDate } from "../format";
+  import { lineUpRight } from "../popover";
 
   let {
     value = $bindable(),
@@ -52,10 +53,7 @@
     const picked = readDate(text);
     const at = picked ? new Date(`${picked}T00:00`) : new Date();
     month = new Date(at.getFullYear(), at.getMonth(), 1);
-    const field = root!.getBoundingClientRect();
-    const pane = root!.closest('[role="tabpanel"]')?.getBoundingClientRect();
-    const width = 17 * parseFloat(getComputedStyle(document.documentElement).fontSize || "16");
-    alignRight = !!pane && field.left + width > pane.right && field.right - width >= pane.left;
+    alignRight = lineUpRight(root!, 17);
     open = true;
   }
 
