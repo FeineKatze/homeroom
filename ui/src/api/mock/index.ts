@@ -20,6 +20,7 @@ interface State {
   discovery: DiscoveryMode;
   presets: ColorPreset[];
   notes: data.Note[];
+  trashDays: number;
   trash: { kind: "task" | "event"; record: data.Task | data.CalendarEvent; deleted_at: number }[];
   tasks: data.Task[];
   events: data.CalendarEvent[];
@@ -116,6 +117,7 @@ function reset() {
     presets: data.presets(),
     notes: data.notes(Date.now()),
     trash: [],
+    trashDays: 30,
     tasks: data.tasks(today),
     events: data.events(today),
     peers: data.peers(Date.now()),
@@ -748,6 +750,14 @@ const handlers = {
     const record = [...state.tasks, ...state.events].find((r) => r.id === id);
     if (!record) throw appError("not_found", `nothing with id ${id}`);
     record.remind = remind || null;
+    changed();
+    return null;
+  },
+  async getTrashDays() {
+    return state.trashDays;
+  },
+  async setTrashDays(days: number) {
+    state.trashDays = days;
     changed();
     return null;
   },

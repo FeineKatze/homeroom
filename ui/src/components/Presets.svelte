@@ -1,7 +1,6 @@
 <!-- The color presets: rename, recolor, remove, add. -->
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
-  import { deleting } from "../deleting.svelte";
   import { act, app, attempt } from "../state.svelte";
 
   let name = $state("");
@@ -18,7 +17,7 @@
   }
 
   function remove(id: string) {
-    if (deleting.twice && armed !== id) armed = id;
+    if (armed !== id) armed = id;
     else void act((c) => c.deletePreset(id));
   }
 </script>

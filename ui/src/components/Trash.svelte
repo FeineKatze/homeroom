@@ -1,7 +1,6 @@
 <!-- "Recently deleted": tasks, events and single dates of series. -->
 <script lang="ts">
   import type { Trashed } from "../api";
-  import { deleting } from "../deleting.svelte";
   import { details } from "../format";
   import { i18n } from "../i18n/index.svelte";
   import { act, app } from "../state.svelte";
@@ -16,13 +15,14 @@
   }
 
   function purge(id: string) {
-    if (deleting.twice && armed !== id) armed = id;
+    if (armed !== id) armed = id;
     else void act((c) => c.purgeItem(id));
   }
 </script>
 
 <details>
   <summary>{i18n.t.trash.heading(app.trash.length)}</summary>
+  {#if app.trashDays}<p class="muted small">{i18n.t.trash.emptied(app.trashDays)}</p>{/if}
   <ul>
     {#each app.trash as t (key(t))}
       <li style:--bar={t.item.color}>

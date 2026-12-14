@@ -38,6 +38,8 @@ macro_rules! commands {
             list_trash,
             restore_item,
             purge_item,
+            get_trash_days,
+            set_trash_days,
             list_presets,
             add_preset,
             update_preset,
@@ -354,7 +356,11 @@ fn set_reminder(state: State<'_, AppState>, id: String, remind: String) -> Resul
 
 #[tauri::command]
 fn list_trash(state: State<'_, AppState>) -> Result<Vec<Trashed>, AppError> {
-    Ok(state.running()?.device.trashed())
+    let running = state.running()?;
+    // Asked for on every reload, which makes it the moment to clear out. Data
+    // from a newer app cannot be changed, and is just listed.
+    let _ = running.device.empty_expired();
+    Ok(running.device.trashed())
 }
 
 #[tauri::command]
@@ -368,6 +374,18 @@ fn restore_item(state: State<'_, AppState>, id: String) -> Result<(), AppError> 
 fn purge_item(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
     let running = state.running()?;
     running.device.purge_item(&id).map_err(text)
+}
+
+/// In days; 0 for never. Shared by all devices.
+#[tauri::command]
+fn get_trash_days(state: State<'_, AppState>) -> Result<u32, AppError> {
+    Ok(state.running()?.device.trash_days())
+}
+
+#[tauri::command]
+fn set_trash_days(state: State<'_, AppState>, days: u32) -> Result<(), AppError> {
+    let running = state.running()?;
+    running.device.set_trash_days(days).map_err(text)
 }
 
 #[tauri::command]

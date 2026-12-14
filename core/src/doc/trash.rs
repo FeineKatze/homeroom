@@ -4,15 +4,21 @@
 //! had. A single date of a series is restored by taking back its cancelling.
 
 use anyhow::Result;
-use automerge::{ReadDoc, transaction::Transactable};
+use automerge::{ROOT, ReadDoc, transaction::Transactable};
 use serde::Serialize;
 
-use super::{EVENT_PREFIX, Kind, TASK_PREFIX, TaskDoc};
+use super::{EVENT_PREFIX, Kind, TASK_PREFIX, TaskDoc, note::NOTE_PREFIX};
 use crate::{
     error::{ErrorCode, fail},
     now_ms,
     recur::{self, Item},
 };
+
+/// Synced, since what one device removes is gone on all of them.
+const DAYS_KEY: &str = "trash_days";
+/// How long deleted things are kept unless chosen otherwise.
+pub const TRASH_DAYS: u32 = 30;
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// One line of "Recently deleted".
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -61,6 +67,57 @@ impl TaskDoc {
 
     pub(super) fn is_trashed(&self, obj: &automerge::ObjId) -> bool {
         self.doc.get(obj, "deleted_at").ok().flatten().is_some()
+    }
+
+    /// After how many days deleted things are removed for good; 0 for never.
+    pub fn trash_days(&self) -> u32 {
+        match self.scalar(&ROOT, DAYS_KEY).and_then(|v| v.as_i64()) {
+            Some(days) => days.clamp(0, u32::MAX.into()) as u32,
+            None => TRASH_DAYS,
+        }
+    }
+
+    pub fn set_trash_days(&mut self, days: u32) -> Result<()> {
+        self.doc.put(ROOT, DAYS_KEY, i64::from(days))?;
+        self.commit()
+    }
+
+    /// The tasks, events and notes that have been deleted for too long.
+    fn expired(&self, now: u64) -> Vec<(&'static str, String)> {
+        let days = u64::from(self.trash_days());
+        if days == 0 {
+            return Vec::new();
+        }
+        let mut found = Vec::new();
+        for prefix in [TASK_PREFIX, EVENT_PREFIX, NOTE_PREFIX] {
+            for key in self.keys_with(prefix) {
+                let id = &key[prefix.len()..];
+                let Ok(obj) = self.record(prefix, id) else {
+                    continue;
+                };
+                let at = self.timestamp(&obj, "deleted_at");
+                if at > 0 && now.saturating_sub(at) > days * DAY_MS {
+                    found.push((prefix, id.to_string()));
+                }
+            }
+        }
+        found
+    }
+
+    pub fn has_expired(&self) -> bool {
+        !self.expired(now_ms()).is_empty()
+    }
+
+    /// Remove for good what has been deleted for too long at `now`.
+    pub fn empty_expired(&mut self, now: u64) -> Result<()> {
+        for (prefix, id) in self.expired(now) {
+            if prefix == NOTE_PREFIX {
+                self.purge_note(&id)?;
+            } else {
+                self.purge(&id)?;
+            }
+        }
+        Ok(())
     }
 
     /// Deleted records, last deleted first, then the deleted dates of the
@@ -148,6 +205,27 @@ mod tests {
         a.trash(&id).unwrap();
         a.purge(&id).unwrap();
         assert!(a.trashed().is_empty());
+    }
+
+    #[test]
+    fn what_was_deleted_long_ago_goes_unless_told_to_stay() {
+        let mut doc = TaskDoc::new();
+        let gone = task(&mut doc, None);
+        let kept = task(&mut doc, None);
+        let note = doc.add_note(None, None, None).unwrap();
+        doc.trash(&gone).unwrap();
+        doc.delete_note(&note).unwrap();
+        let later = |days: u64| now_ms() + days * DAY_MS;
+
+        doc.empty_expired(later(29)).unwrap();
+        assert_eq!((doc.trashed().len(), doc.notes(true).len()), (1, 1));
+        doc.set_trash_days(0).unwrap();
+        doc.empty_expired(later(999)).unwrap();
+        assert_eq!(doc.trashed().len(), 1);
+        doc.set_trash_days(7).unwrap();
+        doc.empty_expired(later(8)).unwrap();
+        assert!(doc.trashed().is_empty() && doc.notes(true).is_empty());
+        assert_eq!(doc.tasks()[0].id, kept);
     }
 
     #[test]

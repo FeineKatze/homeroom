@@ -413,6 +413,22 @@ impl Device {
         self.doc().doc.trashed()
     }
 
+    pub fn trash_days(&self) -> u32 {
+        self.doc().doc.trash_days()
+    }
+
+    pub fn set_trash_days(&self, days: u32) -> Result<()> {
+        self.edit(|doc| doc.set_trash_days(days))
+    }
+
+    /// Remove what has been deleted for too long, if there is any.
+    pub fn empty_expired(&self) -> Result<()> {
+        if !self.doc().doc.has_expired() {
+            return Ok(());
+        }
+        self.edit(|doc| doc.empty_expired(crate::now_ms()))
+    }
+
     pub fn restore_item(&self, id: &str) -> Result<()> {
         self.edit(|doc| doc.untrash(id))
     }

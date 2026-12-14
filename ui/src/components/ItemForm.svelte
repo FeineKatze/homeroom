@@ -5,7 +5,6 @@
   import { onMount, untrack } from "svelte";
 
   import { api, toAppError } from "../api";
-  import { deleting } from "../deleting.svelte";
   import { readDate, showDate } from "../format";
   import {
     emptyFields,
@@ -124,15 +123,9 @@
 
   const changed = (now: string, before: string) => (now === before ? null : now);
 
-  /** Clicked once, and waiting for the second. */
-  let armed = $state(false);
   const series = !!target?.item.date && !oneDate;
 
   async function remove() {
-    if (deleting.twice && !armed) {
-      armed = true;
-      return;
-    }
     const { id, date } = target!.item;
     const failed = await attempt((c) =>
       oneDate ? c.skipOccurrence(id, date!) : kind === "task" ? c.deleteTask(id) : c.deleteEvent(id),
@@ -285,8 +278,7 @@
         type="button"
         class="delete"
         title={oneDate ? i18n.t.item.skipHint : series ? i18n.t.item.deleteSeries : i18n.t.item.deleteHint}
-        onclick={remove}
-        onblur={() => (armed = false)}>{armed ? i18n.t.item.sure : i18n.t.item.delete}</button
+        onclick={remove}>{i18n.t.item.delete}</button
       >
       <button type="button" onclick={() => closeEdit()}>{i18n.t.common.cancel}</button>
     {/if}

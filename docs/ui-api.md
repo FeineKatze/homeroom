@@ -317,6 +317,9 @@ interface Trashed { kind: "task" | "event"; item: Item; deleted_at: number | nul
   skipped dates of series (`item.date` set, `deleted_at` null).
 - `restore_item({ id })`: a record. A skipped date: `restore_occurrence`.
 - `purge_item({ id })`: for good; only a deleted record (`invalid_input`).
+- `get_trash_days() → number`, `set_trash_days({ days })`: after how long deleted
+  tasks, events and notes are removed for good. Default 30, 0 for never. Synced.
+  Skipped dates are not removed. `list_trash` does the removing.
 
 #### `set_task_done({ id, done: boolean }) → void`
 

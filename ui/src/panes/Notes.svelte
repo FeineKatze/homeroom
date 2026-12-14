@@ -4,7 +4,6 @@
   import type { NoteInfo } from "../api";
   import ColorPicker from "../components/ColorPicker.svelte";
   import NoteEditor from "../components/NoteEditor.svelte";
-  import { deleting } from "../deleting.svelte";
   import { act, app } from "../state.svelte";
 
   let selected = $state<string>();
@@ -34,16 +33,11 @@
   }
 
   function purge(id: string) {
-    if (deleting.twice && !armed) armed = true;
+    if (!armed) armed = true;
     else void act((c) => c.purgeNote(id));
   }
 
   function trash(id: string) {
-    if (deleting.twice && !armed) {
-      armed = true;
-      return;
-    }
-    armed = false;
     void act((c) => c.deleteNote(id));
   }
 
@@ -114,8 +108,7 @@
           <button
             class="danger"
             title={i18n.t.notes.trashHint}
-            onclick={() => trash(note.id)}
-            onblur={() => (armed = false)}>{armed ? i18n.t.item.sure : i18n.t.notes.trash}</button
+            onclick={() => trash(note.id)}>{i18n.t.notes.trash}</button
           >
         </div>
         <NoteEditor id={note.id} focus={note.id === fresh} />

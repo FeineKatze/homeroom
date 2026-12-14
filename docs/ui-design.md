@@ -76,8 +76,8 @@ name stays at the top, above pairing.
   two rings, then minutes). Settings, Advanced can switch to columns (arrows,
   scroll wheel, dragging; 1 hour and 5 minute steps). No lesson time shortcuts
   for now.
-- Delete buttons take two clicks; Settings can turn that off for all of them.
-  Unpair and Revoke always take two.
 - **Recently deleted** (bottom of Manage): deleting a task or event, or one date
-  of a series, can be undone. Only "Delete for good" there, and removing a color
-  preset, cannot.
+  of a series, can be undone, so it takes one click. What cannot be undone always
+  takes two: "Delete for good", removing a color preset, Unpair and Revoke.
+- Deleted tasks, events and notes are removed for good after 30 days. Settings:
+  never, 7, 30 or 90 days, the same on all devices.

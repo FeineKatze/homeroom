@@ -36,13 +36,15 @@ export const app = $state<{
   due: Item[];
   /** Deleted tasks, events and single dates. */
   trash: Trashed[];
+  /** After how many days the trash is emptied; 0 for never. */
+  trashDays: number;
   /** Why the data could not be opened or read. */
   error?: AppError;
   /** A problem the backend reported that stays until the app restarts. */
   notice?: AppError;
   /** Why the last action failed, shown for a moment. */
   failed?: AppError;
-}>({ status: "loading", tasks: { items: [] as Item[], total: 0 }, events: { items: [] as Item[], total: 0 }, notes: [], deletedNotes: [], presets: [], reminders: remindersStored(), due: [], trash: [] });
+}>({ status: "loading", tasks: { items: [] as Item[], total: 0 }, events: { items: [] as Item[], total: 0 }, notes: [], deletedNotes: [], presets: [], reminders: remindersStored(), due: [], trash: [], trashDays: 30 });
 
 /** `YYYY-MM-DD`, in local time. */
 function day(offset: number): string {
@@ -99,7 +101,7 @@ export async function load() {
       app.error = status.error;
       return;
     }
-    const [snapshot, tasks, events, notes, deletedNotes, presets, due, trash] = await Promise.all([
+    const [snapshot, tasks, events, notes, deletedNotes, presets, due, trash, trashDays] = await Promise.all([
       api.commands.snapshot(),
       api.commands.listTasks(day(0), null, null, "all", 0, PAGE),
       api.commands.listEvents(day(0), day(EVENT_DAYS), 0, PAGE),
@@ -108,10 +110,11 @@ export async function load() {
       api.commands.listPresets(),
       api.commands.listTasks(day(0), day(-1), day(MAX_REMIND_DAYS), "open", 0, PAGE),
       api.commands.listTrash(),
+      api.commands.getTrashDays(),
     ]);
     // A newer load has started; its answer is the one that counts.
     if (mine !== latest) return;
-    Object.assign(app, { status: "ready", snapshot, tasks, events, notes, deletedNotes, presets, due: due.items, trash, error: undefined });
+    Object.assign(app, { status: "ready", snapshot, tasks, events, notes, deletedNotes, presets, due: due.items, trash, trashDays, error: undefined });
   } catch (e) {
     app.status = "failed";
     app.error = toAppError(e);

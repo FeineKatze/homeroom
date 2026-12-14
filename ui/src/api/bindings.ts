@@ -32,6 +32,9 @@ export const commands = {
 	restoreItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_item", { id }, options),
 	/** For good; only what is in "Recently deleted". */
 	purgeItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("purge_item", { id }, options),
+	/** In days; 0 for never. Shared by all devices. */
+	getTrashDays: (options?: InvokeOptions) => __TAURI_INVOKE<number>("get_trash_days", undefined, options),
+	setTrashDays: (days: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_trash_days", { days }, options),
 	listPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ColorPreset_Serialize[]>("list_presets", undefined, options),
 	/** Returns the new preset's id. */
 	addPreset: (name: string | null, color: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_preset", { name, color }, options),

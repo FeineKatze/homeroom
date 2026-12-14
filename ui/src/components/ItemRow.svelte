@@ -2,14 +2,10 @@
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
   import type { Item } from "../api";
-  import { deleting } from "../deleting.svelte";
   import { details } from "../format";
   import { act, closeEdit, edit, view } from "../state.svelte";
 
   let { item, kind }: { item: Item; kind: "task" | "event" } = $props();
-
-  /** The button clicked once, and waiting for the second click. */
-  let armed = $state<"delete" | "skip">();
 
   const line = $derived(details(item));
   const open = $derived(view.editing?.item.id === item.id && view.editing.item.date === item.date);
@@ -19,21 +15,14 @@
     void act((c) => (date ? c.setOccurrenceDone(id, date, done) : c.setTaskDone(id, done)));
   }
 
+  // Both can be undone from "Recently deleted", so one click is enough.
   function remove() {
-    if (deleting.twice && armed !== "delete") {
-      armed = "delete";
-      return;
-    }
     const { id } = item;
     if (view.editing?.item.id === id) closeEdit();
     void act((c) => (kind === "task" ? c.deleteTask(id) : c.deleteEvent(id)));
   }
 
   function skip() {
-    if (deleting.twice && armed !== "skip") {
-      armed = "skip";
-      return;
-    }
     const { id, date } = item;
     if (date) void act((c) => c.skipOccurrence(id, date));
   }
@@ -56,17 +45,13 @@
     {/if}
   </button>
   {#if item.date}
-    <button class="link" title={i18n.t.item.skipHint} onclick={skip} onblur={() => (armed = undefined)}
-      >{armed === "skip" ? i18n.t.item.sure : i18n.t.item.skip}</button
-    >
+    <button class="link" title={i18n.t.item.skipHint} onclick={skip}>{i18n.t.item.skip}</button>
   {/if}
   <button
     class="delete"
     aria-label={i18n.t.item.deleteLabel(item.title)}
     title={item.date ? i18n.t.item.deleteSeries : i18n.t.item.deleteHint}
-    onclick={remove}
-    onblur={() => (armed = undefined)}
-    >{armed === "delete" ? (item.date ? i18n.t.item.deleteAll : i18n.t.item.sure) : "✕"}</button
+    onclick={remove}>✕</button
   >
 </li>
 

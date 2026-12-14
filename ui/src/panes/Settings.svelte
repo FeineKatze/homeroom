@@ -3,7 +3,6 @@
   import type { DiscoveryMode } from "../api";
   import type { WeekStart } from "../calendar";
   import { calendar, chooseWeekStart, WEEK_STARTS } from "../calendarSettings.svelte";
-  import { chooseDeleting, deleting } from "../deleting.svelte";
   import { storeReminders } from "../reminders";
   import { chooseSelector, SELECTORS, timeSelector, type Selector } from "../timeSelector.svelte";
   import { act, app } from "../state.svelte";
@@ -53,9 +52,20 @@
 </label>
 <p class="muted">{i18n.t.reminders.explained}</p>
 <label>
-  <input type="checkbox" checked={deleting.twice} onchange={(e) => chooseDeleting(e.currentTarget.checked)} />
-  {i18n.t.settings.deleteTwice}
+  {i18n.t.trash.setting}
+  <select
+    value={app.trashDays}
+    onchange={(e) => {
+      const days = Number(e.currentTarget.value);
+      void act((c) => c.setTrashDays(days));
+    }}
+  >
+    {#each [0, 7, 30, 90] as days (days)}
+      <option value={days}>{days ? i18n.t.trash.days(days) : i18n.t.trash.never}</option>
+    {/each}
+  </select>
 </label>
+<p class="muted">{i18n.t.trash.shared}</p>
 <details>
   <summary>{i18n.t.settings.advanced}</summary>
   <label>
