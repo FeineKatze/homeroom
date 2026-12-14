@@ -16,7 +16,7 @@
   import { app, retry, start, view } from "./state.svelte";
 
   const left = [
-    { id: "manage", title: "Manage", hint: "Add and edit tasks and events", pane: Manage },
+    { id: "manage", title: "Manage", hint: "Add and edit tasks and events", pane: Manage, flush: true },
     { id: "calendar", title: "Calendar", hint: "Month view of tasks and events", pane: Calendar },
     { id: "webuntis", title: "WebUntis", hint: "Your school timetable", pane: WebUntis },
     { id: "notes", title: "Notes", hint: "Notes shared between your devices", pane: Notes, flush: true },

@@ -1,4 +1,5 @@
-<!-- The add form; while something is being edited, its form instead. -->
+<!-- The add forms, as in Layout.png; while something is being edited, its form
+     takes their place. -->
 <script lang="ts">
   import ItemForm from "../components/ItemForm.svelte";
   import Presets from "../components/Presets.svelte";
@@ -15,6 +16,7 @@
 </script>
 
 {#if view.editing}
+  <section>
   {#key view.editing}
     {@const { item, kind } = view.editing}
     <h2>Edit {kind}</h2>
@@ -31,15 +33,31 @@
       <ItemForm editing={view.editing} scope={scope ?? "all"} />
     {/if}
   {/key}
+  </section>
 {/if}
 
 <!-- Stays mounted, so that editing something does not empty a half filled form. -->
 <div hidden={!!view.editing}>
-  <ItemForm />
-  <Presets />
+  <section>
+    <h2>Tasks</h2>
+    <ItemForm adds="task" />
+  </section>
+  <section>
+    <h2>Events</h2>
+    <ItemForm adds="event" />
+  </section>
+  <section>
+    <Presets />
+  </section>
 </div>
 
 <style>
+  section {
+    padding: var(--space-3) var(--space-4);
+  }
+  section + section {
+    border-top: 2px solid var(--color-border);
+  }
   h2,
   p {
     margin-bottom: var(--space-2);
@@ -48,13 +66,5 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-  }
-  div[hidden] {
-    display: none;
-  }
-  div:not(.choice) {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-5);
   }
 </style>

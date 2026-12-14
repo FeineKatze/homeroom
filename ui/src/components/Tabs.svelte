@@ -114,7 +114,8 @@
     padding: var(--space-4);
   }
   .pane.flush {
-    overflow: hidden;
+    /* A pane that does not scroll parts of itself scrolls as a whole. */
+    overflow: auto;
     padding: 0;
   }
 </style>

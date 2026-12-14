@@ -1,6 +1,7 @@
 # UI design decisions
 
-Agreed before building. The sketch is `Layout.png`.
+Agreed before building. The sketch is `Layout.png`: **check it before laying out
+anything**, and follow its arrangement.
 
 ## Layout (desktop)
 

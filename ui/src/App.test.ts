@@ -200,49 +200,58 @@ async function manage() {
   controls.latency(0);
   render(App);
   const pane = within(await screen.findByRole("tabpanel", { name: "Manage" }));
-  const set = (label: string, value: string) => fireEvent.input(pane.getByRole("textbox", { name: label }), { target: { value } });
-  const click = (name: string | RegExp) => fireEvent.click(pane.getByRole("button", { name }));
+  const form = (name: string) => within(pane.getByRole("form", { name }));
   const today = new Date().toLocaleDateString("sv");
-  const date = (label: string, value: string) => fireEvent.input(pane.getByLabelText(label), { target: { value } });
   /** A row in the lists on the right. */
   const row = async (title: RegExp) =>
     (await within(screen.getByRole("tabpanel", { name: "Tasks/Events" })).findAllByRole("button", { name: title }))
       .find((b) => b.title === "Edit")!;
-  return { pane, set, click, date, today, row };
+  /** The controls of one form. */
+  const use = (name: string) => {
+    const set = (label: string, value: string) => fireEvent.input(form(name).getByLabelText(label), { target: { value } });
+    const click = (button: string) => fireEvent.click(form(name).getByRole("button", { name: button }));
+    const title = () => form(name).getByRole("textbox", { name: "Title" }) as HTMLInputElement;
+    return { set, date: set, click, title };
+  };
+  return { pane, form, use, today, row };
 }
 
 test("adding a task, then editing only what changed", async () => {
-  const { pane, set, click, date, today, row } = await manage();
-  await set("Title", "Bring the atlas");
-  await date("Due date", today);
-  await set("Due time", "25");
-  await click("Add task");
+  const { pane, use, today, row } = await manage();
+  const add = use("Add task");
+  await add.set("Title", "Bring the atlas");
+  await add.date("Due date", today);
+  await add.set("Due time", "25");
+  await add.click("Add");
   expect((await pane.findByRole("alert")).textContent).toContain("HH:MM");
-  await set("Due time", "915");
-  await click("Add task");
-  await waitFor(() => expect((pane.getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe(""));
+  await add.set("Due time", "915");
+  await add.click("Add");
+  await waitFor(() => expect(add.title().value).toBe(""));
 
-  await set("Title", "half typed");
+  await add.set("Title", "half typed");
   await fireEvent.click(await row(/Bring the atlas/));
-  const title = pane.getByRole("textbox", { name: "Title" }) as HTMLInputElement;
-  await waitFor(() => expect(title.value).toBe("Bring the atlas"));
+  const edit = use("Edit task");
+  await waitFor(() => expect(edit.title().value).toBe("Bring the atlas"));
   expect((pane.getByRole("textbox", { name: "Due time" }) as HTMLInputElement).value).toBe("09:15");
   const spy = vi.spyOn(api.commands, "updateTask");
-  await set("Title", "Bring the big atlas");
-  await click("Save");
+  await edit.set("Title", "Bring the big atlas");
+  await edit.click("Save");
   expect(await row(/big atlas/)).toBeTruthy();
   expect(spy.mock.calls[0]!.slice(1)).toEqual(["Bring the big atlas", null, null, null, null, null]);
   // The half filled add form is still there.
-  expect((pane.getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe("half typed");
+  expect(add.title().value).toBe("half typed");
 });
 
 test("a repeating event asks which dates to change", async () => {
-  const { pane, set, click, date, today, row } = await manage();
-  await click("Event");
-  await set("Title", "Choir");
-  await date("Start date", today);
-  await fireEvent.change(pane.getByRole("combobox"), { target: { value: "FREQ=WEEKLY" } });
-  await click("Add event");
+  const { pane, form, use, today, row } = await manage();
+  const add = use("Add event");
+  await add.set("Title", "Choir");
+  await add.date("Start date", today);
+  await fireEvent.change(form("Add event").getByRole("combobox"), { target: { value: "FREQ=WEEKLY" } });
+  await add.click("Add");
+  const edit = use("Edit event");
+  const click = (name: string) => fireEvent.click(pane.getByRole("button", { name }));
+  const title = () => edit.title();
 
   const rows = async () => {
     await row(/choir/i);
@@ -251,17 +260,16 @@ test("a repeating event asks which dates to change", async () => {
   const count = (await rows()).length;
   await fireEvent.click((await rows())[1]!);
   await click("Only this date");
-  const title = () => pane.getByRole("textbox", { name: "Title" }) as HTMLInputElement;
   await waitFor(() => expect(title().value).toBe("Choir"));
-  await set("Title", "Choir concert");
-  await click("Save");
+  await edit.set("Title", "Choir concert");
+  await edit.click("Save");
   await waitFor(async () => expect((await rows()).filter((b) => b.textContent!.includes("concert")).length).toBe(1));
 
   await fireEvent.click((await rows())[0]!);
   await click("All dates");
   await waitFor(() => expect(title().value).toBe("Choir"));
-  expect(pane.queryByRole("combobox")).toBeNull();
-  await set("Title", "School choir");
-  await click("Save");
+  expect(form("Edit event").queryByRole("combobox")).toBeNull();
+  await edit.set("Title", "School choir");
+  await edit.click("Save");
   await waitFor(async () => expect((await rows()).filter((b) => b.textContent!.includes("School choir")).length).toBe(count - 1));
 });

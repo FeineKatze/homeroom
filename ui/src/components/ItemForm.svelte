@@ -8,13 +8,17 @@
   import { act, app, view, type Editing } from "../state.svelte";
   import ColorPicker from "./ColorPicker.svelte";
 
-  let { editing, scope = "all" }: { editing?: Editing; scope?: "date" | "all" } = $props();
+  let {
+    editing,
+    scope = "all",
+    adds = "task",
+  }: { editing?: Editing; scope?: "date" | "all"; adds?: "task" | "event" } = $props();
 
   // Fixed for the life of the form: another item gets a form of its own.
   const target = untrack(() => editing);
   const oneDate = untrack(() => scope) === "date";
 
-  let kind = $state<"task" | "event">(target?.kind ?? "task");
+  const kind = target?.kind ?? untrack(() => adds);
   let rrule = $state("");
   let fields = $state<Fields>(emptyFields());
   /** What the form was filled with: only what differs from it is sent. */
@@ -112,53 +116,58 @@
   }
 </script>
 
-<form onsubmit={submit} novalidate aria-label={target ? "Edit" : "Add"}>
-  {#if !target}
-    <div class="row" role="group" aria-label="What to add">
-      <button type="button" aria-pressed={kind === "task"} onclick={() => (kind = "task")}>Task</button>
-      <button type="button" aria-pressed={kind === "event"} onclick={() => (kind = "event")}>Event</button>
-    </div>
-  {/if}
+{#snippet when(label: string, names: [string, string], end: boolean)}
+  <div class="when">
+    <span>{label}</span>
+    {#if end}
+      <input type="date" bind:value={fields.endDate} aria-label={names[0]} />
+      <input class="time" bind:value={fields.endTime} placeholder="HH:MM" aria-label={names[1]} />
+    {:else}
+      <input type="date" bind:value={fields.date} onchange={startMoved} aria-label={names[0]} />
+      <input class="time" bind:value={fields.time} placeholder="HH:MM" aria-label={names[1]} />
+    {/if}
+  </div>
+{/snippet}
 
-  <input bind:value={fields.title} placeholder="Title" aria-label="Title" disabled={!ready} />
-
+<!-- Arranged as in Layout.png. -->
+<form onsubmit={submit} novalidate aria-label="{target ? 'Edit' : 'Add'} {kind}">
   <div class="row">
-    <span class="label">{kind === "task" ? "Due" : "From"}</span>
-    <input type="date" bind:value={fields.date} onchange={startMoved} aria-label={kind === "task" ? "Due date" : "Start date"} />
-    <input class="time" bind:value={fields.time} placeholder="HH:MM" aria-label={kind === "task" ? "Due time" : "Start time"} />
+    <input
+      class="title"
+      bind:value={fields.title}
+      placeholder={kind === "task" ? "New task / title" : "New event"}
+      aria-label="Title"
+      disabled={!ready}
+    />
+    {#if kind === "task"}{@render when("Due", ["Due date", "Due time"], false)}{/if}
   </div>
   {#if kind === "event"}
     <div class="row">
-      <span class="label">To</span>
-      <input type="date" bind:value={fields.endDate} aria-label="End date" />
-      <input class="time" bind:value={fields.endTime} placeholder="HH:MM" aria-label="End time" />
+      {@render when("From", ["Start date", "Start time"], false)}
+      {@render when("To", ["End date", "End time"], true)}
     </div>
   {/if}
 
-  {#if !target}
-    <label class="row">
-      <span class="label">Repeat</span>
-      <select bind:value={rrule}>
+  <textarea bind:value={fields.description} rows="2" placeholder="Description" aria-label="Description" disabled={!ready}></textarea>
+
+  {#if target && rrule && !oneDate}
+    <p class="muted">The repeat rule of a series cannot be changed.</p>
+  {/if}
+  {#if problem}<p role="alert">{problem}</p>{/if}
+
+  <div class="row">
+    <div class="color"><ColorPicker color={fields.color} preset={fields.preset} align="left" onpick={pick} /></div>
+    {#if !target}
+      <select bind:value={rrule} aria-label="Repeat">
         <option value="">Once</option>
         <option value="FREQ=DAILY">Daily</option>
         <option value="FREQ=WEEKLY">Weekly</option>
         <option value="FREQ=MONTHLY">Monthly</option>
         <option value="FREQ=YEARLY">Yearly</option>
       </select>
-    </label>
-  {:else if rrule && !oneDate}
-    <p class="muted">The repeat rule of a series cannot be changed.</p>
-  {/if}
-
-  <textarea bind:value={fields.description} rows="3" placeholder="Description" aria-label="Description" disabled={!ready}></textarea>
-
-  {#if problem}<p role="alert">{problem}</p>{/if}
-
-  <div class="row">
-    <ColorPicker color={fields.color} preset={fields.preset} align="left" onpick={pick} />
-    <span class="space"></span>
+    {/if}
     {#if target}<button type="button" onclick={() => (view.editing = undefined)}>Cancel</button>{/if}
-    <button disabled={!ready}>{target ? "Save" : kind === "task" ? "Add task" : "Add event"}</button>
+    <button class="submit" disabled={!ready}>{target ? "Save" : "Add"}</button>
   </div>
 </form>
 
@@ -166,29 +175,48 @@
   form {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
-  .row {
+  .row,
+  .when {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
   }
-  .label {
-    min-width: 3.5rem;
+  .row {
+    flex-wrap: wrap;
+  }
+  .title {
+    flex: 1;
+    min-width: 10rem;
+  }
+  .row > .title:only-child {
+    width: 100%;
+  }
+  .when {
+    flex: 1;
+  }
+  .row > .title + .when {
+    flex: none;
+  }
+  input[type="date"] {
+    flex: 1;
+    min-width: 8.5em;
   }
   .time {
-    width: 6em;
+    width: 5.5em;
   }
   textarea {
     resize: vertical;
   }
-  .space {
+  .color {
     flex: 1;
   }
-  [aria-pressed="true"] {
-    border-color: var(--color-accent);
-    font-weight: 600;
+  .color :global(.picker > button) {
+    width: 100%;
+  }
+  .submit {
+    min-width: 5rem;
   }
   [role="alert"] {
     color: var(--color-danger);
