@@ -1,7 +1,7 @@
 <!-- A preset, a color of one's own, or none. -->
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
-  import { act, app } from "../state.svelte";
+  import { app, attempt } from "../state.svelte";
 
   let {
     color,
@@ -19,6 +19,7 @@
 
   let open = $state(false);
   let name = $state("");
+  let problem = $state("");
   let root = $state<HTMLElement>();
 
   /** Pressing or tabbing to anything else puts the choices away. */
@@ -36,10 +37,11 @@
   async function keep(event: SubmitEvent) {
     event.preventDefault();
     const [as, shown] = [name.trim() || null, color];
+    let id: string | undefined;
+    problem = (await attempt(async (c) => (id = await c.addPreset(as, shown)))) ?? "";
+    if (problem) return;
     name = "";
     open = false;
-    let id: string | undefined;
-    await act(async (c) => (id = await c.addPreset(as, shown)));
     if (id) onpick(null, id);
   }
 </script>
@@ -82,6 +84,7 @@
           <input bind:value={name} placeholder={i18n.t.common.nameOptional} aria-label={i18n.t.color.presetName} />
           <button>{i18n.t.color.saveAsPreset}</button>
         </form>
+        {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
       {/if}
     </div>
   {/if}

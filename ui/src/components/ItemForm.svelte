@@ -9,17 +9,20 @@
   import {
     emptyFields,
     fieldsOf,
+    fromReminder,
     joinWhen,
     NO_COLOR,
-    reminderChoices,
     ruleChoice,
     shiftDate,
     timeZone,
     type Fields,
+    type Reminder,
   } from "../itemForm";
-  import { act, app, view, type Editing } from "../state.svelte";
+  import { app, attempt, view, type Editing } from "../state.svelte";
   import ColorPicker from "./ColorPicker.svelte";
   import DateField from "./DateField.svelte";
+  import ReminderFields from "./ReminderFields.svelte";
+  import TimeField from "./TimeField.svelte";
 
   let {
     editing,
@@ -42,7 +45,7 @@
 
   function fill(next: Fields) {
     initial = next;
-    fields = { ...next };
+    fields = { ...next, remind: { ...next.remind } };
     startDate = next.date;
     ready = true;
   }
@@ -72,9 +75,8 @@
   });
 
   const allDay = $derived(!fields.time.trim());
-  const reminders = $derived(reminderChoices(allDay));
-  /** A choice made for a timed event means nothing for an all-day one. */
-  const remind = $derived(["", "off", ...reminders].includes(fields.remind) ? fields.remind : "");
+  /** Nothing without a date can be reminded of. */
+  const dated = $derived(!!fields.date.trim());
   const known = ["", "FREQ=DAILY", "FREQ=WEEKLY", "FREQ=MONTHLY", "FREQ=YEARLY"];
 
   function startMoved() {
@@ -104,13 +106,22 @@
     event.preventDefault();
     problem = "";
     let start: string, end: string, before: [string, string];
+    let reminder: string | null = null;
     try {
+      if (!fields.title.trim()) throw new Error(i18n.t.form.needsTitle);
       start = joinWhen(fields.date, fields.time, kind === "task" ? i18n.t.form.due : i18n.t.form.start);
       end = kind === "event" ? joinWhen(fields.endDate, fields.endTime, i18n.t.form.end) : "";
       if (kind === "event" && !start) throw new Error(i18n.t.form.eventNeedsDate);
       if (end && start.includes("T") !== end.includes("T")) throw new Error(i18n.t.form.mixedTimes);
       if (oneDate && !start) throw new Error(i18n.t.form.oneDateNeedsDate);
       before = [joinWhen(initial.date, initial.time, ""), joinWhen(initial.endDate, initial.endTime, "")];
+      if (!oneDate && start) {
+        const timed = start.includes("T");
+        const chosen = fromReminder(fields.remind, !timed);
+        if (chosen === null) throw new Error(i18n.t.form.badReminder);
+        const stored = target ? fromReminder(initial.remind, !initial.time) : "";
+        if (chosen !== stored) reminder = chosen;
+      }
     } catch (e) {
       problem = (e as Error).message;
       return;
@@ -123,16 +134,15 @@
     const tz = moved ? timeZone() : null;
     let done = false;
     const rrule = fields.rrule;
-    const reminder = kind === "event" && !oneDate && remind !== initial.remind ? remind : null;
 
-    await act(async (c) => {
+    const failed = await attempt(async (c) => {
       if (!target) {
         const rest = [color, description || null, preset] as const;
-        if (kind === "task") await c.addTask(title, start || null, rrule || null, timeZone(), ...rest);
-        else {
-          const id = await c.addEvent(title, start, end || null, rrule || null, timeZone(), ...rest);
-          if (reminder !== null) await c.setReminder(id, reminder);
-        }
+        const id =
+          kind === "task"
+            ? await c.addTask(title, start || null, rrule || null, timeZone(), ...rest)
+            : await c.addEvent(title, start, end || null, rrule || null, timeZone(), ...rest);
+        if (reminder !== null) await c.setReminder(id, reminder);
       } else {
         const { id, date } = target.item;
         const name = changed(title, initial.title);
@@ -147,6 +157,7 @@
       done = true;
     });
 
+    problem = failed ?? "";
     if (!done) return;
     if (target) view.editing = undefined;
     else {
@@ -160,10 +171,10 @@
     <span>{label}</span>
     {#if end}
       <DateField bind:value={fields.endDate} label={names[0]} />
-      <input class="time" bind:value={fields.endTime} placeholder={i18n.t.form.time} aria-label={names[1]} />
+      <TimeField bind:value={fields.endTime} label={names[1]} />
     {:else}
       <DateField bind:value={fields.date} label={names[0]} onchange={startMoved} />
-      <input class="time" bind:value={fields.time} placeholder={i18n.t.form.time} aria-label={names[1]} />
+      <TimeField bind:value={fields.time} label={names[1]} />
     {/if}
   </div>
 {/snippet}
@@ -189,12 +200,17 @@
     </div>
   {/if}
 
+  {#if problem}<p role="alert">{problem}</p>{/if}
+
   <textarea bind:this={description} bind:value={fields.description} rows="2" placeholder={i18n.t.form.description} aria-label={i18n.t.form.description} disabled={!ready}></textarea>
 
   {#if target?.item.date && fields.rrule !== initial.rrule}
     <p class="muted">{i18n.t.form.ruleFrom(showDate(target.item.date))}</p>
   {/if}
-  {#if problem}<p role="alert">{problem}</p>{/if}
+
+  {#if !oneDate && dated && fields.remind.choice === "custom"}
+    <ReminderFields bind:reminder={fields.remind} {allDay} />
+  {/if}
 
   <div class="row">
     <div class="color"><ColorPicker color={fields.color} preset={fields.preset} align="left" onpick={pick} /></div>
@@ -206,18 +222,18 @@
       <option value="FREQ=YEARLY">{i18n.t.repeat.yearly}</option>
       {#if !known.includes(fields.rrule)}<option value={fields.rrule}>{fields.rrule}</option>{/if}
     </select>
-    {#if kind === "event" && !oneDate}
+    {#if !oneDate}
       <select
-        value={remind}
-        onchange={(e) => (fields.remind = e.currentTarget.value)}
+        value={fields.remind.choice}
+        onchange={(e) => (fields.remind.choice = e.currentTarget.value as Reminder["choice"])}
         aria-label={i18n.t.remind.label}
-        disabled={!ready}
+        title={dated ? undefined : i18n.t.remind.needsDate}
+        disabled={!ready || !dated}
       >
         <option value="">{allDay ? i18n.t.remind.standardDay : i18n.t.remind.standard}</option>
         <option value="off">{i18n.t.remind.off}</option>
-        {#each reminders as minutes (minutes)}
-          <option value={minutes}>{i18n.t.remind.before[minutes as keyof typeof i18n.t.remind.before]}</option>
-        {/each}
+        <option value="day">{i18n.t.remind.dayBefore}</option>
+        <option value="custom">{i18n.t.remind.customChoice}</option>
       </select>
     {/if}
     {#if target}<button type="button" onclick={() => (view.editing = undefined)}>{i18n.t.common.cancel}</button>{/if}
@@ -252,9 +268,6 @@
   }
   .row > .title + .when {
     flex: none;
-  }
-  .time {
-    width: 5.5em;
   }
   textarea {
     flex: none;

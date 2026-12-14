@@ -338,7 +338,7 @@ pub(crate) fn task_series(task: &Task) -> Option<Series<'_>> {
         color: &task.color,
         preset: task.preset.as_deref(),
         description: task.description.as_deref(),
-        remind: None,
+        remind: task.remind.as_deref(),
     })
 }
 
@@ -364,6 +364,7 @@ pub(crate) fn single_task(task: &Task) -> Item {
         color: task.color.clone(),
         preset: task.preset.clone(),
         description: task.description.clone(),
+        remind: task.remind.clone(),
         ..one_off(&task.id, &task.title, task.due.clone())
     }
 }

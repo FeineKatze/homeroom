@@ -161,7 +161,7 @@ function item(
     ...paint(record),
     description: record.description,
     changed: false,
-    remind: "remind" in record ? record.remind : null,
+    remind: record.remind,
     ...fields,
   };
 }
@@ -601,9 +601,10 @@ const handlers = {
     checkRule(rrule);
     if (rrule && !due) throw appError("date_required", "a repeating task needs a date");
     const extra = details(color, preset, description);
-    state.tasks.push(Object.assign(data.newTask(title.trim(), due ? parseWhen(due) : null, rrule || null), extra));
+    const added = Object.assign(data.newTask(title.trim(), due ? parseWhen(due) : null, rrule || null), extra);
+    state.tasks.push(added);
     changed();
-    return null;
+    return added.id;
   },
   async addEvent(
     title: string,
@@ -738,9 +739,9 @@ const handlers = {
     return next.id;
   },
   async setReminder(id: string, remind: string) {
-    const event = state.events.find((e) => e.id === id);
-    if (!event) throw appError("not_found", `nothing with id ${id}`);
-    event.remind = remind || null;
+    const record = [...state.tasks, ...state.events].find((r) => r.id === id);
+    if (!record) throw appError("not_found", `nothing with id ${id}`);
+    record.remind = remind || null;
     changed();
     return null;
   },
@@ -767,7 +768,7 @@ const handlers = {
       done: task?.done ?? false,
       ...paint(record),
       description: record.description,
-      remind: event?.remind ?? null,
+      remind: record.remind,
     };
   },
   async updateTask(

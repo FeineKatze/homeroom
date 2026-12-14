@@ -365,7 +365,7 @@ test("mixed times are refused, and a reminder shows only when turned on", async 
   await add.set("End date", "");
   await add.set("End time", "");
   // 08:00 the day before an all-day event today is past, whatever the time.
-  await fireEvent.change(form("Add event").getByRole("combobox", { name: "Reminder" }), { target: { value: "960" } });
+  await fireEvent.change(form("Add event").getByRole("combobox", { name: "Reminder" }), { target: { value: "day" } });
   await add.click("Add");
   await waitFor(() => expect(add.title().value).toBe(""));
   expect(screen.queryByText(/Reminder: Exam/)).toBeNull();
@@ -373,4 +373,30 @@ test("mixed times are refused, and a reminder shows only when turned on", async 
   await fireEvent.click(screen.getByRole("checkbox", { name: "Reminders" }));
   expect(await screen.findByText(/Reminder: Exam/)).toBeTruthy();
   localStorage.removeItem("reminders");
+});
+
+test("a task takes a custom reminder, and errors show in the form", async () => {
+  const { pane, form, use, today } = await manage();
+  const add = use("Add task");
+  const reminder = () => form("Add task").getByRole("combobox", { name: "Reminder" }) as HTMLSelectElement;
+  await add.click("Add");
+  expect((await pane.findByRole("alert")).textContent).toContain("title");
+  await add.set("Title", "Essay");
+  expect(reminder().disabled).toBe(true);
+  await add.date("Due date", today);
+  await fireEvent.change(reminder(), { target: { value: "custom" } });
+  await fireEvent.input(form("Add task").getByLabelText("Reminder time"), { target: { value: "" } });
+  await add.click("Add");
+  expect((await pane.findByRole("alert")).textContent).toContain("Reminder");
+
+  const time = form("Add task").getByLabelText("Reminder time") as HTMLInputElement;
+  await fireEvent.input(time, { target: { value: "17" }, inputType: "insertText" });
+  expect(time.value).toBe("17:");
+  await fireEvent.blur(time);
+  expect(time.value).toBe("17:00");
+  const spy = vi.spyOn(api.commands, "setReminder");
+  await add.click("Add");
+  await waitFor(() => expect(add.title().value).toBe(""));
+  expect(spy.mock.calls[0]![1]).toBe("d0@17:00");
+  spy.mockRestore();
 });

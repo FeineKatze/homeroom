@@ -298,10 +298,11 @@ that has `date` afterwards. Errors: `not_found`, `invalid_rrule`,
 
 #### `set_reminder({ id, remind }) → void`
 
-Events only. `""`: the standard time (15 minutes before, or 08:00 for an all-day
-event). `"off"`: none. Otherwise minutes before the start, negative for after it
-(`"-480"` is 08:00 on an all-day event). Items carry it as `remind`, `null` for
-standard. Errors: `not_found`, `invalid_input`.
+Tasks and events. `""`: the standard time (15 minutes before, or 08:00 on the
+day for one without a time). `"off"`: none. Minutes before it is due or starts,
+negative for after it (`"-480"`). `"d2@18:00"`: at 18:00, 2 days before. Items
+carry it as `remind`, `null` for standard. `add_task` returns the new task's id.
+Errors: `not_found`, `invalid_input`.
 
 #### `set_task_done({ id, done: boolean }) → void`
 

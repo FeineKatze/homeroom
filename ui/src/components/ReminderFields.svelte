@@ -1,0 +1,46 @@
+<!-- When exactly to remind: so many days before, at a time or hours before. -->
+<script lang="ts">
+  import { i18n } from "../i18n/index.svelte";
+  import { MAX_REMIND_DAYS, type Reminder } from "../itemForm";
+  import TimeField from "./TimeField.svelte";
+
+  let { reminder = $bindable(), allDay }: { reminder: Reminder; allDay: boolean } = $props();
+</script>
+
+<div role="group" aria-label={i18n.t.remind.custom}>
+  <input
+    class="number"
+    type="number"
+    min="0"
+    max={MAX_REMIND_DAYS}
+    bind:value={() => reminder.days, (v) => (reminder.days = String(v ?? ""))}
+    aria-label={i18n.t.remind.days}
+  />
+  <span>{i18n.t.remind.daysBefore}</span>
+  {#if !allDay}
+    <select bind:value={reminder.mode} aria-label={i18n.t.remind.mode}>
+      <option value="at">{i18n.t.remind.at}</option>
+      <option value="hours">{i18n.t.remind.and}</option>
+    </select>
+  {:else}
+    <span>{i18n.t.remind.at}</span>
+  {/if}
+  {#if reminder.mode === "at" || allDay}
+    <TimeField bind:value={reminder.time} label={i18n.t.remind.time} />
+  {:else}
+    <input class="number" inputmode="decimal" bind:value={reminder.hours} aria-label={i18n.t.remind.hours} />
+    <span>{i18n.t.remind.hoursBefore}</span>
+  {/if}
+</div>
+
+<style>
+  div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .number {
+    width: 5em;
+  }
+</style>

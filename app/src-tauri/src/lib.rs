@@ -398,7 +398,7 @@ fn add_task(
     color: Option<String>,
     description: Option<String>,
     preset: Option<String>,
-) -> Result<(), AppError> {
+) -> Result<String, AppError> {
     let running = state.running()?;
     let title = title.trim();
     if title.is_empty() {
@@ -419,7 +419,7 @@ fn add_task(
             due,
             rrule: rrule.as_deref().filter(|r| !r.is_empty()),
         })
-        .map(drop)
+        .map(|task| task.id)
         .map_err(text)
 }
 

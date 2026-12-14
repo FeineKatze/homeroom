@@ -5,19 +5,35 @@ import type { Item } from "./api";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
-/** Before a timed event, and 08:00 of an all-day one. */
+/** Before something with a time, and 08:00 on the day of one without. */
 const STANDARD = { timed: 15, allDay: -8 * 60 };
-/** How long after a timed event began it is still worth saying. */
+/** How long after its time it is still worth saying. */
 const LATE = 15 * MINUTE;
 
-/** The events to remind of at `now`. */
-export function dueReminders(events: Item[], now: number): Item[] {
-  return events.filter((event) => {
-    const start = event.when;
-    if (!start || event.remind === "off") return false;
-    const minutes = event.remind ? Number(event.remind) : start.all_day ? STANDARD.allDay : STANDARD.timed;
+/** When to remind of something, or `null` for never. */
+function remindAt(start: NonNullable<Item["when"]>, remind: string | null): number | null {
+  if (remind === "off") return null;
+  const at = /^d(\d+)@(\d\d):(\d\d)$/.exec(remind ?? "");
+  if (at) {
+    // A date without a time stays the same date in every zone.
+    const zone = start.all_day ? { timeZone: start.tz } : {};
+    const day = new Date(`${new Date(start.utc_ms).toLocaleDateString("sv", zone)}T00:00`);
+    day.setDate(day.getDate() - Number(at[1]));
+    day.setHours(Number(at[2]), Number(at[3]));
+    return day.getTime();
+  }
+  const minutes = remind ? Number(remind) : start.all_day ? STANDARD.allDay : STANDARD.timed;
+  return start.utc_ms - minutes * MINUTE;
+}
+
+/** The tasks and events to remind of at `now`. */
+export function dueReminders(items: Item[], now: number): Item[] {
+  return items.filter((item) => {
+    const start = item.when;
+    if (!start || item.done) return false;
+    const from = remindAt(start, item.remind);
     const until = start.utc_ms + (start.all_day ? DAY : LATE);
-    return now >= start.utc_ms - minutes * MINUTE && now < until;
+    return from !== null && now >= from && now < until;
   });
 }
 

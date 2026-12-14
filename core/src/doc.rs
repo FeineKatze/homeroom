@@ -50,7 +50,8 @@ const SCHEMA_KEY: &str = "schema_version";
 /// * 7: color presets, and color and description per date of a series.
 /// * 8: notes.
 /// * 9: reminder times, and series split by a change of their rule.
-pub const SCHEMA_VERSION: u32 = 9;
+/// * 10: reminders of tasks, and reminders at a time of day.
+pub const SCHEMA_VERSION: u32 = 10;
 
 /// What a task or event without a color of its own reads as: a neutral gray.
 pub const DEFAULT_COLOR: &str = "#808080";
@@ -70,6 +71,9 @@ pub struct Task {
     pub description: Option<String>,
     /// The preset the color comes from.
     pub preset: Option<String>,
+    /// See [`TaskDoc::set_reminder`].
+    #[serde(default)]
+    pub remind: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,7 +158,7 @@ pub struct StoredItem {
     pub description: Option<String>,
     /// The preset the color comes from.
     pub preset: Option<String>,
-    /// When to remind of an event; `None` for the standard time.
+    /// When to remind of it; `None` for the standard time.
     pub remind: Option<String>,
 }
 
@@ -331,6 +335,7 @@ impl TaskDoc {
             color,
             preset,
             description: description.map(Into::into),
+            remind: None,
             created_at: now,
             updated_at: now,
         })
@@ -533,7 +538,7 @@ impl TaskDoc {
                 color: task.color,
                 preset: task.preset,
                 description: task.description,
-                remind: None,
+                remind: task.remind,
             });
         }
         let event = self.events().into_iter().find(|e| e.id == id);
@@ -853,6 +858,7 @@ impl TaskDoc {
                     color,
                     preset,
                     description: self.string(&obj, "description"),
+                    remind: self.string(&obj, "remind"),
                     created_at: self.timestamp(&obj, "created_at"),
                     updated_at: self.timestamp(&obj, "updated_at"),
                 })

@@ -12,6 +12,8 @@ import {
   type Snapshot,
 } from "./api";
 import { useLocale } from "./format";
+import { i18n } from "./i18n/index.svelte";
+import { MAX_REMIND_DAYS } from "./itemForm";
 import { remindersStored } from "./reminders";
 
 /** How far ahead the event list looks. */
@@ -27,15 +29,17 @@ export const app = $state<{
   notes: NoteInfo[];
   deletedNotes: NoteInfo[];
   presets: ColorPreset[];
-  /** Whether this device reminds of events. */
+  /** Whether this device reminds of tasks and events. */
   reminders: boolean;
+  /** Open tasks with a date, as far ahead as a reminder can reach. */
+  due: Item[];
   /** Why the data could not be opened or read. */
   error?: AppError;
   /** A problem the backend reported that stays until the app restarts. */
   notice?: AppError;
   /** Why the last action failed, shown for a moment. */
   failed?: AppError;
-}>({ status: "loading", tasks: { items: [] as Item[], total: 0 }, events: { items: [] as Item[], total: 0 }, notes: [], deletedNotes: [], presets: [], reminders: remindersStored() });
+}>({ status: "loading", tasks: { items: [] as Item[], total: 0 }, events: { items: [] as Item[], total: 0 }, notes: [], deletedNotes: [], presets: [], reminders: remindersStored(), due: [] });
 
 /** `YYYY-MM-DD`, in local time. */
 function day(offset: number): string {
@@ -71,17 +75,18 @@ export async function load() {
       app.error = status.error;
       return;
     }
-    const [snapshot, tasks, events, notes, deletedNotes, presets] = await Promise.all([
+    const [snapshot, tasks, events, notes, deletedNotes, presets, due] = await Promise.all([
       api.commands.snapshot(),
       api.commands.listTasks(day(0), null, null, "all", 0, PAGE),
       api.commands.listEvents(day(0), day(EVENT_DAYS), 0, PAGE),
       api.commands.listNotes(false),
       api.commands.listNotes(true),
       api.commands.listPresets(),
+      api.commands.listTasks(day(0), day(-1), day(MAX_REMIND_DAYS), "open", 0, PAGE),
     ]);
     // A newer load has started; its answer is the one that counts.
     if (mine !== latest) return;
-    Object.assign(app, { status: "ready", snapshot, tasks, events, notes, deletedNotes, presets, error: undefined });
+    Object.assign(app, { status: "ready", snapshot, tasks, events, notes, deletedNotes, presets, due: due.items, error: undefined });
   } catch (e) {
     app.status = "failed";
     app.error = toAppError(e);
@@ -101,6 +106,20 @@ export async function act(action: (commands: Commands) => Promise<unknown>) {
     forget = setTimeout(() => (app.failed = undefined), 8000);
   }
   await load();
+}
+
+/** Like [`act`], for a form that says itself why it did not work: returns the
+    reason instead of showing it across the top. */
+export async function attempt(action: (commands: Commands) => Promise<unknown>): Promise<string | undefined> {
+  let failed: AppError | undefined;
+  try {
+    await action(api.commands);
+  } catch (e) {
+    failed = toAppError(e);
+  }
+  await load();
+  if (!failed) return;
+  return (i18n.t.errors as Partial<Record<string, string>>)[failed.code] ?? failed.message;
 }
 
 export async function retry() {

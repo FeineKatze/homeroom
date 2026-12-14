@@ -34,7 +34,7 @@ export const commands = {
 	updatePreset: (id: string, name: string | null, color: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_preset", { id, name, color }, options),
 	deletePreset: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_preset", { id }, options),
 	/** `due` is wall-clock time in zone `tz`, as the date and time inputs give it. */
-	addTask: (title: string, due: string | null, rrule: string | null, tz: string, color: string | null, description: string | null, preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_task", { title, due, rrule, tz, color, description, preset }, options),
+	addTask: (title: string, due: string | null, rrule: string | null, tz: string, color: string | null, description: string | null, preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_task", { title, due, rrule, tz, color, description, preset }, options),
 	addEvent: (title: string, start: string, end: string | null, rrule: string | null, tz: string, color: string | null, description: string | null, preset: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("add_event", { title, start, end, rrule, tz, color, description, preset }, options),
 	deleteEvent: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_event", { id }, options),
 	setTaskDone: (id: string, done: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_done", { id, done }, options),
@@ -481,7 +481,7 @@ export type StoredItem_Deserialize = {
 	description?: string | null,
 	/**  The preset the color comes from. */
 	preset?: string | null,
-	/**  When to remind of an event; `None` for the standard time. */
+	/**  When to remind of it; `None` for the standard time. */
 	remind?: string | null,
 };
 
@@ -501,7 +501,7 @@ export type StoredItem_Serialize = {
 	description: string | null,
 	/**  The preset the color comes from. */
 	preset: string | null,
-	/**  When to remind of an event; `None` for the standard time. */
+	/**  When to remind of it; `None` for the standard time. */
 	remind: string | null,
 };
 

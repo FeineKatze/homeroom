@@ -7,6 +7,58 @@ import { datePlaceholder } from "./format";
 /** What an item without a color of its own has. */
 export const NO_COLOR = "#808080";
 
+/** The reminder as the form shows it. */
+export interface Reminder {
+  choice: "" | "off" | "day" | "custom";
+  /** The rest is only for a custom one. */
+  days: string;
+  mode: "at" | "hours";
+  time: string;
+  hours: string;
+}
+
+/** How far ahead a reminder may be, so that every one due can be looked up. */
+export const MAX_REMIND_DAYS = 60;
+const DAY_MINUTES = 24 * 60;
+/** "1 day before": the same clock time, or 08:00 for something without one. */
+const dayBefore = (allDay: boolean) => (allDay ? "960" : String(DAY_MINUTES));
+
+export function toReminder(stored: string | null, allDay = false): Reminder {
+  const custom: Reminder = { choice: "custom", days: "0", mode: "at", time: "18:00", hours: "1" };
+  if (!stored) return { ...custom, choice: "" };
+  if (stored === "off") return { ...custom, choice: "off" };
+  if (stored === dayBefore(allDay)) return { ...custom, choice: "day" };
+  const at = /^d(\d+)@(\d\d:\d\d)$/.exec(stored);
+  if (at) return { ...custom, days: at[1]!, time: at[2]! };
+  const minutes = Math.max(0, Number(stored) || 0);
+  const days = Math.floor(minutes / DAY_MINUTES);
+  const hours = Math.round(((minutes - days * DAY_MINUTES) / 60) * 100) / 100;
+  return { ...custom, mode: "hours", days: String(days), hours: String(hours) };
+}
+
+/** As the backend stores it; `null` if the custom values make no sense. */
+export function fromReminder(reminder: Reminder, allDay: boolean): string | null {
+  if (reminder.choice === "") return "";
+  if (reminder.choice === "off") return "off";
+  if (reminder.choice === "day") return dayBefore(allDay);
+  const days = Number(reminder.days || 0);
+  if (!Number.isInteger(days) || days < 0 || days > MAX_REMIND_DAYS) return null;
+  // Hours before mean nothing where there is no time to count back from.
+  if (reminder.mode === "at" || allDay) {
+    const time = parseTime(reminder.time);
+    return time ? `d${days}@${time}` : null;
+  }
+  const hours = Number(reminder.hours.replace(",", "."));
+  if (!reminder.hours.trim() || !(hours >= 0) || hours > 48) return null;
+  return String(days * DAY_MINUTES + Math.round(hours * 60));
+}
+
+/** A colon put in while typing, once the hour is certain. */
+export function addColon(typed: string): string {
+  const text = typed.replace(/::+/g, ":");
+  return /^([3-9]|[01]\d|2[0-3])$/.test(text) ? `${text}:` : text;
+}
+
 export interface Fields {
   title: string;
   /** `YYYY-MM-DD` or empty. */
@@ -18,8 +70,7 @@ export interface Fields {
   description: string;
   color: string;
   preset: string | null;
-  /** As the backend stores it; empty for the standard time. */
-  remind: string;
+  remind: Reminder;
   rrule: string;
 }
 
@@ -32,7 +83,7 @@ export const emptyFields = (): Fields => ({
   description: "",
   color: NO_COLOR,
   preset: null,
-  remind: "",
+  remind: toReminder(null),
   rrule: "",
 });
 
@@ -57,13 +108,13 @@ export function fieldsOf(item: {
   const [date, time] = split(item.when);
   const [endDate, endTime] = split(item.end);
   const { title, color, preset } = item;
-  const [description, remind, rrule] = [item.description ?? "", item.remind ?? "", item.rrule ?? ""];
+  const [description, remind, rrule] = [item.description ?? "", toReminder(item.remind, !time), item.rrule ?? ""];
   return { title, date, time, endDate, endTime, color, preset, description, remind, rrule };
 }
 
 /** `HH:MM` from "8", "815", "8:15" or "8.15"; `null` if it is no time. */
 export function parseTime(typed: string): string | null {
-  const text = typed.trim();
+  const text = typed.trim().replace(/[:.]$/, "");
   if (!text) return "";
   const match = /^(\d{1,2})(?:[:.]?(\d{2}))?$/.exec(text);
   const [hour, minute] = [Number(match?.[1]), Number(match?.[2] ?? 0)];
@@ -79,10 +130,6 @@ export function joinWhen(date: string, typed: string, what: string): string {
   if (time && !date) throw new Error(i18n.t.form.timeNeedsDate(what));
   return time ? `${date}T${time}` : date;
 }
-
-/** The choices besides the standard time and none, in minutes before the
-    start. An all-day event starts at midnight. */
-export const reminderChoices = (allDay: boolean): string[] => (allDay ? ["960"] : ["0", "5", "30", "60", "1440"]);
 
 /** The menu entry for a rule: how often, without where it ends. */
 export function ruleChoice(rule: string): string {

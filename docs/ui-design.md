@@ -54,10 +54,17 @@ name stays at the top, above pairing.
 
 ## Reminders
 
-- Each event has one: the standard (15 minutes before, 08:00 for all-day), none,
-  or another choice. Tasks have none.
+- Tasks and events with a date have one: the standard (15 minutes before, or
+  08:00 on the day without a time), none, 1 day before, or custom: up to 60 days
+  before, at a time of day or some hours before.
 - A setting of each device, **off** until turned on.
 - For now they show inside the app while it is open. Later: Android
   notifications and the desktop tray, also with the app closed. Adding the
   notification plugin needs asking first; `ui/src/platform/notify.ts` is the
   place for it.
+
+## Forms
+
+- Why adding or saving failed is said in that form, in red; for tasks and events
+  between the date and the description. Other failures show across the top.
+- A time field adds the `:` itself once the hour is certain.

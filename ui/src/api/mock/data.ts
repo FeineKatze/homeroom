@@ -15,6 +15,7 @@ export interface Exception {
 }
 
 export interface Task {
+  remind: string | null;
   id: string;
   title: string;
   due: When | null;
@@ -64,6 +65,7 @@ export function newTask(title: string, due: When | null, rrule: string | null = 
     due,
     rrule,
     done,
+    remind: null,
     color: DEFAULT_COLOR,
     preset: null,
     description: null,

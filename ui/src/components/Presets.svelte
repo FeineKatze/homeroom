@@ -1,9 +1,10 @@
 <!-- The color presets: rename, recolor, remove, add. -->
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
-  import { act, app } from "../state.svelte";
+  import { act, app, attempt } from "../state.svelte";
 
   let name = $state("");
+  let problem = $state("");
   let color = $state<string>();
   /** Removing takes a second click. */
   let armed = $state<string>();
@@ -11,8 +12,8 @@
   async function add(event: SubmitEvent) {
     event.preventDefault();
     const as = [name.trim() || null, color!] as const;
-    await act((c) => c.addPreset(...as));
-    name = "";
+    problem = (await attempt((c) => c.addPreset(...as))) ?? "";
+    if (!problem) name = "";
   }
 
   function remove(id: string) {
@@ -58,6 +59,7 @@
     <input bind:value={name} placeholder={i18n.t.common.nameOptional} aria-label={i18n.t.presets.newName} />
     <button>{i18n.t.presets.add}</button>
   </form>
+  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 </details>
 
 <style>

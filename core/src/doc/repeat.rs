@@ -20,6 +20,16 @@ const YEARS_AHEAD: i64 = 10;
 /// Reminders further off than this are surely a mistake.
 const MAX_MINUTES: i64 = 60 * 24 * 366;
 
+/// Whether `text` is `d<days>@HH:MM`.
+fn at_a_time(text: &str) -> bool {
+    let parts = text.strip_prefix('d').and_then(|t| t.split_once('@'));
+    parts.is_some_and(|(days, time)| {
+        days.parse::<u16>().is_ok_and(|d| d <= 366)
+            && time.len() == 5
+            && time.parse::<jiff::civil::Time>().is_ok()
+    })
+}
+
 /// `rule` ending on `last`, whatever ended it before.
 fn ending_on(rule: &str, last: Date) -> String {
     let mut parts: Vec<&str> = rule
@@ -210,13 +220,16 @@ impl TaskDoc {
         Ok(())
     }
 
-    /// When to remind of an event: empty for the standard time, `off`, or
-    /// minutes before it starts (negative: after the start of an all-day one).
+    /// When to remind of a task or event: empty for the standard time, `off`,
+    /// minutes before it is due or starts (negative: after the start of an
+    /// all-day one), or `d<days>@HH:MM` for a time of day so many days before.
     pub fn set_reminder(&mut self, id: &str, remind: &str) -> Result<()> {
-        let obj = self.record(EVENT_PREFIX, id)?;
+        let obj = self
+            .record(TASK_PREFIX, id)
+            .or_else(|_| self.record(EVENT_PREFIX, id))?;
         let remind = remind.trim();
         let minutes = remind.parse::<i64>().is_ok_and(|m| m.abs() <= MAX_MINUTES);
-        if !(remind.is_empty() || remind == "off" || minutes) {
+        if !(remind.is_empty() || remind == "off" || minutes || at_a_time(remind)) {
             return Err(fail(ErrorCode::InvalidInput, "not a reminder time"));
         }
         if self.string(&obj, "remind").unwrap_or_default() == remind {
@@ -375,6 +388,25 @@ mod tests {
             preset: None,
         };
         assert!(doc.add_event(new).is_err());
-        assert!(doc.set_reminder(&id, "soon").is_err());
+        for bad in ["soon", "d1@25:00", "d999@10:00", "d@10:00"] {
+            assert!(doc.set_reminder(&id, bad).is_err(), "{bad}");
+        }
+        doc.set_reminder(&id, "d2@18:00").unwrap();
+    }
+
+    #[test]
+    fn tasks_have_reminders_too() {
+        let mut doc = TaskDoc::new();
+        let new = NewTask {
+            title: "essay",
+            due: Some(at("2026-12-20")),
+            ..NewTask::default()
+        };
+        let id = doc.add(new).unwrap().id;
+        doc.set_reminder(&id, "d1@18:00").unwrap();
+        assert_eq!(
+            doc.item_by_id(&id).unwrap().remind.as_deref(),
+            Some("d1@18:00")
+        );
     }
 }

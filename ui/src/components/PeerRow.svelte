@@ -3,11 +3,12 @@
   import { i18n } from "../i18n/index.svelte";
   import type { PeerStatus } from "../api";
   import { ago } from "../format";
-  import { act } from "../state.svelte";
+  import { act, attempt } from "../state.svelte";
 
   let { peer, now }: { peer: PeerStatus; now: number } = $props();
 
   let address = $state("");
+  let problem = $state("");
   /** Unpairing and revoking take a second click. */
   let armed = $state<"unpair" | "revoke">();
 
@@ -19,8 +20,8 @@
     event.preventDefault();
     const typed = address.trim();
     if (!typed) return;
-    address = "";
-    await act((c) => c.addAddress(peer.id, typed));
+    problem = (await attempt((c) => c.addAddress(peer.id, typed))) ?? "";
+    if (!problem) address = "";
   }
 
   function unpair() {
@@ -66,6 +67,7 @@
         <input bind:value={address} placeholder={i18n.t.peer.addressHint} aria-label={i18n.t.peer.addressFor(peer.name)} />
         <button>{i18n.t.peer.addAddress}</button>
       </form>
+      {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
       <div class="actions">
         <button title={i18n.t.peer.unpairHint} onclick={unpair} onblur={() => (armed = undefined)}>
           {armed === "unpair" ? i18n.t.peer.confirmUnpair : i18n.t.peer.unpair}

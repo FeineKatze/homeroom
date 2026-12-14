@@ -16,7 +16,7 @@
   const dismissed = new SvelteSet<string>();
   const told: string[] = [];
   const due = $derived(
-    app.reminders ? dueReminders(app.events.items, now).filter((e) => !dismissed.has(key(e))) : [],
+    app.reminders ? dueReminders([...app.due, ...app.events.items], now).filter((e) => !dismissed.has(key(e))) : [],
   );
 
   $effect(() => {
@@ -29,7 +29,7 @@
 
   // Newly read events are checked against the time they arrive at.
   $effect(() => {
-    void app.events;
+    void [app.events, app.due];
     now = Date.now();
   });
 
