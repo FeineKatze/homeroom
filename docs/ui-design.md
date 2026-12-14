@@ -15,7 +15,11 @@ name stays at the top, above pairing.
   with a Save button. A repeating item asks "this date or all dates?". The repeat
   rule can be changed, and then applies from the edited date on.
   Color presets are renamed, recolored and removed at the bottom of Manage.
-- **Calendar:** month view from Monday, `<` `>` arrows, tasks and events.
+- **Calendar:** month view, `<` `>` and Today, and a menu to jump to a month and
+  year. Weeks start on Monday, Sunday or Saturday (Settings). Sundays are
+  colored, days of the neighboring months are grayed. A whole day is a filled
+  chip, a time in one day an outlined one with a thick left edge, several days
+  one strip. Tasks carry a box. Weeks grow with what is in them.
 - **WebUntis:** placeholder for now. The owner's screenshot of the real WebUntis
   timetable is the model for **this pane only**: week from Monday to Friday,
   arrows and "Heute", lesson periods down the side.

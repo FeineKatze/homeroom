@@ -12,6 +12,10 @@
   --color-on-accent: #ffffff;
   /* What the backend gives an item without a color of its own. */
   --color-no-color: #808080;
+  --color-sunday: #c62828;
+  /* Text on a filled calendar entry, by how light its color is. */
+  --color-item-text: #ffffff;
+  --color-item-text-on-light: #10131a;
   --color-success: #22a233;
   --color-danger: #c33333;
   --color-danger-bg: #cc333322;

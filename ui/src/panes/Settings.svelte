@@ -1,6 +1,8 @@
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
   import type { DiscoveryMode } from "../api";
+  import type { WeekStart } from "../calendar";
+  import { calendar, chooseWeekStart, WEEK_STARTS } from "../calendarSettings.svelte";
   import { storeReminders } from "../reminders";
   import { chooseSelector, SELECTORS, timeSelector, type Selector } from "../timeSelector.svelte";
   import { act, app } from "../state.svelte";
@@ -24,6 +26,14 @@
   <select value={i18n.dates} onchange={(e) => chooseDateFormat(e.currentTarget.value as DateFormat)}>
     {#each DATE_FORMATS as format (format)}
       <option value={format}>{format === "system" ? i18n.t.settings.followSystem : format}</option>
+    {/each}
+  </select>
+</label>
+<label>
+  {i18n.t.calendar.weekStart}
+  <select value={calendar.weekStart} onchange={(e) => chooseWeekStart(Number(e.currentTarget.value) as WeekStart)}>
+    {#each WEEK_STARTS as day (day)}
+      <option value={day}>{i18n.t.calendar.dayNames[day]}</option>
     {/each}
   </select>
 </label>

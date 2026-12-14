@@ -4,6 +4,8 @@
   import { i18n } from "../i18n/index.svelte";
   import { untrack } from "svelte";
 
+  import { weekOrder } from "../calendar";
+  import { calendar } from "../calendarSettings.svelte";
   import { datePlaceholder, readDate, showDate } from "../format";
   import { lineUpRight } from "../popover";
 
@@ -42,10 +44,10 @@
 
   const iso = (date: Date) => date.toLocaleDateString("sv");
   const title = $derived(month.toLocaleDateString(i18n.id, { month: "long", year: "numeric" }));
-  /** Six weeks from the Monday on or before the first. */
+  /** Six weeks from the start of the week that has the first. */
   const days = $derived.by(() => {
     const [y, m] = [month.getFullYear(), month.getMonth()];
-    const lead = (new Date(y, m, 1).getDay() + 6) % 7;
+    const lead = (new Date(y, m, 1).getDay() - calendar.weekStart + 7) % 7;
     return Array.from({ length: 42 }, (_, i) => new Date(y, m, 1 - lead + i));
   });
 
@@ -99,8 +101,8 @@
         <button type="button" aria-label={i18n.t.date.nextMonth} onclick={() => move(1)}>&gt;</button>
       </div>
       <div class="days">
-        {#each i18n.t.date.weekdays as weekday (weekday)}
-          <span class="muted">{weekday}</span>
+        {#each weekOrder(calendar.weekStart) as day (day)}
+          <span class="muted">{i18n.t.calendar.weekdays[day]!.slice(0, 2)}</span>
         {/each}
         {#each days as day (day.getTime())}
           <button

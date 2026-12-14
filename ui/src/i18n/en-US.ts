@@ -123,7 +123,6 @@ export const enUS = {
     previousMonth: "Previous month",
     nextMonth: "Next month",
     none: "No date",
-    weekdays: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
   },
   color: {
     color: "Color",
@@ -250,8 +249,17 @@ export const enUS = {
     invalid_color: "A color is written #rrggbb.",
     not_found: "It no longer exists.",
   },
+  calendar: {
+    today: "Today",
+    choose: "Choose month and year",
+    previousYear: "Previous year",
+    nextYear: "Next year",
+    weekStart: "Week starts on",
+    /** Sunday first, as dates count them. */
+    weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+    dayNames: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+  },
   placeholders: {
-    calendar: "The month view comes in step 5.",
     webuntis: "The timetable placeholder comes in step 6.",
   },
 };

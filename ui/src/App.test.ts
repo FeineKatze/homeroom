@@ -434,3 +434,31 @@ test("both time selectors set the field", async () => {
   chooseSelector("clock");
   localStorage.removeItem("timeSelector");
 });
+
+test("the calendar shows items, opens them, and moves between months", async () => {
+  const { use, today } = await manage();
+  const add = use("Add event");
+  await add.set("Title", "Ski week");
+  await add.date("Start date", today);
+  await add.date("End date", today);
+  await add.click("Add");
+  await waitFor(() => expect(add.title().value).toBe(""));
+
+  await fireEvent.click(tab("Calendar"));
+  const pane = within(screen.getByRole("tabpanel", { name: "Calendar" }));
+  const entry = await pane.findByRole("button", { name: /Ski week/ });
+  const name = (date: Date) => date.toLocaleDateString("en-US", { month: "long" });
+  const now = new Date();
+  expect(pane.getByRole("heading").textContent!.trim()).toBe(name(now));
+
+  await fireEvent.click(pane.getByRole("button", { name: "Choose month and year" }));
+  await fireEvent.click(pane.getByRole("button", { name: "Next year" }));
+  await fireEvent.click(pane.getByRole("button", { name: "Mar" }));
+  expect(pane.getByRole("heading").textContent!.trim()).toBe(`March ${now.getFullYear() + 1}`);
+  await waitFor(() => expect(pane.queryByRole("button", { name: /Ski week/ })).toBeNull());
+  await fireEvent.click(pane.getByRole("button", { name: "Today" }));
+  expect(entry).toBeTruthy();
+
+  await fireEvent.click(await pane.findByRole("button", { name: /Ski week/ }));
+  expect(tab("Manage").getAttribute("aria-selected")).toBe("true");
+});
