@@ -476,7 +476,11 @@ test("cancelling goes back to the calendar, and a day's plus fills the dates", a
   const add = use("Add event");
   await add.set("Title", "Sports day");
   await add.click("Add");
-  await fireEvent.click(tab("Calendar"));
+  // Back to the calendar, and the untouched task form is empty again.
+  await waitFor(() => expect(tab("Calendar").getAttribute("aria-selected")).toBe("true"));
+  await waitFor(() =>
+    expect((screen.getByRole("textbox", { name: "Due date", hidden: true }) as HTMLInputElement).value).toBe(""),
+  );
   await fireEvent.click(await calendar.findByRole("button", { name: /Sports day/ }));
   await fireEvent.click(await pane.findByRole("button", { name: "Cancel" }));
   expect(tab("Calendar").getAttribute("aria-selected")).toBe("true");

@@ -209,8 +209,8 @@
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
   }
-  .weekdays span + span {
-    border-left: 1px solid var(--color-border);
+  .weekdays span:not(:last-child) {
+    border-right: 1px solid var(--color-border);
   }
   .weekdays {
     border-block: 1px solid var(--color-border);

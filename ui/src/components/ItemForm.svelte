@@ -50,14 +50,24 @@
     ready = true;
   }
 
-  // A day picked in the calendar fills the dates of the add forms.
+  /** The day filled in from the calendar. */
+  let filled = "";
+
+  // A day picked in the calendar fills the dates of the add forms, until
+  // Manage is left again.
   $effect(() => {
     const day = view.adding?.date;
-    if (target || !view.adding || !day) return;
+    if (target) return;
     untrack(() => {
-      fields.date = day;
-      fields.endDate = kind === "event" ? day : "";
-      startDate = day;
+      if (day) {
+        fields.date = day;
+        fields.endDate = kind === "event" ? day : "";
+        startDate = day;
+      } else if (filled && !fields.title && fields.date === filled) {
+        // Nothing was typed into this one, so its date goes again.
+        fields.date = fields.endDate = startDate = "";
+      }
+      filled = day ?? "";
     });
   });
 
@@ -173,6 +183,8 @@
     if (target) closeEdit();
     else {
       fill(emptyFields());
+      // Added from the calendar: back there.
+      if (view.adding) view.left = "calendar";
     }
   }
 </script>

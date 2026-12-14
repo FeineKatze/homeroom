@@ -29,6 +29,11 @@
     { id: "devices", ...i18n.t.tabs.devices, pane: Devices },
   ]);
 
+  // What the calendar asked to be added is forgotten once Manage is left.
+  $effect(() => {
+    if ((view.left ?? "manage") !== "manage") view.adding = undefined;
+  });
+
   onMount(() => {
     void limitWindowSize();
     return start();
