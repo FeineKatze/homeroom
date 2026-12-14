@@ -55,9 +55,30 @@ export interface Editing {
 }
 
 /** What the panels show, where one has a say in the other. */
-export const view = $state<{ left?: string; editing?: Editing }>({});
+export const view = $state<{
+  left?: string;
+  editing?: Editing;
+  /** The left tab that was open before something was opened for editing. */
+  from?: string;
+  /** A day to add something on. A new object each time it is asked for. */
+  adding?: { date: string };
+}>({});
+
+/** Done with what was being edited: back to where it was opened from. */
+export function closeEdit() {
+  view.editing = undefined;
+  // Unless another tab has been chosen meanwhile.
+  if (view.left === "manage") view.left = view.from;
+}
+
+export function addOn(date: string) {
+  view.editing = undefined;
+  view.left = "manage";
+  view.adding = { date };
+}
 
 export function edit(kind: Editing["kind"], item: Item) {
+  if (!view.editing || (view.left ?? "manage") !== "manage") view.from = view.left;
   view.left = "manage";
   const open = view.editing?.item;
   // Clicking the open row again keeps what has been typed.
@@ -133,7 +154,7 @@ export function start(): () => void {
   // Nothing from an earlier run is shown before it has been read again.
   app.status = "loading";
   app.reminders = remindersStored();
-  Object.assign(view, { left: undefined, editing: undefined });
+  Object.assign(view, { left: undefined, editing: undefined, from: undefined, adding: undefined });
   const stops = [
     api.events.onCoreEvent(() => void load()),
     api.events.onError((e) => {

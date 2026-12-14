@@ -3,7 +3,7 @@
   import { i18n } from "../i18n/index.svelte";
   import type { Item } from "../api";
   import { details } from "../format";
-  import { act, edit, view } from "../state.svelte";
+  import { act, closeEdit, edit, view } from "../state.svelte";
 
   let { item, kind }: { item: Item; kind: "task" | "event" } = $props();
 
@@ -24,7 +24,7 @@
       return;
     }
     const { id } = item;
-    if (view.editing?.item.id === id) view.editing = undefined;
+    if (view.editing?.item.id === id) closeEdit();
     void act((c) => (kind === "task" ? c.deleteTask(id) : c.deleteEvent(id)));
   }
 

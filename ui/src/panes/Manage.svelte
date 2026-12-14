@@ -5,7 +5,7 @@
   import ItemForm from "../components/ItemForm.svelte";
   import Presets from "../components/Presets.svelte";
   import { details } from "../format";
-  import { view } from "../state.svelte";
+  import { closeEdit, view } from "../state.svelte";
 
   let scope = $state<"date" | "all">();
 
@@ -27,7 +27,7 @@
       <div class="choice">
         <button onclick={() => (scope = "date")}>{i18n.t.manage.onlyThis}</button>
         <button onclick={() => (scope = "all")}>{i18n.t.manage.all}</button>
-        <button onclick={() => (view.editing = undefined)}>{i18n.t.common.cancel}</button>
+        <button onclick={closeEdit}>{i18n.t.common.cancel}</button>
       </div>
     {:else}
       {#if item.date}<p class="muted">{scope === "date" ? i18n.t.manage.onlyThis : i18n.t.manage.all}</p>{/if}

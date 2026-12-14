@@ -251,6 +251,7 @@ export const enUS = {
   },
   calendar: {
     today: "Today",
+    addOn: (date: string) => `Add on ${date}`,
     choose: "Choose month and year",
     previousYear: "Previous year",
     nextYear: "Next year",

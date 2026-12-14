@@ -18,7 +18,7 @@
     type Fields,
     type Reminder,
   } from "../itemForm";
-  import { app, attempt, view, type Editing } from "../state.svelte";
+  import { app, attempt, closeEdit, view, type Editing } from "../state.svelte";
   import ColorPicker from "./ColorPicker.svelte";
   import DateField from "./DateField.svelte";
   import ReminderFields from "./ReminderFields.svelte";
@@ -49,6 +49,17 @@
     startDate = next.date;
     ready = true;
   }
+
+  // A day picked in the calendar fills the dates of the add forms.
+  $effect(() => {
+    const day = view.adding?.date;
+    if (target || !view.adding || !day) return;
+    untrack(() => {
+      fields.date = day;
+      fields.endDate = kind === "event" ? day : "";
+      startDate = day;
+    });
+  });
 
   onMount(async () => {
     if (!target) return;
@@ -159,7 +170,7 @@
 
     problem = failed ?? "";
     if (!done) return;
-    if (target) view.editing = undefined;
+    if (target) closeEdit();
     else {
       fill(emptyFields());
     }
@@ -239,7 +250,7 @@
         <option value="custom">{i18n.t.remind.customChoice}</option>
       </select>
     {/if}
-    {#if target}<button type="button" onclick={() => (view.editing = undefined)}>{i18n.t.common.cancel}</button>{/if}
+    {#if target}<button type="button" onclick={() => closeEdit()}>{i18n.t.common.cancel}</button>{/if}
     <button class="submit" disabled={!ready}>{target ? i18n.t.common.save : i18n.t.common.add}</button>
   </div>
 </form>

@@ -7,7 +7,7 @@
   import MonthPicker from "../components/MonthPicker.svelte";
   import { showDate } from "../format";
   import { i18n } from "../i18n/index.svelte";
-  import { app, edit, view } from "../state.svelte";
+  import { addOn, app, edit, view } from "../state.svelte";
 
   const PAGE = 500;
   const firstOf = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
@@ -75,7 +75,7 @@
 
   const rows = (segments: Segment[]) => {
     const lanes = Math.max(0, ...segments.map((s) => s.lane + 1));
-    return `auto ${"auto ".repeat(lanes)}minmax(var(--space-1), 1fr)`;
+    return `auto ${"auto ".repeat(lanes)}minmax(18px, 1fr)`;
   };
 </script>
 
@@ -88,9 +88,9 @@
 <div class="calendar">
   <header>
     <button aria-label={i18n.t.date.previousMonth} onclick={() => move(-1)}>&lt;</button>
-    <button onclick={() => (month = firstOf(new Date()))}>{i18n.t.calendar.today}</button>
-    <div class="title" bind:this={picker}>
+    <div class="title">
       <h2 aria-live="polite">{title} {otherYear}</h2>
+      <div class="choose" bind:this={picker}>
       <button aria-label={i18n.t.calendar.choose} aria-expanded={picking} onclick={() => (picking = !picking)}>▾</button>
       {#if picking}
         <div class="popup" role="group" aria-label={i18n.t.calendar.choose}>
@@ -103,7 +103,9 @@
           />
         </div>
       {/if}
+      </div>
     </div>
+    <button onclick={() => (month = firstOf(new Date()))}>{i18n.t.calendar.today}</button>
     <button aria-label={i18n.t.date.nextMonth} onclick={() => move(1)}>&gt;</button>
   </header>
 
@@ -125,6 +127,13 @@
           class:sunday={day.getDay() === 0}
           class:today={isoDay(day) === today}
           style:grid-column={column + 1}>{day.getDate()}</span
+        >
+        <button
+          class="add"
+          style:grid-column={column + 1}
+          aria-label={i18n.t.calendar.addOn(showDate(isoDay(day)))}
+          title={i18n.t.calendar.addOn(showDate(isoDay(day)))}
+          onclick={() => addOn(isoDay(day))}>+</button
         >
       {/each}
       {#each segments as s (`${s.entry.kind}/${s.entry.item.id}/${s.entry.item.date}`)}
@@ -166,22 +175,26 @@
     padding: var(--space-2);
   }
   .title {
-    position: relative;
     flex: 1;
     display: flex;
     justify-content: center;
     align-items: center;
     gap: var(--space-2);
     /* Room for "Today", so that the name sits in the middle. */
-    padding-right: 4rem;
+    padding-left: 4rem;
   }
-  .title > button {
+  .choose {
+    position: relative;
+  }
+  .choose > button {
     padding-block: 0;
   }
   .popup {
     position: absolute;
     z-index: 5;
     top: calc(100% + var(--space-1));
+    left: 50%;
+    translate: -50%;
     width: 14rem;
     display: flex;
     flex-direction: column;
@@ -195,6 +208,9 @@
   .week {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .weekdays span + span {
+    border-left: 1px solid var(--color-border);
   }
   .weekdays {
     border-block: 1px solid var(--color-border);
@@ -237,6 +253,18 @@
     background: var(--color-accent);
     color: var(--color-on-accent);
     font-weight: 600;
+  }
+  .add {
+    grid-row: -2 / -1;
+    align-self: end;
+    justify-self: end;
+    width: 17px;
+    margin: 1px 2px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-muted);
+    line-height: 16px;
   }
   .entry {
     display: flex;

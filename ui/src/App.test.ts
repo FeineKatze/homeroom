@@ -462,3 +462,27 @@ test("the calendar shows items, opens them, and moves between months", async () 
   await fireEvent.click(await pane.findByRole("button", { name: /Ski week/ }));
   expect(tab("Manage").getAttribute("aria-selected")).toBe("true");
 });
+
+test("cancelling goes back to the calendar, and a day's plus fills the dates", async () => {
+  const { pane, use, today } = await manage();
+  await fireEvent.click(tab("Calendar"));
+  const calendar = within(screen.getByRole("tabpanel", { name: "Calendar" }));
+  await fireEvent.click(await calendar.findByRole("button", { name: `Add on ${showDate(today)}` }));
+  expect(tab("Manage").getAttribute("aria-selected")).toBe("true");
+  for (const label of ["Due date", "Start date", "End date"]) {
+    await waitFor(() => expect((pane.getByRole("textbox", { name: label }) as HTMLInputElement).value).toBe(showDate(today)));
+  }
+
+  const add = use("Add event");
+  await add.set("Title", "Sports day");
+  await add.click("Add");
+  await fireEvent.click(tab("Calendar"));
+  await fireEvent.click(await calendar.findByRole("button", { name: /Sports day/ }));
+  await fireEvent.click(await pane.findByRole("button", { name: "Cancel" }));
+  expect(tab("Calendar").getAttribute("aria-selected")).toBe("true");
+
+  // The month menu closes on a press anywhere else, the name included.
+  await fireEvent.click(calendar.getByRole("button", { name: "Choose month and year" }));
+  await fireEvent.pointerDown(calendar.getByRole("heading"));
+  expect(calendar.queryByRole("button", { name: "Next year" })).toBeNull();
+});
