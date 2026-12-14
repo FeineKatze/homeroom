@@ -74,3 +74,47 @@ test("a date can be skipped, and a whole series takes two clicks to delete", asy
   await fireEvent.click(row().getByRole("button", { name: "Delete Maths · room 204" }));
   await waitFor(() => expect(rows()).toBe(0));
 });
+
+async function devices() {
+  controls.latency(0);
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "Devices" }));
+  return within(screen.getByRole("tabpanel", { name: "Devices" }));
+}
+
+test("this device can be renamed", async () => {
+  const pane = await devices();
+  await fireEvent.click(pane.getByRole("button", { name: "Rename" }));
+  await fireEvent.input(pane.getByRole("textbox", { name: "Device name" }), { target: { value: "Desk" } });
+  await fireEvent.click(pane.getByRole("button", { name: "Save" }));
+  expect(await pane.findByText("Desk")).toBeTruthy();
+});
+
+test("a shown code goes away once it is used", async () => {
+  const pane = await devices();
+  await fireEvent.click(pane.getByRole("button", { name: "Pair: show code" }));
+  await pane.findByRole("textbox", { name: "Pairing code" });
+  controls.pairingUsed();
+  await waitFor(() => expect(pane.queryByRole("textbox", { name: "Pairing code" })).toBeNull());
+  expect(pane.getByRole("status").textContent).toBe("Paired.");
+});
+
+test("a code that reaches nobody says what to check", async () => {
+  const pane = await devices();
+  await fireEvent.click(pane.getByRole("button", { name: "Pair: enter code" }));
+  await fireEvent.input(pane.getByRole("textbox", { name: "Pairing code" }), {
+    target: { value: "SS1OFFLINE" },
+  });
+  await fireEvent.click(pane.getByRole("button", { name: "Pair" }));
+  expect((await pane.findByRole("status")).textContent).toContain("same network");
+});
+
+test("revoking takes two clicks", async () => {
+  const pane = await devices();
+  const revoked = () => pane.queryAllByText("revoked").length;
+  const before = revoked();
+  await fireEvent.click(pane.getAllByRole("button", { name: "Revoke", hidden: true })[0]!);
+  expect(revoked()).toBe(before);
+  await fireEvent.click(pane.getByRole("button", { name: /Click again: permanent/, hidden: true }));
+  await waitFor(() => expect(revoked()).toBe(before + 1));
+});

@@ -1,0 +1,133 @@
+<!-- The two ways to pair: show a code here, or enter the other device's. -->
+<script lang="ts">
+  import { onMount } from "svelte";
+
+  import { api, toAppError, type PairingOffer } from "../api";
+  import { act } from "../state.svelte";
+
+  let mode = $state<"none" | "show" | "enter">("none");
+  let offer = $state<PairingOffer>();
+  let code = $state("");
+  let joining = $state(false);
+  /** What became of the last attempt, if there is something to say. */
+  let message = $state("");
+
+  onMount(() => {
+    const stop = api.events.onPairingEnded((e) => {
+      if (mode !== "show") return;
+      mode = "none";
+      offer = undefined;
+      message = {
+        used: "Paired.",
+        expired: "The code expired.",
+        cancelled: "",
+        too_many_attempts: "Too many wrong attempts. Show a new code.",
+      }[e.reason];
+    });
+    return () => void stop.then((s) => s());
+  });
+
+  async function show() {
+    message = "";
+    try {
+      offer = await api.commands.startPairing();
+      mode = "show";
+    } catch (e) {
+      message = toAppError(e).message;
+    }
+  }
+
+  function enter() {
+    // A code still on show is withdrawn.
+    if (mode === "show") void act((c) => c.cancelPairing());
+    offer = undefined;
+    message = "";
+    mode = "enter";
+  }
+
+  function close() {
+    if (mode === "show") void act((c) => c.cancelPairing());
+    if (joining) void act((c) => c.cancelPair());
+    mode = "none";
+    offer = undefined;
+    code = "";
+    message = "";
+  }
+
+  async function join(event: SubmitEvent) {
+    event.preventDefault();
+    joining = true;
+    message = "";
+    try {
+      const name = await api.commands.pair(code);
+      code = "";
+      mode = "none";
+      message = `Paired with ${name}.`;
+    } catch (e) {
+      const error = toAppError(e);
+      // Cancelling is what the user asked for, not a failure.
+      if (error.code !== "pairing_cancelled") {
+        const unreachable = error.code === "peer_unreachable" || error.code === "pairing_timeout";
+        const advice = unreachable ? " Check that both devices are on the same network." : "";
+        message = `${error.message}.${advice}`;
+      }
+    }
+    joining = false;
+  }
+</script>
+
+<div class="buttons">
+  <button onclick={show}>Pair: show code</button>
+  <button onclick={enter}>Pair: enter code</button>
+</div>
+
+{#if mode === "show" && offer}
+  <div class="box">
+    <p>Enter this code on the other device. It works once and expires in 5 minutes.</p>
+    {#if offer.qr_svg}
+      <img alt="Pairing code as QR code" src="data:image/svg+xml,{encodeURIComponent(offer.qr_svg)}" />
+    {/if}
+    <textarea readonly rows="4" aria-label="Pairing code" value={offer.code}></textarea>
+    <div class="buttons">
+      <button onclick={() => void navigator.clipboard.writeText(offer!.code)}>Copy</button>
+      <button onclick={close}>Cancel</button>
+    </div>
+  </div>
+{:else if mode === "enter"}
+  <form class="box" onsubmit={join}>
+    <textarea bind:value={code} rows="4" placeholder="Paste the code (SS1…)" aria-label="Pairing code" required
+    ></textarea>
+    <div class="buttons">
+      <button disabled={joining}>{joining ? "Pairing…" : "Pair"}</button>
+      <button type="button" onclick={close}>Cancel</button>
+    </div>
+  </form>
+{/if}
+{#if message}
+  <p role="status">{message}</p>
+{/if}
+
+<style>
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .box {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-1);
+  }
+  img {
+    align-self: center;
+  }
+  textarea {
+    width: 100%;
+    font-family: var(--font-mono);
+    word-break: break-all;
+  }
+</style>

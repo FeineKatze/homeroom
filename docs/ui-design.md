@@ -5,7 +5,8 @@ Agreed before building. The sketch is `Layout.png`.
 ## Layout (desktop)
 
 - Two independent panels. Left: **Manage**, **Calendar**, **WebUntis**,
-  **Settings**. Right: **Tasks/Events**, **Devices**.
+  **Notes**, and
+  **Settings** as a gear icon. Right: **Tasks/Events**, **Devices**.
 - **Manage:** add forms for tasks and events. Title, optional date and `HH:MM`
   time (empty: no time), description with a gray placeholder, color picker.
 - **Editing:** click an item in a list or the calendar; it fills the Manage form
@@ -15,6 +16,10 @@ Agreed before building. The sketch is `Layout.png`.
 - **WebUntis:** placeholder for now. The owner's screenshot of the real WebUntis
   timetable is the model for **this pane only**: week from Monday to Friday,
   arrows and "Heute", lesson periods down the side.
+- **Notes** (not built yet): several synced notes, each with an optional name
+  (else its first line) and an optional color from the presets. A list with
+  "+ New" beside a plain-text editor that saves by itself. Deleted notes can be
+  restored from "Recently deleted". Markdown, if ever, needs asking first.
 - **Devices:** pairing buttons, device list, name, discovery mode.
 - **Settings:** debug log.
 - Warnings (networking off, weak key storage) are a strip across the top.

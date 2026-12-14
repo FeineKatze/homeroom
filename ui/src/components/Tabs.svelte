@@ -9,6 +9,8 @@
     /** Shown when the pointer rests on the tab. */
     hint: string;
     pane: Component;
+    /** Shown instead of the title, which then only names the tab. */
+    icon?: Component;
     /** The pane lays itself out to the edges and does its own scrolling. */
     flush?: boolean;
   }
@@ -35,12 +37,16 @@
         id="tab-{tab.id}"
         role="tab"
         title={tab.hint}
+        class:narrow={tab.icon}
+        aria-label={tab.icon ? tab.title : undefined}
         aria-selected={tab.id === current}
         aria-controls="pane-{tab.id}"
         tabindex={tab.id === current ? 0 : -1}
         onclick={() => (chosen = tab.id)}
-        {onkeydown}>{tab.title}</button
+        {onkeydown}
       >
+        {#if tab.icon}<tab.icon />{:else}{tab.title}{/if}
+      </button>
     {/each}
   </div>
   {#each tabs as tab (tab.id)}
@@ -79,6 +85,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .tabs button.narrow {
+    flex: none;
+    display: grid;
+    place-content: center;
+    padding-inline: var(--space-4);
   }
   .tabs button:hover {
     background: var(--color-hover);

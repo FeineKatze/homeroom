@@ -2,6 +2,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
+  import GearIcon from "./components/GearIcon.svelte";
   import Tabs from "./components/Tabs.svelte";
   import Warnings from "./components/Warnings.svelte";
   import Calendar from "./panes/Calendar.svelte";
@@ -17,7 +18,7 @@
     { id: "manage", title: "Manage", hint: "Add and edit tasks and events", pane: Manage },
     { id: "calendar", title: "Calendar", hint: "Month view of tasks and events", pane: Calendar },
     { id: "webuntis", title: "WebUntis", hint: "Your school timetable", pane: WebUntis },
-    { id: "settings", title: "Settings", hint: "Theme and app settings", pane: Settings },
+    { id: "settings", title: "Settings", hint: "Settings", pane: Settings, icon: GearIcon },
   ];
   const right = [
     { id: "lists", title: "Tasks/Events", hint: "Lists of your tasks and events", pane: TasksEvents, flush: true },
