@@ -27,13 +27,30 @@ function resolve(choice: LanguageChoice) {
   return LANGUAGES[0];
 }
 
+/** How dates are written and typed; "system" follows the regional format. */
+export const DATE_FORMATS = ["system", "DD.MM.YYYY", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"] as const;
+export type DateFormat = (typeof DATE_FORMATS)[number];
+
+const DATES_KEY = "dateFormat";
+
+function storedDates(): DateFormat {
+  const value = globalThis.localStorage?.getItem(DATES_KEY);
+  return DATE_FORMATS.find((f) => f === value) ?? "system";
+}
+
 const first = resolve(stored());
-export const i18n = $state({ choice: stored(), id: first.id, t: first.messages });
+export const i18n = $state({ choice: stored(), id: first.id, t: first.messages, dates: storedDates() });
 
 function apply() {
   const language = resolve(i18n.choice);
   Object.assign(i18n, { id: language.id, t: language.messages });
   if (globalThis.document) document.documentElement.lang = language.id;
+}
+
+/** Remembered on this device only. */
+export function chooseDateFormat(format: DateFormat) {
+  globalThis.localStorage?.setItem(DATES_KEY, format);
+  i18n.dates = format;
 }
 
 /** Remembered on this device only. */

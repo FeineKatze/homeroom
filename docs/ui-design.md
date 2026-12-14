@@ -48,5 +48,6 @@ name stays at the top, above pairing.
   per language. A new language is a file of the same shape and a line in
   `LANGUAGES`.
 - Settings: follow the system, or choose one. So far there is only English (US).
-- Dates and times follow the system's regional format, whatever the language.
+- Settings also has the date format: the system's regional one, or a fixed one.
+  Times of day follow the system's.
 - Error messages from the backend are English for now.

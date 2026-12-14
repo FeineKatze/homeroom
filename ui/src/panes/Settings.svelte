@@ -2,7 +2,7 @@
   import { i18n } from "../i18n/index.svelte";
   import type { DiscoveryMode } from "../api";
   import { act, app } from "../state.svelte";
-  import { chooseLanguage, LANGUAGES, type LanguageChoice } from "../i18n/index.svelte";
+  import { chooseDateFormat, chooseLanguage, DATE_FORMATS, LANGUAGES, type DateFormat, type LanguageChoice } from "../i18n/index.svelte";
   import { chooseTheme, THEMES, themeChoice, type ThemeChoice } from "../theme";
 
   let choice = $state(themeChoice());
@@ -14,6 +14,14 @@
     <option value="system">{i18n.t.settings.followSystem}</option>
     {#each LANGUAGES as language (language.id)}
       <option value={language.id}>{language.name}</option>
+    {/each}
+  </select>
+</label>
+<label>
+  {i18n.t.settings.dateFormat}
+  <select value={i18n.dates} onchange={(e) => chooseDateFormat(e.currentTarget.value as DateFormat)}>
+    {#each DATE_FORMATS as format (format)}
+      <option value={format}>{format === "system" ? i18n.t.settings.followSystem : format}</option>
     {/each}
   </select>
 </label>

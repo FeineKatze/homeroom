@@ -33,6 +33,12 @@
     });
   });
 
+  // Written anew when another date format is chosen.
+  $effect(() => {
+    void i18n.dates;
+    text = showDate(untrack(() => value));
+  });
+
   const iso = (date: Date) => date.toLocaleDateString("sv");
   const title = $derived(month.toLocaleDateString(i18n.id, { month: "long", year: "numeric" }));
   /** Six weeks from the Monday on or before the first. */

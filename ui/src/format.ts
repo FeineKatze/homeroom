@@ -20,9 +20,9 @@ const DATE: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit", yea
 /** A timed value is shown in this device's zone. A date stays the same date. */
 function formatWhen(when: When): string {
   const at = new Date(when.utc_ms);
-  return when.all_day
-    ? at.toLocaleDateString(locale, { ...DATE, timeZone: when.tz })
-    : at.toLocaleString(locale, { ...DATE, hour: "2-digit", minute: "2-digit" });
+  if (when.all_day) return showDate(at.toLocaleDateString("sv", { timeZone: when.tz }));
+  const time = at.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  return `${showDate(at.toLocaleDateString("sv"))}, ${time}`;
 }
 
 const REPEATS = {
@@ -59,8 +59,14 @@ export function ago(then: number, now: number): string {
 
 type Part = "day" | "month" | "year";
 
-/** The order and separator of a date in the regional format. */
+/** The order and separator of a date, as chosen in Settings. */
 function dateShape(): { order: Part[]; separator: string } {
+  if (i18n.dates !== "system") {
+    const separator = i18n.dates.replace(/[DMY]/g, "")[0]!;
+    const names = { D: "day", M: "month", Y: "year" } as const;
+    const order = i18n.dates.split(separator).map((p) => names[p[0] as "D" | "M" | "Y"]);
+    return { order, separator };
+  }
   const parts = new Intl.DateTimeFormat(locale, DATE).formatToParts(new Date(2000, 0, 2));
   return {
     order: parts.map((p) => p.type).filter((t): t is Part => t === "day" || t === "month" || t === "year"),

@@ -190,6 +190,7 @@ export const enUS = {
   settings: {
     language: "Language",
     followSystem: "Follow system",
+    dateFormat: "Date format",
     theme: "Theme",
     themes: { light: "Light", dark: "Dark" },
     advanced: "Advanced",

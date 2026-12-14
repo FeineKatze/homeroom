@@ -7,6 +7,7 @@ import { api } from "./api";
 import { controls } from "./api/mock";
 import App from "./App.svelte";
 import { showDate } from "./format";
+import { chooseDateFormat } from "./i18n/index.svelte";
 
 afterEach(() => {
   cleanup();
@@ -306,4 +307,21 @@ test("the language can be chosen, and is remembered", async () => {
   expect(localStorage.getItem("language")).toBe("en-US");
   expect(document.documentElement.lang).toBe("en-US");
   localStorage.removeItem("language");
+});
+
+test("a chosen date format applies to what is typed and listed", async () => {
+  const { pane, use, row } = await manage();
+  const add = use("Add task");
+  await add.set("Title", "Format check");
+  await add.date("Due date", new Date().getFullYear() + "-03-04");
+  await fireEvent.click(tab("Settings"));
+  await fireEvent.change(screen.getByRole("combobox", { name: "Date format" }), { target: { value: "MM/DD/YYYY" } });
+  await fireEvent.click(tab("Manage"));
+  const field = pane.getByRole("textbox", { name: "Due date" }) as HTMLInputElement;
+  const shown = `03/04/${new Date().getFullYear()}`;
+  await waitFor(() => expect(field.value).toBe(shown));
+  await add.click("Add");
+  expect((await row(/Format check/)).textContent).toContain(shown);
+  chooseDateFormat("system");
+  localStorage.removeItem("dateFormat");
 });
