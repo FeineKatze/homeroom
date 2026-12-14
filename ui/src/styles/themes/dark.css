@@ -9,6 +9,8 @@
   --color-border: #88888866;
   --color-accent: #6ea8ff;
   --color-on-accent: #10131a;
+  /* What the backend gives an item without a color of its own. */
+  --color-no-color: #808080;
   --color-success: #3fc454;
   --color-danger: #ff6b6b;
   --color-danger-bg: #cc333333;

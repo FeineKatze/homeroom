@@ -182,3 +182,15 @@ test("a new note can take a preset color", async () => {
   await fireEvent.click(pane.getByRole("button", { name: "German" }));
   expect(await pane.findByRole("button", { name: "German" })).toBeTruthy();
 });
+
+test("the color choices close on a press elsewhere", async () => {
+  const { pane, open } = await notes();
+  await open("Pack for Friday");
+  const button = pane.getByRole("button", { name: "Maths" });
+  const choices = () => pane.queryByRole("button", { name: "No color" });
+  await fireEvent.click(button);
+  await fireEvent.pointerDown(choices()!);
+  expect(choices()).toBeTruthy();
+  await fireEvent.pointerDown(tab("Calendar"));
+  expect(choices()).toBeNull();
+});

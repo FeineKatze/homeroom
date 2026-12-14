@@ -15,6 +15,12 @@
 
   let open = $state(false);
   let name = $state("");
+  let root = $state<HTMLElement>();
+
+  /** Pressing or tabbing to anything else puts the choices away. */
+  function elsewhere(event: Event) {
+    if (open && !root?.contains(event.target as Node)) open = false;
+  }
 
   const current = $derived(app.presets.find((p) => p.id === preset));
 
@@ -34,7 +40,13 @@
   }
 </script>
 
-<div class="picker">
+<svelte:document
+  onpointerdown={elsewhere}
+  onfocusin={elsewhere}
+  onkeydown={(e) => e.key === "Escape" && (open = false)}
+/>
+
+<div class="picker" bind:this={root}>
   <button type="button" aria-expanded={open} title="Color" onclick={() => (open = !open)}>
     <span class="swatch" style:background={color}></span>
     {current?.name ?? "Color"}
@@ -115,10 +127,10 @@
     border-radius: var(--radius-round);
   }
   .none {
-    border: 2px dashed var(--color-muted);
+    background: var(--color-no-color);
   }
+  /* The name on a line of its own, so that its hint is not cut off. */
   form input {
-    flex: 1;
-    min-width: 0;
+    width: 100%;
   }
 </style>
