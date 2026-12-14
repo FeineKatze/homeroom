@@ -73,6 +73,8 @@
     font-size: 0.9em;
     overflow-wrap: anywhere;
     margin-bottom: var(--space-3);
+    padding-bottom: var(--space-3);
+    border-bottom: 2px solid var(--color-border);
   }
   h2 {
     margin-top: var(--space-4);

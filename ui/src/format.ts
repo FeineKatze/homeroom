@@ -49,3 +49,49 @@ export function ago(then: number, now: number): string {
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return `${Math.floor(s / 86400)}d ago`;
 }
+
+type Part = "day" | "month" | "year";
+
+/** The order and separator of a date in the regional format. */
+function dateShape(): { order: Part[]; separator: string } {
+  const parts = new Intl.DateTimeFormat(locale, DATE).formatToParts(new Date(2000, 0, 2));
+  return {
+    order: parts.map((p) => p.type).filter((t): t is Part => t === "day" || t === "month" || t === "year"),
+    separator: parts.find((p) => p.type === "literal")?.value ?? ".",
+  };
+}
+
+/** What to type, such as `DD.MM.YYYY`. */
+export function datePlaceholder(): string {
+  const { order, separator } = dateShape();
+  return order.map((p) => ({ day: "DD", month: "MM", year: "YYYY" })[p]).join(separator);
+}
+
+/** `YYYY-MM-DD` as the regional format writes it; anything else unchanged. */
+export function showDate(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return iso;
+  const [, year, month, day] = match;
+  const { order, separator } = dateShape();
+  return order.map((p) => ({ day, month, year })[p]).join(separator);
+}
+
+/** A typed date as `YYYY-MM-DD`, or `null` if it is none. The year may be
+    left out for this one, or written with two digits. */
+export function readDate(typed: string): string | null {
+  const text = typed.trim();
+  if (!text) return "";
+  const numbers = text.split(/\D+/).filter(Boolean);
+  const iso = /^\d{4}-/.test(text);
+  const order = iso ? (["year", "month", "day"] as Part[]) : dateShape().order;
+  const given = numbers.length === 2 ? order.filter((p) => p !== "year") : order;
+  if (numbers.length !== given.length) return null;
+  const read = Object.fromEntries(given.map((p, i) => [p, numbers[i]!])) as Partial<Record<Part, string>>;
+  if (read.year && read.year.length !== 2 && read.year.length !== 4) return null;
+  const year = read.year ? Number(read.year) + (read.year.length === 2 ? 2000 : 0) : new Date().getFullYear();
+  const [month, day] = [Number(read.month), Number(read.day)];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  // 31.02. would otherwise become a day in March.
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return date.toISOString().slice(0, 10);
+}

@@ -89,6 +89,9 @@
     padding: var(--space-2) 0;
     border-bottom: 1px solid var(--color-border);
   }
+  :global(ul.peers) > li:last-child {
+    border-bottom: 0;
+  }
   .name {
     display: flex;
     align-items: center;

@@ -1,6 +1,7 @@
 // The fields of the add and edit form, and what they mean to the backend.
 
 import type { When } from "./api";
+import { datePlaceholder } from "./format";
 
 /** What an item without a color of its own has. */
 export const NO_COLOR = "#808080";
@@ -63,6 +64,7 @@ export function parseTime(typed: string): string | null {
 
 /** A date with an optional time, as the commands take it. Empty for neither. */
 export function joinWhen(date: string, typed: string, what: string): string {
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`${what}: write the date as ${datePlaceholder()}.`);
   const time = parseTime(typed);
   if (time === null) throw new Error(`${what}: write the time as HH:MM.`);
   if (time && !date) throw new Error(`${what}: a time needs a date.`);

@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { api } from "./api";
 import { controls } from "./api/mock";
 import App from "./App.svelte";
+import { showDate } from "./format";
 
 afterEach(() => {
   cleanup();
@@ -272,4 +273,24 @@ test("a repeating event asks which dates to change", async () => {
   await edit.set("Title", "School choir");
   await edit.click("Save");
   await waitFor(async () => expect((await rows()).filter((b) => b.textContent!.includes("School choir")).length).toBe(count - 1));
+});
+
+test("a date is picked from the calendar, and a half typed one is refused", async () => {
+  const { pane, use } = await manage();
+  const add = use("Add task");
+  const field = pane.getByRole("textbox", { name: "Due date" }) as HTMLInputElement;
+  await add.set("Title", "Dentist");
+  await add.date("Due date", "31.");
+  await add.click("Add");
+  expect((await pane.findByRole("alert")).textContent).toContain("write the date as");
+
+  await fireEvent.click(field);
+  await fireEvent.click(pane.getByRole("button", { name: "Next month" }));
+  await fireEvent.click(pane.getByRole("button", { name: "No date" }));
+  expect(field.value).toBe("");
+  await fireEvent.click(field);
+  const today = new Date().toLocaleDateString("sv");
+  await fireEvent.click(pane.getByRole("button", { name: showDate(today) }));
+  expect(field.value).toBe(showDate(today));
+  expect(pane.queryByRole("button", { name: "No date" })).toBeNull();
 });

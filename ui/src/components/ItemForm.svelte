@@ -4,9 +4,11 @@
   import { onMount, untrack } from "svelte";
 
   import { api, toAppError } from "../api";
+  import { readDate } from "../format";
   import { emptyFields, fieldsOf, joinWhen, NO_COLOR, shiftDate, timeZone, type Fields } from "../itemForm";
   import { act, app, view, type Editing } from "../state.svelte";
   import ColorPicker from "./ColorPicker.svelte";
+  import DateField from "./DateField.svelte";
 
   let {
     editing,
@@ -48,7 +50,8 @@
   });
 
   function startMoved() {
-    if (fields.date) {
+    // Half typed dates have nothing to move by.
+    if (readDate(fields.date)) {
       fields.endDate = shiftDate(fields.endDate, startDate, fields.date);
       startDate = fields.date;
     }
@@ -120,10 +123,10 @@
   <div class="when">
     <span>{label}</span>
     {#if end}
-      <input type="date" class:unset={!fields.endDate} bind:value={fields.endDate} aria-label={names[0]} />
+      <DateField bind:value={fields.endDate} label={names[0]} />
       <input class="time" bind:value={fields.endTime} placeholder="HH:MM" aria-label={names[1]} />
     {:else}
-      <input type="date" class:unset={!fields.date} bind:value={fields.date} onchange={startMoved} aria-label={names[0]} />
+      <DateField bind:value={fields.date} label={names[0]} onchange={startMoved} />
       <input class="time" bind:value={fields.time} placeholder="HH:MM" aria-label={names[1]} />
     {/if}
   </div>
@@ -198,10 +201,6 @@
   }
   .row > .title + .when {
     flex: none;
-  }
-  input[type="date"] {
-    flex: 1;
-    min-width: 8.5em;
   }
   .time {
     width: 5.5em;

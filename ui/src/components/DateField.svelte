@@ -1,0 +1,173 @@
+<!-- A date typed in, or picked from a small calendar. The web view's own date
+     field cannot be made to look like the fields beside it. -->
+<script lang="ts">
+  import { untrack } from "svelte";
+
+  import { datePlaceholder, readDate, showDate } from "../format";
+
+  let {
+    value = $bindable(),
+    label,
+    onchange,
+  }: {
+    /** `YYYY-MM-DD`, empty, or what was typed if that is no date. */
+    value: string;
+    label: string;
+    onchange?: () => void;
+  } = $props();
+
+  let text = $state("");
+  let open = $state(false);
+  /** Lined up with the right side of the field, where the left does not fit. */
+  let alignRight = $state(false);
+  /** The first of the month the calendar shows. */
+  let month = $state(new Date());
+  let root = $state<HTMLElement>();
+
+  // Takes over a value set from outside without rewriting what is being typed.
+  $effect(() => {
+    const now = value;
+    untrack(() => {
+      if ((readDate(text) ?? text) !== now) text = showDate(now);
+    });
+  });
+
+  const iso = (date: Date) => date.toLocaleDateString("sv");
+  const title = $derived(month.toLocaleDateString("en-GB", { month: "long", year: "numeric" }));
+  /** Six weeks from the Monday on or before the first. */
+  const days = $derived.by(() => {
+    const [y, m] = [month.getFullYear(), month.getMonth()];
+    const lead = (new Date(y, m, 1).getDay() + 6) % 7;
+    return Array.from({ length: 42 }, (_, i) => new Date(y, m, 1 - lead + i));
+  });
+
+  function show() {
+    const picked = readDate(text);
+    const at = picked ? new Date(`${picked}T00:00`) : new Date();
+    month = new Date(at.getFullYear(), at.getMonth(), 1);
+    const field = root!.getBoundingClientRect();
+    const pane = root!.closest('[role="tabpanel"]')?.getBoundingClientRect();
+    const width = 17 * parseFloat(getComputedStyle(document.documentElement).fontSize || "16");
+    alignRight = !!pane && field.left + width > pane.right && field.right - width >= pane.left;
+    open = true;
+  }
+
+  function move(by: number) {
+    month = new Date(month.getFullYear(), month.getMonth() + by, 1);
+  }
+
+  function pick(next: string) {
+    value = next;
+    text = showDate(next);
+    open = false;
+    onchange?.();
+  }
+
+  function elsewhere(event: Event) {
+    if (open && !root?.contains(event.target as Node)) open = false;
+  }
+</script>
+
+<svelte:document
+  onpointerdown={elsewhere}
+  onfocusin={elsewhere}
+  onkeydown={(e) => e.key === "Escape" && (open = false)}
+/>
+
+<div class="date" bind:this={root}>
+  <input
+    bind:value={text}
+    aria-label={label}
+    placeholder={datePlaceholder()}
+    onclick={show}
+    oninput={() => (value = readDate(text) ?? text)}
+    onchange={() => {
+      text = showDate(value);
+      onchange?.();
+    }}
+  />
+  {#if open}
+    <div class="calendar" class:right={alignRight}>
+      <div class="month">
+        <button type="button" aria-label="Previous month" onclick={() => move(-1)}>&lt;</button>
+        <span>{title}</span>
+        <button type="button" aria-label="Next month" onclick={() => move(1)}>&gt;</button>
+      </div>
+      <div class="days">
+        {#each ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] as weekday (weekday)}
+          <span class="muted">{weekday}</span>
+        {/each}
+        {#each days as day (day.getTime())}
+          <button
+            type="button"
+            aria-label={showDate(iso(day))}
+            aria-pressed={iso(day) === value}
+            class:other={day.getMonth() !== month.getMonth()}
+            class:today={iso(day) === iso(new Date())}
+            onclick={() => pick(iso(day))}>{day.getDate()}</button
+          >
+        {/each}
+      </div>
+      <button type="button" onclick={() => pick("")}>No date</button>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .date {
+    position: relative;
+    flex: 1;
+    min-width: 8em;
+  }
+  input {
+    width: 100%;
+  }
+  .calendar {
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + var(--space-1));
+    left: 0;
+    width: 17rem;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-2);
+    background: var(--color-bg);
+  }
+  .calendar.right {
+    left: auto;
+    right: 0;
+  }
+  .month {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+    text-align: center;
+  }
+  .days button {
+    padding: var(--space-1) 0;
+    border-color: transparent;
+    background: none;
+  }
+  .days button:hover {
+    background: var(--color-hover);
+  }
+  .days .other {
+    color: var(--color-muted);
+  }
+  .days .today {
+    border-color: var(--color-border);
+    font-weight: 600;
+  }
+  .days button[aria-pressed="true"] {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+</style>
