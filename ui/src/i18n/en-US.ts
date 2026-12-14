@@ -45,6 +45,7 @@ export const enUS = {
     deleteLabel: (title: string) => `Delete ${title}`,
     deleteSeries: "Delete every date of this series",
     deleteAll: "Delete all?",
+    sure: "Sure?",
     changed: "changed",
   },
   repeat: {

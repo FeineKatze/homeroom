@@ -153,7 +153,6 @@
           title={label(s)}
           onclick={() => edit(e.kind, e.item)}
         >
-          {#if e.kind === "task"}<span aria-hidden="true">{e.item.done ? "☑" : "☐"}</span>{/if}
           {#if e.time && !s.before}<span class="time">{e.time}</span>{/if}
           <span class="text">{e.item.title}</span>
         </button>

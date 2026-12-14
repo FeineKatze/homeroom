@@ -123,6 +123,23 @@
 
   const changed = (now: string, before: string) => (now === before ? null : now);
 
+  /** Deleting a whole series takes a second click. */
+  let armed = $state(false);
+  const series = !!target?.item.date && !oneDate;
+
+  async function remove() {
+    if (series && !armed) {
+      armed = true;
+      return;
+    }
+    const { id, date } = target!.item;
+    const failed = await attempt((c) =>
+      oneDate ? c.skipOccurrence(id, date!) : kind === "task" ? c.deleteTask(id) : c.deleteEvent(id),
+    );
+    problem = failed ?? "";
+    if (!failed) closeEdit();
+  }
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     problem = "";
@@ -262,7 +279,16 @@
         <option value="custom">{i18n.t.remind.customChoice}</option>
       </select>
     {/if}
-    {#if target}<button type="button" onclick={() => closeEdit()}>{i18n.t.common.cancel}</button>{/if}
+    {#if target}
+      <button
+        type="button"
+        class="delete"
+        title={oneDate ? i18n.t.item.skipHint : series ? i18n.t.item.deleteSeries : i18n.t.item.delete}
+        onclick={remove}
+        onblur={() => (armed = false)}>{armed ? i18n.t.item.sure : i18n.t.item.delete}</button
+      >
+      <button type="button" onclick={() => closeEdit()}>{i18n.t.common.cancel}</button>
+    {/if}
     <button class="submit" disabled={!ready}>{target ? i18n.t.common.save : i18n.t.common.add}</button>
   </div>
 </form>
@@ -315,7 +341,12 @@
     padding-right: calc(5rem + var(--space-2));
   }
   .custom.editing {
-    padding-right: calc(10rem + 2 * var(--space-2));
+    padding-right: calc(15rem + 3 * var(--space-2));
+  }
+  .delete:hover:not(:disabled) {
+    border-color: var(--color-danger);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
   }
   [role="alert"] {
     color: var(--color-danger);

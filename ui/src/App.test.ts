@@ -490,3 +490,32 @@ test("cancelling goes back to the calendar, and a day's plus fills the dates", a
   await fireEvent.pointerDown(calendar.getByRole("heading"));
   expect(calendar.queryByRole("button", { name: "Next year" })).toBeNull();
 });
+
+test("deleting from the edit form: one date, then the whole series, then back", async () => {
+  const { pane, form, use, today } = await manage();
+  const add = use("Add event");
+  await add.set("Title", "Rowing practice");
+  await add.date("Start date", today);
+  await fireEvent.change(form("Add event").getByRole("combobox", { name: "Repeat" }), { target: { value: "FREQ=WEEKLY" } });
+  await add.click("Add");
+  await waitFor(() => expect(add.title().value).toBe(""));
+
+  await fireEvent.click(tab("Calendar"));
+  const calendar = within(screen.getByRole("tabpanel", { name: "Calendar" }));
+  const shown = () => calendar.queryAllByRole("button", { name: /Rowing practice/ });
+  await waitFor(() => expect(shown().length).toBeGreaterThan(1));
+  const count = shown().length;
+
+  await fireEvent.click(shown()[0]!);
+  await fireEvent.click(pane.getByRole("button", { name: "Only this date" }));
+  await fireEvent.click(await pane.findByRole("button", { name: "Delete" }));
+  await waitFor(() => expect(tab("Calendar").getAttribute("aria-selected")).toBe("true"));
+  await waitFor(() => expect(shown().length).toBe(count - 1));
+
+  await fireEvent.click(shown()[0]!);
+  await fireEvent.click(pane.getByRole("button", { name: "All dates" }));
+  await fireEvent.click(await pane.findByRole("button", { name: "Delete" }));
+  await fireEvent.click(pane.getByRole("button", { name: "Sure?" }));
+  await waitFor(() => expect(shown().length).toBe(0));
+  await waitFor(() => expect(tab("Calendar").getAttribute("aria-selected")).toBe("true"));
+});
