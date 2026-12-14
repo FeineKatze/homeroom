@@ -101,11 +101,12 @@
             }}
           />
           <button
+            class="danger"
             title="Can be restored from Recently deleted"
             onclick={() => {
               const id = note.id;
               void act((c) => c.deleteNote(id));
-            }}>Delete</button
+            }}>Trash</button
           >
         </div>
         <NoteEditor id={note.id} focus={note.id === fresh} />

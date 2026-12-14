@@ -166,7 +166,7 @@ test("switching notes keeps what was typed; a deleted note can be restored", asy
   expect(await pane.findByRole("button", { name: /4711/ })).toBeTruthy();
 
   await open("4711");
-  await fireEvent.click(pane.getByRole("button", { name: "Delete" }));
+  await fireEvent.click(pane.getByRole("button", { name: "Trash" }));
   await waitFor(() => expect(pane.queryByRole("button", { name: /4711/ })).toBeNull());
   await fireEvent.click(pane.getByRole("button", { name: /Recently deleted/ }));
   await fireEvent.click(pane.getByRole("button", { name: /4711/ }));
