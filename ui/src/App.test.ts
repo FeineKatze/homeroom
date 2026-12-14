@@ -118,3 +118,67 @@ test("revoking takes two clicks", async () => {
   await fireEvent.click(pane.getByRole("button", { name: /Click again: permanent/, hidden: true }));
   await waitFor(() => expect(revoked()).toBe(before + 1));
 });
+
+async function notes() {
+  controls.latency(0);
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "Notes" }));
+  const pane = within(screen.getByRole("tabpanel", { name: "Notes" }));
+  const open = async (title: string) => {
+    await fireEvent.click(await pane.findByRole("button", { name: new RegExp(title) }));
+    const area = (await pane.findByRole("textbox", { name: "Note text" })) as HTMLTextAreaElement;
+    await waitFor(() => expect(area.disabled).toBe(false));
+    return area;
+  };
+  return { pane, open };
+}
+
+const later = { timeout: 3000 };
+const type = (area: HTMLTextAreaElement, value: string) => fireEvent.input(area, { target: { value } });
+
+test("a note saves by itself and takes in what another device writes", async () => {
+  const { pane, open } = await notes();
+  const area = await open("Pack for Friday");
+  controls.remoteNote("Pack", "umbrella");
+  await waitFor(() => expect(area.value).toContain("umbrella"));
+  await type(area, `${area.value}ruler\n`);
+  await waitFor(() => expect(pane.getByRole("button", { name: /Pack for Friday/ }).textContent).toContain("Calculator"));
+  await type(area, `Lunch\n${area.value}`);
+  // The list shows the first line once it is saved.
+  await waitFor(() => expect(pane.getByRole("button", { name: /Pack for Friday/ }).textContent).toContain("Lunch"), later);
+  expect(area.value).toContain("umbrella\nruler\n");
+});
+
+test("what arrives while typing is merged, not overwritten", async () => {
+  const { open } = await notes();
+  const area = await open("Pack for Friday");
+  await type(area, `Today\n${area.value}`);
+  controls.remoteNote("Pack", "umbrella");
+  await waitFor(() => expect(area.value).toContain("umbrella"), later);
+  expect(area.value.startsWith("Today\n")).toBe(true);
+});
+
+test("switching notes keeps what was typed; a deleted note can be restored", async () => {
+  const { pane, open } = await notes();
+  const area = await open("Locker code");
+  await type(area, "Locker code is 4711\n");
+  await open("Pack for Friday");
+  expect(await pane.findByRole("button", { name: /4711/ })).toBeTruthy();
+
+  await open("4711");
+  await fireEvent.click(pane.getByRole("button", { name: "Delete" }));
+  await waitFor(() => expect(pane.queryByRole("button", { name: /4711/ })).toBeNull());
+  await fireEvent.click(pane.getByRole("button", { name: /Recently deleted/ }));
+  await fireEvent.click(pane.getByRole("button", { name: /4711/ }));
+  await fireEvent.click(pane.getByRole("button", { name: "Restore" }));
+  expect(await pane.findByRole("button", { name: /Recently deleted/ })).toBeTruthy();
+  expect(await pane.findByRole("button", { name: /4711/ })).toBeTruthy();
+});
+
+test("a new note can take a preset color", async () => {
+  const { pane } = await notes();
+  await fireEvent.click(pane.getByRole("button", { name: "+ New" }));
+  await fireEvent.click(await pane.findByRole("button", { name: "Color" }));
+  await fireEvent.click(pane.getByRole("button", { name: "German" }));
+  expect(await pane.findByRole("button", { name: "German" })).toBeTruthy();
+});

@@ -8,6 +8,7 @@
   import Calendar from "./panes/Calendar.svelte";
   import Devices from "./panes/Devices.svelte";
   import Manage from "./panes/Manage.svelte";
+  import Notes from "./panes/Notes.svelte";
   import Settings from "./panes/Settings.svelte";
   import TasksEvents from "./panes/TasksEvents.svelte";
   import WebUntis from "./panes/WebUntis.svelte";
@@ -18,6 +19,7 @@
     { id: "manage", title: "Manage", hint: "Add and edit tasks and events", pane: Manage },
     { id: "calendar", title: "Calendar", hint: "Month view of tasks and events", pane: Calendar },
     { id: "webuntis", title: "WebUntis", hint: "Your school timetable", pane: WebUntis },
+    { id: "notes", title: "Notes", hint: "Notes shared between your devices", pane: Notes, flush: true },
     { id: "settings", title: "Settings", hint: "Settings", pane: Settings, icon: GearIcon },
   ];
   const right = [

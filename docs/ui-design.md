@@ -16,7 +16,7 @@ Agreed before building. The sketch is `Layout.png`.
 - **WebUntis:** placeholder for now. The owner's screenshot of the real WebUntis
   timetable is the model for **this pane only**: week from Monday to Friday,
   arrows and "Heute", lesson periods down the side.
-- **Notes** (backend built, pane not yet): several synced notes, each with an optional name
+- **Notes:** several synced notes, each with an optional name
   (else its first line) and an optional color from the presets. A list with
   "+ New" beside a plain-text editor that saves by itself. Deleted notes can be
   restored from "Recently deleted". Markdown, if ever, needs asking first.

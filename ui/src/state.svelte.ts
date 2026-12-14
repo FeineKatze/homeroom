@@ -1,6 +1,16 @@
 // What the backend says, kept current for every component.
 
-import { api, toAppError, type AppError, type Commands, type Item, type ItemPage, type Snapshot } from "./api";
+import {
+  api,
+  toAppError,
+  type AppError,
+  type ColorPreset,
+  type Commands,
+  type Item,
+  type ItemPage,
+  type NoteInfo,
+  type Snapshot,
+} from "./api";
 import { useLocale } from "./format";
 
 /** How far ahead the event list looks. */
@@ -13,13 +23,16 @@ export const app = $state<{
   snapshot?: Snapshot;
   tasks: ItemPage;
   events: ItemPage;
+  notes: NoteInfo[];
+  deletedNotes: NoteInfo[];
+  presets: ColorPreset[];
   /** Why the data could not be opened or read. */
   error?: AppError;
   /** A problem the backend reported that stays until the app restarts. */
   notice?: AppError;
   /** Why the last action failed, shown for a moment. */
   failed?: AppError;
-}>({ status: "loading", tasks: { items: [] as Item[], total: 0 }, events: { items: [] as Item[], total: 0 } });
+}>({ status: "loading", tasks: { items: [] as Item[], total: 0 }, events: { items: [] as Item[], total: 0 }, notes: [], deletedNotes: [], presets: [] });
 
 /** `YYYY-MM-DD`, in local time. */
 function day(offset: number): string {
@@ -39,14 +52,17 @@ export async function load() {
       app.error = status.error;
       return;
     }
-    const [snapshot, tasks, events] = await Promise.all([
+    const [snapshot, tasks, events, notes, deletedNotes, presets] = await Promise.all([
       api.commands.snapshot(),
       api.commands.listTasks(day(0), null, null, "all", 0, PAGE),
       api.commands.listEvents(day(0), day(EVENT_DAYS), 0, PAGE),
+      api.commands.listNotes(false),
+      api.commands.listNotes(true),
+      api.commands.listPresets(),
     ]);
     // A newer load has started; its answer is the one that counts.
     if (mine !== latest) return;
-    Object.assign(app, { status: "ready", snapshot, tasks, events, error: undefined });
+    Object.assign(app, { status: "ready", snapshot, tasks, events, notes, deletedNotes, presets, error: undefined });
   } catch (e) {
     app.status = "failed";
     app.error = toAppError(e);
