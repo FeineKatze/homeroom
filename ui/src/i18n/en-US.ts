@@ -223,7 +223,7 @@ export const enUS = {
     clock: "Clock face",
     none: "No time",
     ok: "OK",
-    setting: "Time selector (testing)",
+    setting: "Time selector",
     kinds: { columns: "Columns", clock: "Clock" },
   },
   settings: {

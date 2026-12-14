@@ -68,7 +68,7 @@ name stays at the top, above pairing.
 - Why adding or saving failed is said in that form, in red; for tasks and events
   between the date and the description. Other failures show across the top.
 - A time field adds the `:` itself once the hour is certain.
-- A click on a time field opens a selector. Two are there to be compared, chosen
-  under Settings, Advanced: columns (arrows, scroll wheel, dragging; 1 hour and
-  5 minute steps) and a clock face (24 hours in two rings, then minutes). One is
-  to be removed once the owner has decided. No lesson time shortcuts for now.
+- A click on a time field opens a selector: by default a clock face (24 hours in
+  two rings, then minutes). Settings, Advanced can switch to columns (arrows,
+  scroll wheel, dragging; 1 hour and 5 minute steps). No lesson time shortcuts
+  for now.

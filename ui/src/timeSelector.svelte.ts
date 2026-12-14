@@ -1,11 +1,11 @@
-// Which of the two time selectors is shown. Both exist to be compared; one of
-// them is to go.
+// Which of the two time selectors is shown: the clock, unless the columns were
+// chosen.
 
-export const SELECTORS = ["columns", "clock"] as const;
+export const SELECTORS = ["clock", "columns"] as const;
 export type Selector = (typeof SELECTORS)[number];
 
 const KEY = "timeSelector";
-const stored = () => SELECTORS.find((s) => s === globalThis.localStorage?.getItem(KEY)) ?? "columns";
+const stored = () => SELECTORS.find((s) => s === globalThis.localStorage?.getItem(KEY)) ?? "clock";
 
 export const timeSelector = $state({ kind: stored() });
 

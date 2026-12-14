@@ -407,6 +407,7 @@ test("both time selectors set the field", async () => {
   const add = use("Add task");
   const field = pane.getByRole("textbox", { name: "Due time" }) as HTMLInputElement;
   const inPopup = () => within(pane.getByRole("group", { name: "Time selector" }));
+  chooseSelector("columns");
 
   await fireEvent.click(field);
   await fireEvent.click(inPopup().getByRole("button", { name: "Hour: later" }));
@@ -418,7 +419,7 @@ test("both time selectors set the field", async () => {
   expect(field.value).toBe("");
 
   await fireEvent.click(tab("Settings"));
-  await fireEvent.change(screen.getByRole("combobox", { name: "Time selector (testing)", hidden: true }), {
+  await fireEvent.change(screen.getByRole("combobox", { name: "Time selector", hidden: true }), {
     target: { value: "clock" },
   });
   await fireEvent.click(tab("Manage"));
@@ -430,6 +431,6 @@ test("both time selectors set the field", async () => {
   expect(field.value).toBe("14:30");
   await fireEvent.click(inPopup().getByRole("button", { name: "OK" }));
   expect(field.value).toBe("15:30");
-  chooseSelector("columns");
+  chooseSelector("clock");
   localStorage.removeItem("timeSelector");
 });
