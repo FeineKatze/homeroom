@@ -31,7 +31,7 @@
   }
 </script>
 
-<li class:done={item.done} style:border-left-color={item.color}>
+<li class:done={item.done} style:--bar={item.color}>
   {#if kind === "task"}
     <input
       type="checkbox"
@@ -64,9 +64,8 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    padding: var(--space-2) 0 var(--space-2) var(--space-2);
+    padding: var(--space-2) 0 var(--space-2) calc(var(--space-2) + 4px);
     border-bottom: 1px solid var(--color-border);
-    border-left: 4px solid;
   }
   input {
     flex: none;

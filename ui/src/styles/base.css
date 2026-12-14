@@ -31,3 +31,16 @@ textarea,
 a {
   touch-action: manipulation;
 }
+
+/* The color bar of a row in a list, set with --bar. It covers the line under
+   the row, so that the bar is not broken up. */
+li[style*="--bar"] {
+  position: relative;
+}
+li[style*="--bar"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto -1px 0;
+  width: 4px;
+  background: var(--bar);
+}

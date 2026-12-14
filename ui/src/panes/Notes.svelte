@@ -47,7 +47,7 @@
     <button onclick={add}>+ New</button>
     <ul>
       {#each listed as n (n.id)}
-        <li style:border-left-color={n.color}>
+        <li style:--bar={n.color}>
           <button aria-current={n.id === selected} onclick={() => choose(n.id)}>
             <span>{title(n)}</span>
             {#if n.name && n.preview}<span class="muted">{n.preview}</span>{/if}
@@ -139,7 +139,7 @@
     overflow-y: auto;
   }
   li {
-    border-left: 4px solid;
+    padding-left: 4px;
     border-bottom: 1px solid var(--color-border);
   }
   li button {
