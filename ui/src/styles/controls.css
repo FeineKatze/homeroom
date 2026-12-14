@@ -93,3 +93,10 @@ input[type="color"]::-webkit-color-swatch {
   border: 0;
   border-radius: 3px;
 }
+/* A date not set yet reads like the placeholders beside it. */
+input[type="date"].unset:not(:focus),
+input[type="date"].unset:not(:focus)::-webkit-datetime-edit,
+input[type="date"].unset:not(:focus)::-webkit-datetime-edit-fields-wrapper,
+input[type="date"].unset:not(:focus)::-webkit-datetime-edit-text {
+  color: var(--color-muted);
+}

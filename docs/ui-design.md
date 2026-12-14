@@ -1,7 +1,8 @@
 # UI design decisions
 
 Agreed before building. The sketch is `Layout.png`: **check it before laying out
-anything**, and follow its arrangement.
+anything**, and follow its arrangement. One exception: on **Devices** this device's
+name stays at the top, above pairing.
 
 ## Layout (desktop)
 

@@ -120,10 +120,10 @@
   <div class="when">
     <span>{label}</span>
     {#if end}
-      <input type="date" bind:value={fields.endDate} aria-label={names[0]} />
+      <input type="date" class:unset={!fields.endDate} bind:value={fields.endDate} aria-label={names[0]} />
       <input class="time" bind:value={fields.endTime} placeholder="HH:MM" aria-label={names[1]} />
     {:else}
-      <input type="date" bind:value={fields.date} onchange={startMoved} aria-label={names[0]} />
+      <input type="date" class:unset={!fields.date} bind:value={fields.date} onchange={startMoved} aria-label={names[0]} />
       <input class="time" bind:value={fields.time} placeholder="HH:MM" aria-label={names[1]} />
     {/if}
   </div>

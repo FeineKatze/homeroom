@@ -25,21 +25,6 @@
   }
 </script>
 
-<!-- Pairing and the list first, as in Layout.png. -->
-<Pairing />
-
-<h2>Paired devices</h2>
-{#if snapshot.peers.length}
-  <ul class="peers">
-    {#each snapshot.peers as peer (peer.id)}
-      <PeerRow {peer} {now} />
-    {/each}
-  </ul>
-{:else}
-  <p class="muted">No paired devices yet.</p>
-{/if}
-
-<h2>This device</h2>
 <div class="this">
   {#if draft === undefined}
     <span><strong>{snapshot.name}</strong> <span class="muted">(this device)</span></span>
@@ -54,6 +39,19 @@
   {/if}
 </div>
 <p class="muted id">{snapshot.device_id} · port {snapshot.port}</p>
+
+<Pairing />
+
+<h2>Paired devices</h2>
+{#if snapshot.peers.length}
+  <ul class="peers">
+    {#each snapshot.peers as peer (peer.id)}
+      <PeerRow {peer} {now} />
+    {/each}
+  </ul>
+{:else}
+  <p class="muted">No paired devices yet.</p>
+{/if}
 
 <style>
   .this,
@@ -74,8 +72,9 @@
   .id {
     font-size: 0.9em;
     overflow-wrap: anywhere;
+    margin-bottom: var(--space-3);
   }
   h2 {
-    margin-block: var(--space-4) var(--space-2);
+    margin-top: var(--space-4);
   }
 </style>
