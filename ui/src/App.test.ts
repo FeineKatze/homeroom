@@ -7,6 +7,7 @@ import { api } from "./api";
 import { controls } from "./api/mock";
 import App from "./App.svelte";
 import { showDate } from "./format";
+import { layout } from "./layout.svelte";
 import { chooseSelector } from "./timeSelector.svelte";
 import { chooseDateFormat } from "./i18n/index.svelte";
 
@@ -550,4 +551,32 @@ test("how long the trash is kept can be chosen", async () => {
   await fireEvent.change(select, { target: { value: "0" } });
   await waitFor(() => expect(select.value).toBe("0"));
   expect(await api.commands.getTrashDays()).toBe(0);
+});
+
+test("on a phone: tabs below, Devices and Settings above, + adds, back returns", async () => {
+  layout.phone = true;
+  try {
+    render(App);
+    const bar = within(await screen.findByRole("tablist", { name: "Sections" }));
+    expect(bar.getAllByRole("tab").map((t) => t.textContent?.trim())).toEqual(["Tasks", "Calendar", "WebUntis", "Notes"]);
+    expect(screen.getByRole("tabpanel", { name: "Tasks" })).toBeTruthy();
+
+    await fireEvent.click(bar.getByRole("tab", { name: "Calendar" }));
+    expect(screen.getByRole("tabpanel", { name: "Calendar" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("tabpanel", { name: "Settings" })).toBeTruthy();
+    // Back goes to the tab it was opened from.
+    await fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("tabpanel", { name: "Calendar" })).toBeTruthy();
+
+    await fireEvent.click(bar.getByRole("tab", { name: "Tasks" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Add task or event" }));
+    const form = within(screen.getByRole("tabpanel", { name: "Add" }));
+    await fireEvent.input(form.getAllByPlaceholderText("New task / title")[0]!, { target: { value: "Phone task" } });
+    await fireEvent.click(form.getAllByRole("button", { name: "Add" })[0]!);
+    await waitFor(() => expect(screen.getByRole("tabpanel", { name: "Tasks" })).toBeTruthy());
+    expect(within(screen.getByRole("tabpanel", { name: "Tasks" })).getByText("Phone task")).toBeTruthy();
+  } finally {
+    layout.phone = false;
+  }
 });

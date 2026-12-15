@@ -6,6 +6,7 @@
 
   import { api, toAppError } from "../api";
   import { readDate, showDate } from "../format";
+  import { layout } from "../layout.svelte";
   import {
     emptyFields,
     fieldsOf,
@@ -196,6 +197,8 @@
       fill(emptyFields());
       // Added from the calendar: back there.
       if (view.adding) view.left = "calendar";
+      // On a phone the form has a screen of its own, which is left once done.
+      else if (layout.phone) closeEdit();
     }
   }
 </script>

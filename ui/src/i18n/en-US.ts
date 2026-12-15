@@ -18,6 +18,13 @@ export const enUS = {
     lists: { title: "Tasks/Events", hint: "Lists of your tasks and events" },
     devices: { title: "Devices", hint: "Pair and manage your devices" },
   },
+  phone: {
+    tasks: "Tasks",
+    add: "Add",
+    addLabel: "Add task or event",
+    back: "Back",
+    sections: "Sections",
+  },
   common: {
     cancel: "Cancel",
     save: "Save",

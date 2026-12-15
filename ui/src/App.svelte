@@ -7,6 +7,7 @@
   import Reminders from "./components/Reminders.svelte";
   import Tabs from "./components/Tabs.svelte";
   import Warnings from "./components/Warnings.svelte";
+  import Phone from "./Phone.svelte";
   import Calendar from "./panes/Calendar.svelte";
   import Devices from "./panes/Devices.svelte";
   import Manage from "./panes/Manage.svelte";
@@ -14,6 +15,7 @@
   import Settings from "./panes/Settings.svelte";
   import TasksEvents from "./panes/TasksEvents.svelte";
   import WebUntis from "./panes/WebUntis.svelte";
+  import { layout } from "./layout.svelte";
   import { limitWindowSize } from "./platform/window";
   import { app, retry, start, view } from "./state.svelte";
 
@@ -29,6 +31,14 @@
     { id: "devices", ...i18n.t.tabs.devices, pane: Devices },
   ]);
 
+  // The panes of one layout are not all in the other: start over there.
+  $effect(() => {
+    const own = layout.phone
+      ? ["lists", "calendar", "webuntis", "notes", "manage", "devices", "settings"]
+      : ["manage", "calendar", "webuntis", "notes", "settings"];
+    if (view.left && !own.includes(view.left)) view.left = undefined;
+  });
+
   // What the calendar asked to be added is forgotten once Manage is left.
   $effect(() => {
     if ((view.left ?? "manage") !== "manage") view.adding = undefined;
@@ -40,7 +50,9 @@
   });
 </script>
 
-{#if app.status === "ready"}
+{#if app.status === "ready" && layout.phone}
+  <Phone />
+{:else if app.status === "ready"}
   <div class="frame">
     <Warnings />
     <Reminders />
@@ -75,19 +87,6 @@
   }
   main > :global(section:first-child) {
     border-right: 2px solid var(--color-border);
-  }
-  /* Narrower than the desktop window can get: one panel under the other, until
-     the phone has a layout of its own. */
-  @media (max-width: 700px) {
-    .frame {
-      height: auto;
-    }
-    main {
-      display: block;
-    }
-    main > :global(section:first-child) {
-      border-right: 0;
-    }
   }
   .message {
     display: flex;

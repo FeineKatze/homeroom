@@ -76,8 +76,17 @@ export function closeEdit() {
   if (view.left === "manage") view.left = view.from;
 }
 
+/** Open the add forms, to come back to where this was asked for. */
+export function startAdd() {
+  view.editing = undefined;
+  view.adding = undefined;
+  if (view.left !== "manage") view.from = view.left;
+  view.left = "manage";
+}
+
 export function addOn(date: string) {
   view.editing = undefined;
+  if (view.left !== "manage") view.from = view.left;
   view.left = "manage";
   view.adding = { date };
 }

@@ -81,3 +81,16 @@ name stays at the top, above pairing.
   takes two: "Delete for good", removing a color preset, Unpair and Revoke.
 - Deleted tasks, events and notes are removed for good after 30 days. Settings:
   never, 7, 30 or 90 days, the same on all devices.
+
+## Phone layout
+
+Shown when the window is at most 700px wide (or a phone on its side), by size and
+not by system, so a narrow browser window shows it too. Mockup: the "Homeroom
+phone layout" artifact. Everything one tap away, no side or burger menu:
+
+- Bottom tabs: Tasks, Calendar, WebUntis, Notes. Top right: Devices and Settings.
+- A + button on Tasks opens the add forms on a screen of its own; so does tapping
+  an item. A back arrow in the top bar, and Android's back button, leave it, and
+  Devices and Settings, for the tab they were opened from.
+- Provisional until the next steps: Tasks still shows the two lists, and the add
+  screen is the PC's Manage pane.
