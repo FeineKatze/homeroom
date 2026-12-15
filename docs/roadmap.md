@@ -6,7 +6,8 @@ Related: [ui-design.md](ui-design.md) (how the UI should look and behave),
 [ui-api.md](ui-api.md) (what the backend offers the UI),
 [ui-port-notes.md](ui-port-notes.md) (what to keep from the old UI),
 [../untis-lab/RESULTS.md](../untis-lab/RESULTS.md) (WebUntis research),
-[testing-homeroom.md](testing-homeroom.md) (testing on real devices).
+[testing-homeroom.md](testing-homeroom.md) (testing on real devices),
+[plans/](plans/) (research and steps for single items).
 
 ## Accepted / Planned
 
@@ -33,10 +34,30 @@ own account.
 
 ### ICS imports for the calendar
 
+Research, mapping and steps: [plans/ics-import.md](plans/ics-import.md). Open
+decisions there: file import or subscription, how to avoid importing twice (may
+raise the data format version), where imported entries live, how to pick a file.
+
 ### Background runners + notifications
 
-See also the notification notes (no plugin yet; ask before adding one) in
-[ui-design.md](ui-design.md) (the "notifications" point) and [ui-api.md](ui-api.md).
+Research, decisions and steps: [plans/background-and-notifications.md](plans/background-and-notifications.md).
+Reminders ringing with the app closed comes first; background sync (an Android
+foreground service, the desktop tray) after. Adding a plugin needs asking first.
+
+### Open from before
+
+- A manual testing walkthrough in `docs/` (pairing, sync, trash, reminders,
+  calendar, scanning) for testing a build on all three platforms.
+- The full automated run (`scripts/build-all.sh test`).
+- Builds for Linux, Windows and Android (`scripts/build-all.sh`); Windows and
+  Android are older than the colors and presets work.
+- A release check on the phone: camera permission prompt, app icon and name, the
+  `base-select` menus. A release build behaves differently from the live dev
+  build ([testing-homeroom.md](testing-homeroom.md)).
+- Phone polish, checked by the owner on the phone (44px controls, keyboard room,
+  back button) and the scanner, debug log and Settings layout, which are built
+  but not yet confirmed.
+- Maybe later: keep only one of the two time selectors (clock or columns).
 
 ## Need to look at
 

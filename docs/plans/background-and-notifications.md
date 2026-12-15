@@ -1,0 +1,72 @@
+# Background runners + notifications
+
+Part of the [roadmap](../roadmap.md). Research notes and steps; nothing is built.
+Written 2026-12-15. Reminders today: [../ui-design.md](../ui-design.md)
+("Reminders"), a per-device setting, **off** by default, shown only inside the
+open app (`ui/src/platform/notify.ts` is a stub and the place for the real thing).
+Adding any plugin needs asking first.
+
+## Two different needs
+
+1. **A reminder rings at the right time, also with the app closed.** This does not
+   need the app to run: the system can be told "show this at 15:45".
+2. **The app keeps syncing when closed** (so the phone has the PC's changes before
+   the user opens it, and reminders for changed items are right). This needs a
+   process that stays alive, or one the system wakes now and then.
+
+They can be done separately, and 1 first.
+
+## Research (starting points, not verified on devices)
+
+- **Notifications**: the official Tauri notification plugin
+  (`tauri-plugin-notification`) shows notifications on all three platforms and,
+  on mobile, can schedule one for a later time, which the system delivers even if
+  the app is not running. A community plugin,
+  [tauri-plugin-notifications](https://github.com/Choochmeque/tauri-plugin-notifications),
+  adds Android channels. Check what the official one supports in the version we
+  would use (scheduling, channels, permission prompt on Android 13+).
+- **Background sync**: the community plugin
+  [tauri-plugin-background-service](https://docs.rs/tauri-plugin-background-service)
+  runs a long-lived task: on Android as a **foreground service** (needs the
+  `FOREGROUND_SERVICE` + data-sync permissions, shows a permanent notification,
+  and Android 13+ asks for notification permission). On iOS it is system-scheduled
+  background refresh, which behaves very differently (relevant to the "macOS and
+  iOS" idea). It says to register the notification plugin first. Young and
+  community made: read its code before trusting it.
+- **Android limits to plan for** (from general Android knowledge, check the
+  current docs): a foreground service needs a visible notification and a declared
+  type; the data-sync type has time limits on recent Android versions; battery
+  optimization and manufacturer "app killers" (Samsung included) can stop it;
+  exact alarms need a special permission; a periodic job (WorkManager) runs at
+  most every ~15 minutes and not on a schedule you control.
+- **Desktop**: Tauri has a tray icon built in (a feature of Tauri itself); closing
+  the window can hide it to the tray so the app, and its sync, keep running.
+  Starting at login needs the autostart plugin. On Linux, tray support depends on
+  the desktop environment (an extra library on some); Windows is easy.
+
+## Decisions needed
+
+1. **Reminders first, sync later?** Scheduling reminders ahead (for the next days)
+   on Android covers most of the value without a service. The catch: after a
+   change synced from another device the schedule must be rebuilt, which only
+   happens when the app runs. A foreground service for sync is the big step.
+2. **Is a permanent Android notification acceptable** (the cost of a foreground
+   service), and as an opt-in setting?
+3. **Desktop**: tray + "keep running when the window closes" as a setting (default
+   off?), and autostart as another.
+4. **Which plugin(s)**: official notification plugin, plus decide on the
+   background-service plugin against a small own Android service.
+
+## Steps
+
+1. Decide 1–4. Ask before adding any dependency.
+2. Notifications on desktop and Android with the app running (`notify.ts`): permission
+   prompt, a test button in Settings, the existing reminder logic
+   (`ui/src/reminders.ts`) calling it instead of only showing in-app.
+3. Scheduled reminders on Android (the next N days, rebuilt on every change and at
+   start), so they ring with the app closed.
+4. Desktop tray: icon, menu (open, quit), close-to-tray setting, autostart setting.
+5. Android background sync: foreground service as a setting, with the notification
+   and battery-optimization advice shown in Settings.
+6. Tests that can run here (scheduling logic with a mocked notifier); everything
+   else needs the real devices ([../testing-homeroom.md](../testing-homeroom.md)).
