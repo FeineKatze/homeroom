@@ -15,9 +15,9 @@ test("a tap, or a slanting movement, is no swipe", () => {
 });
 
 
-function pointer(node: HTMLElement, type: string, x: number, y: number, at: number) {
+function pointer(node: HTMLElement, type: string, x: number, y: number, at: number, id = 1) {
   const event = new Event(type, { bubbles: true });
-  Object.assign(event, { clientX: x, clientY: y, isPrimary: true, pointerId: 1 });
+  Object.assign(event, { clientX: x, clientY: y, isPrimary: id === 1, pointerId: id });
   Object.defineProperty(event, "timeStamp", { value: at });
   node.dispatchEvent(event);
 }
@@ -46,4 +46,17 @@ test("a drag that goes up or down is left to others", () => {
   pointer(node, "pointermove", 150, 160, 20);
   pointer(node, "pointerup", 150, 160, 30);
   expect(seen).toEqual([]);
+});
+
+test("a second finger pressed and lifted during a drag does not lose it", () => {
+  const node = document.createElement("div");
+  const seen: string[] = [];
+  drag(node, { move: (dx) => seen.push(`move ${dx}`), end: (dx) => seen.push(`end ${dx}`) });
+  pointer(node, "pointerdown", 100, 100, 0);
+  pointer(node, "pointermove", 150, 100, 10);
+  pointer(node, "pointerdown", 20, 20, 12, 2);
+  pointer(node, "pointerup", 20, 20, 14, 2);
+  pointer(node, "pointermove", 170, 100, 20);
+  pointer(node, "pointerup", 170, 100, 30);
+  expect(seen).toEqual(["move 50", "move 70", "end 70"]);
 });

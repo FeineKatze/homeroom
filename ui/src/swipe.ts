@@ -24,13 +24,14 @@ export function swipeDirection(dx: number, dy: number): keyof Swipes | undefined
     `touch-action` to say which ways the browser may scroll itself. */
 export function swipe(node: HTMLElement, handlers?: Swipes) {
   let current = handlers;
-  let from: { x: number; y: number } | undefined;
+  let from: { x: number; y: number; id: number } | undefined;
 
   const down = (event: PointerEvent) => {
-    from = event.isPrimary ? { x: event.clientX, y: event.clientY } : undefined;
+    // A second finger does not start another swipe.
+    if (event.isPrimary) from = { x: event.clientX, y: event.clientY, id: event.pointerId };
   };
   const up = (event: PointerEvent) => {
-    if (!from) return;
+    if (!from || event.pointerId !== from.id) return;
     const way = swipeDirection(event.clientX - from.x, event.clientY - from.y);
     from = undefined;
     const handler = way && current?.[way];
@@ -40,7 +41,9 @@ export function swipe(node: HTMLElement, handlers?: Swipes) {
     node.addEventListener("click", stop, { capture: true, once: true });
     setTimeout(() => node.removeEventListener("click", stop, { capture: true }), 100);
   };
-  const cancel = () => (from = undefined);
+  const cancel = (event: PointerEvent) => {
+    if (event.pointerId === from?.id) from = undefined;
+  };
 
   node.addEventListener("pointerdown", down);
   node.addEventListener("pointerup", up);
@@ -72,7 +75,9 @@ export function drag(node: HTMLElement, handlers?: Drag) {
   let moving = false;
 
   const down = (event: PointerEvent) => {
-    from = event.isPrimary ? { x: event.clientX, y: event.clientY, at: event.timeStamp, id: event.pointerId } : undefined;
+    // A second finger, pressed or lifted while the first is dragging, changes nothing.
+    if (!event.isPrimary) return;
+    from = { x: event.clientX, y: event.clientY, at: event.timeStamp, id: event.pointerId };
     moving = false;
   };
   const move = (event: PointerEvent) => {
@@ -94,7 +99,7 @@ export function drag(node: HTMLElement, handlers?: Drag) {
     current?.move(dx);
   };
   const up = (event: PointerEvent) => {
-    if (!from) return;
+    if (!from || event.pointerId !== from.id) return;
     const [dx, ms] = [event.clientX - from.x, Math.max(1, event.timeStamp - from.at)];
     const was = moving;
     from = undefined;
@@ -106,10 +111,10 @@ export function drag(node: HTMLElement, handlers?: Drag) {
     setTimeout(() => node.removeEventListener("click", stop, { capture: true }), 100);
   };
   const cancel = (event: PointerEvent) => {
+    if (event.pointerId !== from?.id) return;
     if (moving) current?.end(0, 0);
     from = undefined;
     moving = false;
-    void event;
   };
 
   node.addEventListener("pointerdown", down);

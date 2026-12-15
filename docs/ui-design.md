@@ -108,7 +108,9 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   or the list's top edge puts it back, and so does Android's back. Dragging
   sideways on the month moves the months along with the finger (the one before and
   after are drawn too), and lets go to the one with more of the screen; on the
-  list it changes the day. The selected day has a thin gray line. In the full
+  list it changes the day. The selected day has a thin gray line; each month
+  remembers its own (today, or the 1st, until one is tapped), so that moving between
+  months does not move it. In the full
   month an entry shows its title on up to two lines. The month's name is the button for the choice of
   month. A tap on a day with entries selects it and opens its list; on an empty
   day it opens Add, unless turned off in Settings (phone only).

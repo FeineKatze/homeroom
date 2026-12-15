@@ -20,8 +20,13 @@
   let picking = $state(false);
   let picker = $state<HTMLElement>();
   let entries = $state<Entry[]>([]);
+  /** Each month remembers its own selected day, so that moving between months
+      does not move it: `YYYY-MM` to a day. Until chosen: today, or the 1st. */
+  let picked = $state<Record<string, string>>({});
+  const monthKey = (date: Date) => isoDay(date).slice(0, 7);
+  const selectedIn = (m: Date) => picked[monthKey(m)] ?? (monthKey(m) === monthKey(new Date()) ? isoDay(new Date()) : isoDay(firstOf(m)));
   /** The day whose list is shown below the month, on a phone. */
-  let selected = $state(isoDay(new Date()));
+  const selected = $derived(selectedIn(month));
   /** On a phone: the month fills the screen (entries as text), or is pulled up
       to make room for the day's list (entries as bars). */
   let split = $state(false);
@@ -103,11 +108,8 @@
     void read(range[0], range[1]);
   });
 
-  /** Show another month, and on a phone a day of it. */
   function show(next: Date) {
     month = firstOf(next);
-    const now = new Date();
-    selected = month.getTime() === firstOf(now).getTime() ? isoDay(now) : isoDay(month);
   }
 
   function move(by: number) {
@@ -116,8 +118,8 @@
 
   /** A day chosen on a phone; one of the month before or after brings its month. */
   function choose(day: Date) {
-    selected = isoDay(day);
-    if (day.getMonth() !== month.getMonth()) month = firstOf(day);
+    picked[monthKey(day)] = isoDay(day);
+    month = firstOf(day);
   }
 
   /** A tap: an empty day opens Add, if that is wanted; else the day's list. */
@@ -168,13 +170,14 @@
         {@const outside = day.getMonth() !== m.getMonth()}
         {#if layout.phone}
           {@const iso = isoDay(day)}
+          {@const marked = !outside && iso === selectedIn(m)}
           <button
             class="day pick"
             class:outside
-            class:selected={iso === selected}
+            class:selected={marked}
             style:grid-column={column + 1}
             aria-label={i18n.t.calendar.dayLabel(showDate(iso), onDay(iso).length)}
-            aria-pressed={iso === selected}
+            aria-pressed={marked}
             onclick={() => tap(day)}
           ></button>
         {:else}
@@ -265,7 +268,7 @@
       </div>
     </div>
     {/if}
-    <button class="today" onclick={() => show(new Date())}>{i18n.t.calendar.today}</button>
+    <button class="today" onclick={() => choose(new Date())}>{i18n.t.calendar.today}</button>
     <button aria-label={i18n.t.date.nextMonth} onclick={() => move(1)}>&gt;</button>
   </header>
 
