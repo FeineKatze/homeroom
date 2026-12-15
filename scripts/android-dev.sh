@@ -41,7 +41,7 @@ check "adb" command -v adb
 check "a phone: USB debugging on, and allowed on the phone" \
     bash -c 'adb devices | grep -qw device'
 check "no other 'tauri android dev' running (it holds the build lock)" \
-    bash -c '! pgrep -f "tauri android dev" >/dev/null'
+    bash -c '! pgrep -f "[t]auri android dev" >/dev/null'
 
 if [ $problems -ne 0 ]; then
     echo "$problems thing(s) to fix first."
