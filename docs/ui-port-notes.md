@@ -1,6 +1,6 @@
 # What to carry over from the old UI
 
-Behaviour in `legacy-ui/` worth keeping in the new UI. None of it is ported yet.
+Behaviour in `legacy-ui/` worth keeping in the new UI. The QR scanning is ported (`ui/src/platform/scan.ts`); the rest is not yet.
 Line numbers are those of the files as first archived (commit f7a335d); since
 then the old UI has had small patches to keep up with the API. For what the backend does, see
 [ui-api.md](ui-api.md).

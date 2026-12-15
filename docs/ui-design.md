@@ -131,3 +131,10 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   deleted from: the Tasks list and the Notes list.
 - Devices on a phone: the same layout as on the PC, with controls and text of
   the size used everywhere else, and the two ways to pair side by side.
+- Scanning a pairing code (phone only): Devices has a "Scan QR code" button above
+  Show code / Enter code. It opens the camera full screen (`components/Scanner.svelte`,
+  `platform/scan.ts`, ported from the old UI with the `jsqr` package); a code that
+  starts with `SS1` pairs at once, any other QR code gets a message and scanning
+  goes on, a refused or missing camera says so and leaves entering the code. Cancel
+  and Android back close it; the camera is also closed when the app goes to the
+  background.

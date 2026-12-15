@@ -736,3 +736,34 @@ test("on a phone Settings is one list, with the color presets in it", async () =
     layout.phone = false;
   }
 });
+
+test("on a phone the pairing offers the camera, and a refused camera leaves the code entry", async () => {
+  layout.phone = true;
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: () => Promise.reject(new DOMException("no", "NotAllowedError")) },
+  });
+  try {
+    render(App);
+    await fireEvent.click(await screen.findByRole("button", { name: "Devices" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Scan QR code" }));
+    expect(await screen.findByText(/Camera access was denied/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Scan QR code" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Pair: enter code" })).toBeTruthy();
+  } finally {
+    layout.phone = false;
+    Reflect.deleteProperty(navigator, "mediaDevices");
+  }
+});
+
+test("on the PC there is no camera button", async () => {
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: () => {} } });
+  try {
+    render(App);
+    await fireEvent.click(await screen.findByRole("tab", { name: "Devices" }));
+    expect(screen.queryByRole("button", { name: "Scan QR code" })).toBeNull();
+  } finally {
+    Reflect.deleteProperty(navigator, "mediaDevices");
+  }
+});

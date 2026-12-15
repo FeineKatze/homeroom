@@ -195,6 +195,16 @@ export const enUS = {
     tooManyAttempts: "Too many wrong attempts. Show a new code.",
     sameNetwork: "Check that both devices are on the same network.",
   },
+  scan: {
+    title: "Scan QR code",
+    button: "Scan QR code",
+    opening: "Opening the camera…",
+    point: "Point the camera at the code on the other device.",
+    foreign: "That QR code is not a pairing code from this app.",
+    denied: "Camera access was denied. Enter the code instead.",
+    failed: "The camera could not be opened. Enter the code instead.",
+    close: "Close",
+  },
   peer: {
     paths: { lan: "LAN", tailnet: "Tailnet", manual: "Manual" },
     revoked: "revoked",
