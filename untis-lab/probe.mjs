@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 const at = args.indexOf("--week");
 const day = at >= 0 ? new Date(`${args.splice(at, 2)[1]}T12:00`) : new Date();
 const week = monday(day);
-const names = args.length ? args : ["reach", "jsonrpc", "rest"];
+const names = args.length ? args : ["reach", "jsonrpc", "rest", "extras"];
 
 console.log(`${config.server} (school "${config.school}"), week of ${week}\n`);
 for (const name of names) {

@@ -113,3 +113,34 @@ export async function rest(week) {
   }
   return { ok, note: notes.join("\n      ") };
 }
+
+/** More of the documented API: colors, holidays, school years, and how far one request reaches. */
+export async function extras(week) {
+  if (!hasLogin()) return { ok: false, note: "no login set (see .env.example)" };
+  const s = new Session();
+  const call = (method, params = {}) =>
+    s.request(`/WebUntis/jsonrpc.do?school=${school}`, { method: "POST", json: { id: "1", method, params, jsonrpc: "2.0" } });
+  const auth = await call("authenticate", { user: config.user, password: config.password, client: "untis-lab" });
+  if (auth.data?.error) return { ok: false, note: `login refused: ${auth.data.error.code} ${auth.data.error.message}` };
+  const { personType, personId } = auth.data.result;
+  const notes = [];
+  for (const method of ["getSubjects", "getHolidays", "getSchoolyears", "getCurrentSchoolYear", "getStatusData", "getLatestImportTime"]) {
+    const r = await call(method);
+    notes.push(`${method}: ${r.data?.error ? `${r.data.error.code} ${r.data.error.message}` : Array.isArray(r.data.result) ? `${r.data.result.length} items` : "ok"}`);
+    save(`extras-${method}`, r.data);
+  }
+  // How far one request reaches: 1, 4 and 12 weeks, and a week long past.
+  for (const [label, from, days] of [["4 weeks", week, 27], ["12 weeks", week, 83], ["a week a year ago", plusDays(week, -364), 4]]) {
+    const r = await call("getTimetable", {
+      options: {
+        element: { id: personId, type: personType },
+        startDate: Number(compact(from)),
+        endDate: Number(compact(plusDays(from, days))),
+        klasseFields: ["name"], roomFields: ["name"], subjectFields: ["name", "longname"], teacherFields: ["name"],
+      },
+    });
+    notes.push(`${label}: ${r.data?.error ? `${r.data.error.code} ${r.data.error.message}` : `${r.data.result.length} lessons`}`);
+  }
+  await call("logout");
+  return { ok: true, note: notes.join("\n      ") };
+}

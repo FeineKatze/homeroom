@@ -22,6 +22,7 @@ Behind a proxy (like the sandbox Claude Code works in) Node's `fetch` needs
 |---|---|---|
 | `reach` | Is the server up, does the old API answer, which doors are closed | none |
 | `jsonrpc` | The documented JSON-RPC API (`/WebUntis/jsonrpc.do`): `authenticate`, `getTimegridUnits`, `getTimetable` for the person and for the class | user and password |
+| `extras` | More of the JSON-RPC API: subjects (with colors?), holidays, school years, and how many weeks one request can return | user and password |
 | `rest` | What the web page does: form login, `api/token/new`, then `api/rest/view/v1/…` (undocumented, may change) | user and password |
 
 Not tried: the Untis Mobile QR code login (the school uses user and password) and
@@ -36,4 +37,4 @@ secret) are blanked, but they still hold names, teachers and your timetable:
 
 ## Results for my-school.webuntis.com
 
-See `RESULTS.md` (written after the first run with a login).
+See [RESULTS.md](RESULTS.md).
