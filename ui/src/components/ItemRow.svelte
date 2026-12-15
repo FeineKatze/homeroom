@@ -72,6 +72,8 @@
   }
   input {
     flex: none;
+    /* Browsers give a checkbox uneven margins, which push it off center. */
+    margin: 0;
     /* Odd, like the height of the text beside it: centering then lands on a
        whole pixel, and every box is drawn the same size. */
     width: 19px;
@@ -136,7 +138,8 @@
     width: 2.75rem;
     height: 2.75rem;
     margin-left: calc(var(--space-2) * -1);
-    place-content: center;
+    align-items: center;
+    justify-content: center;
   }
   .phone input {
     width: 1.5rem;
