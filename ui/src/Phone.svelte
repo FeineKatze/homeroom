@@ -76,7 +76,7 @@
     <h1>{title}</h1>
     {#if !isCovering}
       <button class="icon" aria-label={t.tabs.devices.title} title={t.tabs.devices.hint} onclick={() => toggle("devices")}>
-        <Icon name="sync" />
+        <Icon name="devices" />
       </button>
       <button class="icon" aria-label={t.tabs.settings.title} title={t.tabs.settings.hint} onclick={() => toggle("settings")}>
         <GearIcon />
