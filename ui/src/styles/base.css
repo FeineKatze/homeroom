@@ -5,6 +5,8 @@ body {
   overscroll-behavior: none;
 }
 html {
+  /* The blue flash on whatever is tapped. */
+  -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }

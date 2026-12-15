@@ -113,6 +113,8 @@
 
 <style>
   .shown {
+    user-select: none;
+    -webkit-user-select: none;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -131,6 +133,7 @@
     width: 100%;
     cursor: pointer;
     user-select: none;
+    -webkit-user-select: none;
     touch-action: none;
   }
   .face {

@@ -26,8 +26,6 @@ export const enUS = {
     back: "Back",
     sections: "Sections",
     kind: "What to add",
-    today: "Today",
-    tomorrow: "Tomorrow",
   },
   common: {
     cancel: "Cancel",

@@ -88,10 +88,9 @@
     <div class="popup" class:right={alignRight} class:sheet={layout.phone} role="group" aria-label={i18n.t.time.selector} bind:this={popup}>
       {#if timeSelector.kind === "clock"}
         <TimeClock hour={parts[0]} minute={parts[1]} onchange={picked} />
-        <div class="actions">
-          <button type="button" onclick={clear}>{i18n.t.time.none}</button>
-          <span></span>
+        <div class="actions clock">
           <button type="button" onclick={() => (open = false)}>{i18n.t.common.cancel}</button>
+          <button type="button" onclick={clear}>{i18n.t.time.none}</button>
           <button type="button" onclick={take}>{i18n.t.time.ok}</button>
         </div>
       {:else}
@@ -151,5 +150,10 @@
   }
   span {
     flex: 1;
+  }
+  /* Cancel left, no time in the middle, OK right. */
+  .clock {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 </style>

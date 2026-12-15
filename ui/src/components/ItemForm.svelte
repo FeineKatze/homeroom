@@ -109,16 +109,6 @@
     }
   }
 
-  /** Today or tomorrow, in one tap. */
-  function quick(days: number) {
-    const now = new Date();
-    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
-    fields.date = day.toLocaleDateString("sv");
-    // An event ends the day it starts, unless it was made longer.
-    if (kind === "event" && !fields.endDate) fields.endDate = fields.date;
-    startMoved();
-  }
-
   function pick(color: string | null, preset: string | null) {
     fields.preset = preset || null;
     const followed = app.presets.find((p) => p.id === preset);
@@ -240,12 +230,6 @@
     />
     {#if kind === "task"}{@render when(i18n.t.form.due, [i18n.t.form.dueDate, i18n.t.form.dueTime], false)}{/if}
   </div>
-  {#if layout.phone && !oneDate}
-    <div class="quick">
-      <button type="button" onclick={() => quick(0)}>{i18n.t.phone.today}</button>
-      <button type="button" onclick={() => quick(1)}>{i18n.t.phone.tomorrow}</button>
-    </div>
-  {/if}
   {#if kind === "event"}
     <div class="row">
       {@render when(i18n.t.form.from, [i18n.t.form.startDate, i18n.t.form.startTime], false)}
@@ -364,8 +348,7 @@
   [role="alert"] {
     color: var(--color-danger);
   }
-  .break,
-  .quick {
+  .break {
     display: none;
   }
 
@@ -396,13 +379,6 @@
     display: grid;
     grid-template-columns: 3.5rem minmax(0, 1fr) auto;
   }
-  .phone .quick {
-    display: flex;
-    gap: var(--space-2);
-  }
-  .phone .quick button {
-    flex: 1;
-  }
   .phone .row:last-child {
     flex-direction: row;
     flex-wrap: wrap;
@@ -415,6 +391,10 @@
   .phone .row:last-child > select {
     flex: 1 1 calc(50% - var(--space-2));
     min-width: 0;
+    /* Room for the text: less space around it, and "…" if it still does not fit. */
+    padding-left: var(--space-2);
+    padding-right: 1.6em;
+    text-overflow: ellipsis;
   }
   .phone .break {
     display: block;

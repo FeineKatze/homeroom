@@ -96,7 +96,7 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   at the bottom. Rows are at least 56px high, every control at least 44px, and
   each row keeps its visible trash button (no swiping).
 - Add and edit share one screen (the Manage pane, shown full screen): a Tasks/Events
-  switch showing one form, Today and Tomorrow buttons, one column, controls of at
+  switch showing one form, one column, controls of at
   least 44px. The date, time and color choices rise from the bottom of the screen,
   and the date and time fields open them instead of the keyboard.
 - Provisional until step 6: color presets cannot be managed on the phone yet
