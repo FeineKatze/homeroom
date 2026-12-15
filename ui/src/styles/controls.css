@@ -26,19 +26,23 @@ select {
   background-repeat: no-repeat;
   cursor: pointer;
 }
-select:hover:not(:disabled) {
-  border-color: var(--color-accent);
-  background-color: var(--color-hover);
-}
 ::placeholder {
   color: var(--color-muted);
 }
 button {
   cursor: pointer;
 }
-button:hover:not(:disabled) {
-  border-color: var(--color-accent);
-  background: var(--color-hover);
+/* Only where there is a pointer to rest on a control: a finger leaves it
+   "hovering" after the tap, and the color then arrives late. */
+@media (hover: hover) {
+  select:hover:not(:disabled) {
+    border-color: var(--color-accent);
+    background-color: var(--color-hover);
+  }
+  button:hover:not(:disabled) {
+    border-color: var(--color-accent);
+    background: var(--color-hover);
+  }
 }
 button:disabled,
 select:disabled,
@@ -113,6 +117,10 @@ input[type="color"]::-webkit-color-swatch {
     /* The arrow is drawn above already. */
     select::picker-icon {
       display: none;
+    }
+    /* Its text is at the top unless told otherwise. */
+    select {
+      align-items: center;
     }
     select::picker(select) {
       padding: var(--space-1);
