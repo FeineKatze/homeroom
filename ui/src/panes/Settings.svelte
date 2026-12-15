@@ -2,7 +2,8 @@
   import { i18n } from "../i18n/index.svelte";
   import type { DiscoveryMode } from "../api";
   import type { WeekStart } from "../calendar";
-  import { calendar, chooseWeekStart, WEEK_STARTS } from "../calendarSettings.svelte";
+  import { calendar, chooseTapAdds, chooseWeekStart, WEEK_STARTS } from "../calendarSettings.svelte";
+  import { layout } from "../layout.svelte";
   import { storeReminders } from "../reminders";
   import { chooseSelector, SELECTORS, timeSelector, type Selector } from "../timeSelector.svelte";
   import { act, app } from "../state.svelte";
@@ -37,6 +38,12 @@
     {/each}
   </select>
 </label>
+{#if layout.phone}
+  <label>
+    <input type="checkbox" checked={calendar.tapAdds} onchange={(e) => chooseTapAdds(e.currentTarget.checked)} />
+    {i18n.t.settings.tapAdds}
+  </label>
+{/if}
 <label>
   {i18n.t.settings.theme}
   <select bind:value={choice} onchange={() => chooseTheme(choice as ThemeChoice)}>

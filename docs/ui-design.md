@@ -101,7 +101,11 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   and the date and time fields open them instead of the keyboard.
 - Provisional until step 6: color presets cannot be managed on the phone yet
   (they can be picked and saved from the color choice).
-- Calendar on a phone: days show colored bars without text (filled for a whole day
-  or several, outlined for a time; up to four a day, the rest are in the list). A
-  tap selects a day, and its entries are listed under the month with the same
-  rows as the start list, and a button to add on that day.
+- Calendar on a phone, as in Samsung's calendar: the month fills the screen and
+  days show their entries as text chips. Swiping up pulls the month up, with
+  entries as bars (filled for a whole day or several, outlined for a time) and the
+  selected day's list below, with a button to add on it; swiping down on the month
+  or the list's top edge puts it back. Swiping sideways on the month changes the
+  month, on the list the day. The month's name is the button for the choice of
+  month. A tap on a day with entries selects it and opens its list; on an empty
+  day it opens Add, unless turned off in Settings (phone only).

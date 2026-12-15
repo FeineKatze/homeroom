@@ -1,4 +1,4 @@
-// The day a week starts with, on this device.
+// The calendar's settings, on this device.
 
 import type { WeekStart } from "./calendar";
 
@@ -11,7 +11,18 @@ function stored(): WeekStart {
   return WEEK_STARTS.find((d) => String(d) === value) ?? 1;
 }
 
-export const calendar = $state({ weekStart: stored() });
+const TAP_KEY = "tapEmptyDayAdds";
+
+export const calendar = $state({
+  weekStart: stored(),
+  /** On a phone: whether a tap on a day with nothing in it opens Add. */
+  tapAdds: globalThis.localStorage?.getItem(TAP_KEY) !== "off",
+});
+
+export function chooseTapAdds(on: boolean) {
+  globalThis.localStorage?.setItem(TAP_KEY, on ? "on" : "off");
+  calendar.tapAdds = on;
+}
 
 export function chooseWeekStart(day: WeekStart) {
   globalThis.localStorage?.setItem(KEY, String(day));

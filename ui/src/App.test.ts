@@ -7,6 +7,7 @@ import { api } from "./api";
 import { controls } from "./api/mock";
 import App from "./App.svelte";
 import { showDate } from "./format";
+import { chooseTapAdds } from "./calendarSettings.svelte";
 import { layout } from "./layout.svelte";
 import { chooseSelector } from "./timeSelector.svelte";
 import { chooseDateFormat } from "./i18n/index.svelte";
@@ -636,6 +637,30 @@ test("on a phone the calendar shows bars, and a tapped day lists its entries", a
     await fireEvent.click(list.getByRole("button", { name: /^Add on / }));
     expect(screen.getByRole("tabpanel", { name: "Add" })).toBeTruthy();
   } finally {
+    layout.phone = false;
+  }
+});
+
+test("on a phone a tap on an empty day opens Add, unless that is turned off", async () => {
+  layout.phone = true;
+  try {
+    render(App);
+    const bar = within(await screen.findByRole("tablist", { name: "Sections" }));
+    await fireEvent.click(bar.getByRole("tab", { name: "Calendar" }));
+    const calendar = within(screen.getByRole("tabpanel", { name: "Calendar" }));
+    await waitFor(() => expect(calendar.getAllByRole("button", { name: /\d entr/ }).length).toBeGreaterThan(0));
+    const empty = () => calendar.getAllByRole("button", { name: /^[\d/.-]+$/ })[0]!;
+
+    await fireEvent.click(empty());
+    expect(screen.getByRole("tabpanel", { name: "Add" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Back" }));
+
+    chooseTapAdds(false);
+    await fireEvent.click(empty());
+    expect(screen.queryByRole("tabpanel", { name: "Add" })).toBeNull();
+    expect(calendar.getByText("Nothing on this day.")).toBeTruthy();
+  } finally {
+    chooseTapAdds(true);
     layout.phone = false;
   }
 });

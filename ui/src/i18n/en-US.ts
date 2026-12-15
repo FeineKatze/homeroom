@@ -239,6 +239,7 @@ export const enUS = {
     language: "Language",
     followSystem: "Follow system",
     dateFormat: "Date format",
+    tapAdds: "A tap on an empty calendar day opens Add",
     theme: "Theme",
     themes: { light: "Light", dark: "Dark" },
     advanced: "Advanced",
