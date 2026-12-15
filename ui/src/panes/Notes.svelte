@@ -5,31 +5,28 @@
   import ColorPicker from "../components/ColorPicker.svelte";
   import Icon from "../components/Icon.svelte";
   import NoteEditor from "../components/NoteEditor.svelte";
+  import NoteTrash from "../components/NoteTrash.svelte";
   import { layout } from "../layout.svelte";
   import { onBack } from "../platform/back";
   import { act, app, view } from "../state.svelte";
 
   let selected = $state<string>();
-  let showDeleted = $state(false);
   /** The note just made, so that typing can start at once. */
   let fresh = $state<string>();
-  /** Clicked once, and waiting for the second. */
-  let armed = $state(false);
-
   /** On a phone: what the list is narrowed to. */
   let search = $state("");
 
-  const all = $derived(showDeleted ? app.deletedNotes : app.notes);
   const listed = $derived.by(() => {
     const words = search.trim().toLowerCase();
-    return words ? all.filter((n) => `${n.name ?? ""} ${n.preview}`.toLowerCase().includes(words)) : all;
+    return words
+      ? app.notes.filter((n) => `${n.name ?? ""} ${n.preview}`.toLowerCase().includes(words))
+      : app.notes;
   });
-  const note = $derived(all.find((n) => n.id === selected));
+  const note = $derived(app.notes.find((n) => n.id === selected));
 
   const title = (n: NoteInfo) => n.name ?? (n.preview || i18n.t.notes.empty);
 
   async function add() {
-    showDeleted = false;
     await act(async (c) => {
       fresh = await c.addNote(null, null, null);
       selected = fresh;
@@ -39,69 +36,51 @@
   function choose(id: string) {
     selected = id;
     fresh = undefined;
-    armed = false;
-  }
-
-  function purge(id: string) {
-    if (!armed) armed = true;
-    else void act((c) => c.purgeNote(id));
   }
 
   function trash(id: string) {
     void act((c) => c.deleteNote(id));
   }
 
-  async function restore(id: string) {
-    await act((c) => c.restoreNote(id));
-    showDeleted = false;
-  }
-
-  /** The back button leaves a note, then the deleted ones. */
-  function leave() {
-    if (note) selected = undefined;
-    else showDeleted = false;
+  /** A new note that nothing was written in is not kept, not even in the trash. */
+  function discard(id: string) {
+    const kept = app.notes.find((n) => n.id === id);
+    if (kept?.name) return;
+    void act(async (c) => {
+      await c.deleteNote(id);
+      await c.purgeNote(id);
+    });
   }
 
   $effect(() => {
-    if (layout.phone && view.left === "notes" && (note || showDeleted)) return onBack(leave);
+    if (layout.phone && view.left === "notes" && note) return onBack(() => (selected = undefined));
   });
 </script>
 
 {#snippet opened(note: NoteInfo)}
-  {#if showDeleted}
-    <p><strong>{title(note)}</strong></p>
-    <p class="muted">{note.preview}</p>
+  {#key note.id}
     <div class="bar">
-      <button onclick={() => restore(note.id)}>{i18n.t.notes.restore}</button>
-      <button class="danger" onclick={() => purge(note.id)} onblur={() => (armed = false)}>
-        {armed ? i18n.t.notes.confirmPurge : i18n.t.notes.purge}
-      </button>
+      <input
+        aria-label={i18n.t.notes.name}
+        placeholder={i18n.t.common.nameOptional}
+        value={note.name ?? ""}
+        onchange={(e) => {
+          const [id, name] = [note.id, e.currentTarget.value];
+          void act((c) => c.updateNote(id, name, null, null));
+        }}
+      />
+      <ColorPicker
+        color={note.color}
+        preset={note.preset}
+        onpick={(color, preset) => {
+          const id = note.id;
+          void act((c) => c.updateNote(id, null, color, preset));
+        }}
+      />
+      <button class="danger" title={i18n.t.notes.trashHint} onclick={() => trash(note.id)}>{i18n.t.notes.trash}</button>
     </div>
-  {:else}
-    {#key note.id}
-      <div class="bar">
-        <input
-          aria-label={i18n.t.notes.name}
-          placeholder={i18n.t.common.nameOptional}
-          value={note.name ?? ""}
-          onchange={(e) => {
-            const [id, name] = [note.id, e.currentTarget.value];
-            void act((c) => c.updateNote(id, name, null, null));
-          }}
-        />
-        <ColorPicker
-          color={note.color}
-          preset={note.preset}
-          onpick={(color, preset) => {
-            const id = note.id;
-            void act((c) => c.updateNote(id, null, color, preset));
-          }}
-        />
-        <button class="danger" title={i18n.t.notes.trashHint} onclick={() => trash(note.id)}>{i18n.t.notes.trash}</button>
-      </div>
-      <NoteEditor id={note.id} focus={note.id === fresh} />
-    {/key}
-  {/if}
+    <NoteEditor id={note.id} focus={note.id === fresh} ondiscard={() => discard(note.id)} />
+  {/key}
 {/snippet}
 
 {#snippet rows()}
@@ -114,23 +93,9 @@
         </button>
       </li>
     {:else}
-      <li class="muted empty">
-        {search.trim() ? i18n.t.notes.noMatch : showDeleted ? i18n.t.notes.noneDeleted : i18n.t.notes.none}
-      </li>
+      <li class="muted empty">{search.trim() ? i18n.t.notes.noMatch : i18n.t.notes.none}</li>
     {/each}
   </ul>
-{/snippet}
-
-{#snippet deletedToggle()}
-  <button
-    aria-pressed={showDeleted}
-    onclick={() => {
-      showDeleted = !showDeleted;
-      selected = undefined;
-    }}
-  >
-    {showDeleted ? i18n.t.notes.back : i18n.t.notes.deleted(app.deletedNotes.length)}
-  </button>
 {/snippet}
 
 {#if layout.phone}
@@ -146,20 +111,17 @@
       </div>
       <nav aria-label={i18n.t.notes.list}>
         {@render rows()}
-        {@render deletedToggle()}
+        <NoteTrash />
       </nav>
-      {#if !showDeleted}
-        <button class="add" aria-label={i18n.t.notes.newLabel} onclick={add}><Icon name="plus" size="1.8em" /></button>
-      {/if}
+      <button class="add" aria-label={i18n.t.notes.newLabel} onclick={add}><Icon name="plus" size="1.8em" /></button>
     {/if}
   </div>
 {:else}
-
   <div class="notes">
     <nav aria-label={i18n.t.notes.list}>
       <button onclick={add}>{i18n.t.notes.new}</button>
       {@render rows()}
-      {@render deletedToggle()}
+      <NoteTrash />
     </nav>
 
     <div class="open">
@@ -189,11 +151,10 @@
   }
   nav {
     border-right: 1px solid var(--color-border);
+    overflow-y: auto;
   }
   ul {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
+    flex: none;
   }
   li {
     padding-left: 4px;
@@ -223,7 +184,12 @@
   .bar {
     display: flex;
     flex-wrap: wrap;
+    /* The color button as tall as the name and Trash beside it. */
+    align-items: stretch;
     gap: var(--space-2);
+  }
+  .bar :global(.picker > button) {
+    height: 100%;
   }
   .bar input {
     flex: 1;
@@ -251,25 +217,14 @@
   .phone nav {
     flex: 1;
     min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
     padding: 0 var(--space-4);
     /* Room to scroll the last row clear of the + button. */
     padding-bottom: 6rem;
-    overflow-y: auto;
     border: 0;
-  }
-  .phone ul {
-    flex: none;
-    overflow: visible;
   }
   .phone li button {
     min-height: 3.5rem;
     justify-content: center;
-  }
-  .phone nav > button {
-    min-height: 2.75rem;
   }
   .phone .top {
     padding: var(--space-1) var(--space-2) 0;

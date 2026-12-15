@@ -119,4 +119,7 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
 - Notes on a phone: a list with a search field (names and first lines), a +
   button, and "Recently deleted" at the bottom. A note opens on a screen of its
   own, with a back arrow (and Android's back button) to the list. It saves by
-  itself, also on leaving.
+  itself, also on leaving. A new note left with nothing written in it (and no
+  name) is not kept, not even in Recently deleted.
+- "Recently deleted" for notes works like the one for tasks and events, on the PC
+  too: a list at the bottom with Restore and a two click "Delete for good".

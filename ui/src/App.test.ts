@@ -172,10 +172,8 @@ test("switching notes keeps what was typed; a deleted note can be restored", asy
   await open("4711");
   await fireEvent.click(pane.getByRole("button", { name: "Trash" }));
   await waitFor(() => expect(pane.queryByRole("button", { name: /4711/ })).toBeNull());
-  await fireEvent.click(pane.getByRole("button", { name: /Recently deleted/ }));
-  await fireEvent.click(pane.getByRole("button", { name: /4711/ }));
-  await fireEvent.click(pane.getByRole("button", { name: "Restore" }));
-  expect(await pane.findByRole("button", { name: /Recently deleted/ })).toBeTruthy();
+  await fireEvent.click(pane.getByText(/Recently deleted/));
+  await fireEvent.click(await pane.findByRole("button", { name: /^Restore Pack for Friday/ }));
   expect(await pane.findByRole("button", { name: /4711/ })).toBeTruthy();
 });
 
@@ -689,6 +687,33 @@ test("on a phone: notes are a list with search, and a note is a screen with a ba
 
     await fireEvent.click(pane().getByRole("button", { name: "New note" }));
     await waitFor(() => expect(pane().getByRole("textbox", { name: "Note text" })).toBeTruthy());
+  } finally {
+    layout.phone = false;
+  }
+});
+
+test("a new note that was left empty is not kept, but one with writing is", async () => {
+  layout.phone = true;
+  try {
+    render(App);
+    const bar = within(await screen.findByRole("tablist", { name: "Sections" }));
+    await fireEvent.click(bar.getByRole("tab", { name: "Notes" }));
+    const pane = () => within(screen.getByRole("tabpanel", { name: "Notes" }));
+    const count = () => api.commands.listNotes(false).then((n) => n.length);
+    const before = await count();
+
+    await fireEvent.click(pane().getByRole("button", { name: "New note" }));
+    await waitFor(() => expect(pane().getByRole("textbox", { name: "Note text" })).toBeTruthy());
+    await fireEvent.click(pane().getByRole("button", { name: "Back" }));
+    await waitFor(async () => expect(await count()).toBe(before));
+    expect(await api.commands.listNotes(true).then((n) => n.length)).toBe(1);
+
+    await fireEvent.click(pane().getByRole("button", { name: "New note" }));
+    const area = (await pane().findByRole("textbox", { name: "Note text" })) as HTMLTextAreaElement;
+    await waitFor(() => expect(area.disabled).toBe(false));
+    await fireEvent.input(area, { target: { value: "Kept" } });
+    await fireEvent.click(pane().getByRole("button", { name: "Back" }));
+    await waitFor(async () => expect(await count()).toBe(before + 1));
   } finally {
     layout.phone = false;
   }

@@ -2,13 +2,25 @@
      write while it is open. Mounted anew for each note. -->
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
 
   import { api, toAppError, type Note } from "../api";
   import { moveCursor } from "../cursor";
   import { load } from "../state.svelte";
 
-  let { id, focus = false }: { id: string; focus?: boolean } = $props();
+  let {
+    id,
+    focus = false,
+    ondiscard,
+  }: {
+    id: string;
+    focus?: boolean;
+    /** A note just made (`focus`) was left with nothing written in it. */
+    ondiscard?: () => void;
+  } = $props();
+
+  /** Whether this note was only just made, which is when it is typed into at once. */
+  const created = untrack(() => focus);
 
   /** How long typing has to pause before saving. */
   const PAUSE_MS = 800;
@@ -95,6 +107,7 @@
     return () => {
       // Whatever was typed last is saved on the way out.
       sync();
+      if (created && !text.trim()) ondiscard?.();
       document.removeEventListener("visibilitychange", hidden);
       void stop.then((s) => s());
     };
