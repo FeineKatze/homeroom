@@ -7,6 +7,49 @@ const PHONE = "(max-width: 700px), (pointer: coarse) and (max-height: 520px)";
 
 const query = globalThis.matchMedia?.(PHONE);
 
-export const layout = $state({ phone: query?.matches ?? false });
+export const layout = $state({
+  phone: query?.matches ?? false,
+  /** A field that takes text is focused, so the on-screen keyboard is probably up. */
+  typing: false,
+});
 
 query?.addEventListener("change", (event) => (layout.phone = event.matches));
+
+/** Fields that bring up the keyboard; the date and time fields open sheets instead. */
+const TEXT =
+  'textarea, input:not([type="checkbox"], [type="radio"], [type="color"], [type="button"], [inputmode="none"])';
+
+const isText = (node: unknown) => node instanceof Element && node.matches(TEXT);
+
+if (typeof document !== "undefined") {
+  document.addEventListener("focusin", (event) => {
+    if (!isText(event.target)) return;
+    layout.typing = true;
+    // The keyboard takes a moment; the field must not end up behind it.
+    const field = event.target as Element;
+    setTimeout(
+      () => field.isConnected && field.scrollIntoView?.({ block: "center" }),
+      300,
+    );
+  });
+  // A focused field that is taken away (a form that closes) sends no focusout.
+  new MutationObserver(() => {
+    if (layout.typing && !isText(document.activeElement)) layout.typing = false;
+  }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("focusout", () => {
+    // Moving from one field to the next is not leaving the keyboard.
+    setTimeout(() => (layout.typing = isText(document.activeElement)), 100);
+  });
+}
+
+/** The height that is really visible, which the keyboard shortens. */
+const visible = globalThis.visualViewport;
+if (visible && typeof document !== "undefined") {
+  const apply = () =>
+    document.documentElement.style.setProperty(
+      "--app-height",
+      `${visible.height}px`,
+    );
+  visible.addEventListener("resize", apply);
+  apply();
+}

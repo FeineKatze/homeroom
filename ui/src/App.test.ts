@@ -1,7 +1,16 @@
 // The frame, against the mock backend.
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/svelte";
 import { afterEach, expect, test, vi } from "vitest";
+
+vi.mock("./platform/back", () => ({ onBack: vi.fn(() => () => {}) }));
 
 import { api } from "./api";
 import { controls } from "./api/mock";
@@ -9,6 +18,7 @@ import App from "./App.svelte";
 import { showDate } from "./format";
 import { chooseTapAdds } from "./calendarSettings.svelte";
 import { layout } from "./layout.svelte";
+import * as back from "./platform/back";
 import { chooseSelector } from "./timeSelector.svelte";
 import { chooseDateFormat } from "./i18n/index.svelte";
 
@@ -18,7 +28,8 @@ afterEach(() => {
 });
 
 const tab = (name: string) => screen.getByRole("tab", { name });
-const chosen = (name: string) => tab(name).getAttribute("aria-selected") === "true";
+const chosen = (name: string) =>
+  tab(name).getAttribute("aria-selected") === "true";
 
 test("the two panels switch tabs on their own", async () => {
   render(App);
@@ -36,17 +47,24 @@ test("warnings show while something is wrong", async () => {
   await screen.findByRole("tab", { name: "Manage" });
   expect(screen.queryByRole("alert")).toBeNull();
   controls.networkError("port taken");
-  expect((await screen.findByRole("alert")).textContent).toContain("Networking is off: port taken");
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Networking is off: port taken",
+  );
 });
 
 test("only theme files name colors", () => {
-  const sources = import.meta.glob<string>(["./**/*.{svelte,css}", "!./styles/themes/**"], {
-    query: "?raw",
-    import: "default",
-    eager: true,
-  });
+  const sources = import.meta.glob<string>(
+    ["./**/*.{svelte,css}", "!./styles/themes/**"],
+    {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    },
+  );
   const colored = Object.entries(sources)
-    .filter(([, source]) => /(:|\s)#[0-9a-f]{3,8}\b|\b(rgb|hsl)a?\(/i.test(source))
+    .filter(([, source]) =>
+      /(:|\s)#[0-9a-f]{3,8}\b|\b(rgb|hsl)a?\(/i.test(source),
+    )
     .map(([file]) => file);
   expect(Object.keys(sources).length).toBeGreaterThan(5);
   expect(colored).toEqual([]);
@@ -58,9 +76,14 @@ test("tasks and events are listed apart, and a task can be ticked off", async ()
   render(App);
   await screen.findByText("Sign the excursion form");
   expect(list("Tasks").queryByText("Maths · room 204")).toBeNull();
-  expect(list("Events").getAllByText("Maths · room 204").length).toBeGreaterThan(1);
+  expect(
+    list("Events").getAllByText("Maths · room 204").length,
+  ).toBeGreaterThan(1);
 
-  const box = () => list("Tasks").getByRole("checkbox", { name: "Done: Sign the excursion form" });
+  const box = () =>
+    list("Tasks").getByRole("checkbox", {
+      name: "Done: Sign the excursion form",
+    });
   await fireEvent.click(box());
   await waitFor(() => expect((box() as HTMLInputElement).checked).toBe(true));
 });
@@ -71,11 +94,14 @@ test("a date can be skipped, and a whole series trashed, with one click", async 
   const rows = () => list("Events").queryAllByText("Maths · room 204").length;
   await waitFor(() => expect(rows()).toBeGreaterThan(1));
   const before = rows();
-  const row = () => within(list("Events").getAllByText("Maths · room 204")[0]!.closest("li")!);
+  const row = () =>
+    within(list("Events").getAllByText("Maths · room 204")[0]!.closest("li")!);
 
   await fireEvent.click(row().getByRole("button", { name: "skip" }));
   await waitFor(() => expect(rows()).toBe(before - 1));
-  await fireEvent.click(row().getByRole("button", { name: "Trash Maths · room 204" }));
+  await fireEvent.click(
+    row().getByRole("button", { name: "Trash Maths · room 204" }),
+  );
   await waitFor(() => expect(rows()).toBe(0));
 });
 
@@ -89,7 +115,9 @@ async function devices() {
 test("this device can be renamed", async () => {
   const pane = await devices();
   await fireEvent.click(pane.getByRole("button", { name: "Rename" }));
-  await fireEvent.input(pane.getByRole("textbox", { name: "Device name" }), { target: { value: "Desk" } });
+  await fireEvent.input(pane.getByRole("textbox", { name: "Device name" }), {
+    target: { value: "Desk" },
+  });
   await fireEvent.click(pane.getByRole("button", { name: "Save" }));
   expect(await pane.findByText("Desk")).toBeTruthy();
 });
@@ -99,7 +127,9 @@ test("a shown code goes away once it is used", async () => {
   await fireEvent.click(pane.getByRole("button", { name: "Pair: show code" }));
   await pane.findByRole("textbox", { name: "Pairing code" });
   controls.pairingUsed();
-  await waitFor(() => expect(pane.queryByRole("textbox", { name: "Pairing code" })).toBeNull());
+  await waitFor(() =>
+    expect(pane.queryByRole("textbox", { name: "Pairing code" })).toBeNull(),
+  );
   expect(pane.getByRole("status").textContent).toBe("Paired.");
 });
 
@@ -110,16 +140,22 @@ test("a code that reaches nobody says what to check", async () => {
     target: { value: "SS1OFFLINE" },
   });
   await fireEvent.click(pane.getByRole("button", { name: "Pair" }));
-  expect((await pane.findByRole("status")).textContent).toContain("same network");
+  expect((await pane.findByRole("status")).textContent).toContain(
+    "same network",
+  );
 });
 
 test("revoking takes two clicks", async () => {
   const pane = await devices();
   const revoked = () => pane.queryAllByText("revoked").length;
   const before = revoked();
-  await fireEvent.click(pane.getAllByRole("button", { name: "Revoke", hidden: true })[0]!);
+  await fireEvent.click(
+    pane.getAllByRole("button", { name: "Revoke", hidden: true })[0]!,
+  );
   expect(revoked()).toBe(before);
-  await fireEvent.click(pane.getByRole("button", { name: /Click again: permanent/, hidden: true }));
+  await fireEvent.click(
+    pane.getByRole("button", { name: /Click again: permanent/, hidden: true }),
+  );
   await waitFor(() => expect(revoked()).toBe(before + 1));
 });
 
@@ -129,8 +165,12 @@ async function notes() {
   await fireEvent.click(await screen.findByRole("tab", { name: "Notes" }));
   const pane = within(screen.getByRole("tabpanel", { name: "Notes" }));
   const open = async (title: string) => {
-    await fireEvent.click(await pane.findByRole("button", { name: new RegExp(title) }));
-    const area = (await pane.findByRole("textbox", { name: "Note text" })) as HTMLTextAreaElement;
+    await fireEvent.click(
+      await pane.findByRole("button", { name: new RegExp(title) }),
+    );
+    const area = (await pane.findByRole("textbox", {
+      name: "Note text",
+    })) as HTMLTextAreaElement;
     await waitFor(() => expect(area.disabled).toBe(false));
     return area;
   };
@@ -138,7 +178,8 @@ async function notes() {
 }
 
 const later = { timeout: 3000 };
-const type = (area: HTMLTextAreaElement, value: string) => fireEvent.input(area, { target: { value } });
+const type = (area: HTMLTextAreaElement, value: string) =>
+  fireEvent.input(area, { target: { value } });
 
 test("a note saves by itself and takes in what another device writes", async () => {
   const { pane, open } = await notes();
@@ -146,10 +187,20 @@ test("a note saves by itself and takes in what another device writes", async () 
   controls.remoteNote("Pack", "umbrella");
   await waitFor(() => expect(area.value).toContain("umbrella"));
   await type(area, `${area.value}ruler\n`);
-  await waitFor(() => expect(pane.getByRole("button", { name: /Pack for Friday/ }).textContent).toContain("Calculator"));
+  await waitFor(() =>
+    expect(
+      pane.getByRole("button", { name: /Pack for Friday/ }).textContent,
+    ).toContain("Calculator"),
+  );
   await type(area, `Lunch\n${area.value}`);
   // The list shows the first line once it is saved.
-  await waitFor(() => expect(pane.getByRole("button", { name: /Pack for Friday/ }).textContent).toContain("Lunch"), later);
+  await waitFor(
+    () =>
+      expect(
+        pane.getByRole("button", { name: /Pack for Friday/ }).textContent,
+      ).toContain("Lunch"),
+    later,
+  );
   expect(area.value).toContain("umbrella\nruler\n");
 });
 
@@ -171,9 +222,13 @@ test("switching notes keeps what was typed; a deleted note can be restored", asy
 
   await open("4711");
   await fireEvent.click(pane.getByRole("button", { name: "Trash" }));
-  await waitFor(() => expect(pane.queryByRole("button", { name: /4711/ })).toBeNull());
+  await waitFor(() =>
+    expect(pane.queryByRole("button", { name: /4711/ })).toBeNull(),
+  );
   await fireEvent.click(pane.getByText(/Recently deleted/));
-  await fireEvent.click(await pane.findByRole("button", { name: /^Restore Pack for Friday/ }));
+  await fireEvent.click(
+    await pane.findByRole("button", { name: /^Restore Pack for Friday/ }),
+  );
   expect(await pane.findByRole("button", { name: /4711/ })).toBeTruthy();
 });
 
@@ -205,13 +260,19 @@ async function manage() {
   const today = new Date().toLocaleDateString("sv");
   /** A row in the lists on the right. */
   const row = async (title: RegExp) =>
-    (await within(screen.getByRole("tabpanel", { name: "Tasks/Events" })).findAllByRole("button", { name: title }))
-      .find((b) => b.title === "Edit")!;
+    (
+      await within(
+        screen.getByRole("tabpanel", { name: "Tasks/Events" }),
+      ).findAllByRole("button", { name: title })
+    ).find((b) => b.title === "Edit")!;
   /** The controls of one form. */
   const use = (name: string) => {
-    const set = (label: string, value: string) => fireEvent.input(form(name).getByLabelText(label), { target: { value } });
-    const click = (button: string) => fireEvent.click(form(name).getByRole("button", { name: button }));
-    const title = () => form(name).getByRole("textbox", { name: "Title" }) as HTMLInputElement;
+    const set = (label: string, value: string) =>
+      fireEvent.input(form(name).getByLabelText(label), { target: { value } });
+    const click = (button: string) =>
+      fireEvent.click(form(name).getByRole("button", { name: button }));
+    const title = () =>
+      form(name).getByRole("textbox", { name: "Title" }) as HTMLInputElement;
     return { set, date: set, click, title };
   };
   return { pane, form, use, today, row };
@@ -233,12 +294,21 @@ test("adding a task, then editing only what changed", async () => {
   await fireEvent.click(await row(/Bring the atlas/));
   const edit = use("Edit task");
   await waitFor(() => expect(edit.title().value).toBe("Bring the atlas"));
-  expect((pane.getByRole("textbox", { name: "Due time" }) as HTMLInputElement).value).toBe("09:15");
+  expect(
+    (pane.getByRole("textbox", { name: "Due time" }) as HTMLInputElement).value,
+  ).toBe("09:15");
   const spy = vi.spyOn(api.commands, "updateTask");
   await edit.set("Title", "Bring the big atlas");
   await edit.click("Save");
   expect(await row(/big atlas/)).toBeTruthy();
-  expect(spy.mock.calls[0]!.slice(1)).toEqual(["Bring the big atlas", null, null, null, null, null]);
+  expect(spy.mock.calls[0]!.slice(1)).toEqual([
+    "Bring the big atlas",
+    null,
+    null,
+    null,
+    null,
+    null,
+  ]);
   // The half filled add form is still there.
   expect(add.title().value).toBe("half typed");
 });
@@ -248,15 +318,21 @@ test("a repeating event asks which dates to change", async () => {
   const add = use("Add event");
   await add.set("Title", "Choir");
   await add.date("Start date", today);
-  await fireEvent.change(form("Add event").getByRole("combobox", { name: "Repeat" }), { target: { value: "FREQ=WEEKLY" } });
+  await fireEvent.change(
+    form("Add event").getByRole("combobox", { name: "Repeat" }),
+    { target: { value: "FREQ=WEEKLY" } },
+  );
   await add.click("Add");
   const edit = use("Edit event");
-  const click = (name: string) => fireEvent.click(pane.getByRole("button", { name }));
+  const click = (name: string) =>
+    fireEvent.click(pane.getByRole("button", { name }));
   const title = () => edit.title();
 
   const rows = async () => {
     await row(/choir/i);
-    return screen.getAllByRole("button", { name: /choir/i }).filter((b) => b.title === "Edit");
+    return screen
+      .getAllByRole("button", { name: /choir/i })
+      .filter((b) => b.title === "Edit");
   };
   const count = (await rows()).length;
   await fireEvent.click((await rows())[1]!);
@@ -264,26 +340,41 @@ test("a repeating event asks which dates to change", async () => {
   await waitFor(() => expect(title().value).toBe("Choir"));
   await edit.set("Title", "Choir concert");
   await edit.click("Save");
-  await waitFor(async () => expect((await rows()).filter((b) => b.textContent!.includes("concert")).length).toBe(1));
+  await waitFor(async () =>
+    expect(
+      (await rows()).filter((b) => b.textContent!.includes("concert")).length,
+    ).toBe(1),
+  );
 
   await fireEvent.click((await rows())[0]!);
   await click("All dates");
   await waitFor(() => expect(title().value).toBe("Choir"));
   // Reminders belong to the whole series, so they are offered here only.
-  expect(form("Edit event").getByRole("combobox", { name: "Reminder" })).toBeTruthy();
+  expect(
+    form("Edit event").getByRole("combobox", { name: "Reminder" }),
+  ).toBeTruthy();
   await edit.set("Title", "School choir");
   await edit.click("Save");
-  await waitFor(async () => expect((await rows()).filter((b) => b.textContent!.includes("School choir")).length).toBe(count - 1));
+  await waitFor(async () =>
+    expect(
+      (await rows()).filter((b) => b.textContent!.includes("School choir"))
+        .length,
+    ).toBe(count - 1),
+  );
 });
 
 test("a date is picked from the calendar, and a half typed one is refused", async () => {
   const { pane, use } = await manage();
   const add = use("Add task");
-  const field = pane.getByRole("textbox", { name: "Due date" }) as HTMLInputElement;
+  const field = pane.getByRole("textbox", {
+    name: "Due date",
+  }) as HTMLInputElement;
   await add.set("Title", "Dentist");
   await add.date("Due date", "31.");
   await add.click("Add");
-  expect((await pane.findByRole("alert")).textContent).toContain("write the date as");
+  expect((await pane.findByRole("alert")).textContent).toContain(
+    "write the date as",
+  );
 
   await fireEvent.click(field);
   await fireEvent.click(pane.getByRole("button", { name: "Next month" }));
@@ -301,7 +392,9 @@ test("the language can be chosen, and is remembered", async () => {
   render(App);
   await screen.findByRole("tabpanel", { name: "Manage" });
   await fireEvent.click(tab("Settings"));
-  const select = screen.getByRole("combobox", { name: "Language" }) as HTMLSelectElement;
+  const select = screen.getByRole("combobox", {
+    name: "Language",
+  }) as HTMLSelectElement;
   expect(select.value).toBe("system");
   await fireEvent.change(select, { target: { value: "en-US" } });
   expect(localStorage.getItem("language")).toBe("en-US");
@@ -315,9 +408,14 @@ test("a chosen date format applies to what is typed and listed", async () => {
   await add.set("Title", "Format check");
   await add.date("Due date", new Date().getFullYear() + "-03-04");
   await fireEvent.click(tab("Settings"));
-  await fireEvent.change(screen.getByRole("combobox", { name: "Date format" }), { target: { value: "MM/DD/YYYY" } });
+  await fireEvent.change(
+    screen.getByRole("combobox", { name: "Date format" }),
+    { target: { value: "MM/DD/YYYY" } },
+  );
   await fireEvent.click(tab("Manage"));
-  const field = pane.getByRole("textbox", { name: "Due date" }) as HTMLInputElement;
+  const field = pane.getByRole("textbox", {
+    name: "Due date",
+  }) as HTMLInputElement;
   const shown = `03/04/${new Date().getFullYear()}`;
   await waitFor(() => expect(field.value).toBe(shown));
   await add.click("Add");
@@ -331,18 +429,25 @@ test("a repeat rule can be changed from a date on", async () => {
   const add = use("Add event");
   await add.set("Title", "Swimming");
   await add.date("Start date", today);
-  await fireEvent.change(form("Add event").getByRole("combobox", { name: "Repeat" }), { target: { value: "FREQ=WEEKLY" } });
+  await fireEvent.change(
+    form("Add event").getByRole("combobox", { name: "Repeat" }),
+    { target: { value: "FREQ=WEEKLY" } },
+  );
   await add.click("Add");
   const rows = async () => {
     await row(/Swimming/);
-    return screen.getAllByRole("button", { name: /Swimming/ }).filter((b) => b.title === "Edit");
+    return screen
+      .getAllByRole("button", { name: /Swimming/ })
+      .filter((b) => b.title === "Edit");
   };
   const weekly = (await rows()).length;
   await fireEvent.click((await rows())[2]!);
   await fireEvent.click(pane.getByRole("button", { name: "All dates" }));
   const edit = use("Edit event");
   await waitFor(() => expect(edit.title().value).toBe("Swimming"));
-  const repeat = form("Edit event").getByRole("combobox", { name: "Repeat" }) as HTMLSelectElement;
+  const repeat = form("Edit event").getByRole("combobox", {
+    name: "Repeat",
+  }) as HTMLSelectElement;
   expect(repeat.value).toBe("FREQ=WEEKLY");
   await fireEvent.change(repeat, { target: { value: "" } });
   expect(pane.getByText(/applies from/)).toBeTruthy();
@@ -364,7 +469,10 @@ test("mixed times are refused, and a reminder shows only when turned on", async 
   await add.set("End date", "");
   await add.set("End time", "");
   // 08:00 the day before an all-day event today is past, whatever the time.
-  await fireEvent.change(form("Add event").getByRole("combobox", { name: "Reminder" }), { target: { value: "day" } });
+  await fireEvent.change(
+    form("Add event").getByRole("combobox", { name: "Reminder" }),
+    { target: { value: "day" } },
+  );
   await add.click("Add");
   await waitFor(() => expect(add.title().value).toBe(""));
   expect(screen.queryByText(/Reminder: Exam/)).toBeNull();
@@ -377,19 +485,29 @@ test("mixed times are refused, and a reminder shows only when turned on", async 
 test("a task takes a custom reminder, and errors show in the form", async () => {
   const { pane, form, use, today } = await manage();
   const add = use("Add task");
-  const reminder = () => form("Add task").getByRole("combobox", { name: "Reminder" }) as HTMLSelectElement;
+  const reminder = () =>
+    form("Add task").getByRole("combobox", {
+      name: "Reminder",
+    }) as HTMLSelectElement;
   await add.click("Add");
   expect((await pane.findByRole("alert")).textContent).toContain("title");
   await add.set("Title", "Essay");
   expect(reminder().disabled).toBe(true);
   await add.date("Due date", today);
   await fireEvent.change(reminder(), { target: { value: "custom" } });
-  await fireEvent.input(form("Add task").getByLabelText("Reminder time"), { target: { value: "" } });
+  await fireEvent.input(form("Add task").getByLabelText("Reminder time"), {
+    target: { value: "" },
+  });
   await add.click("Add");
   expect((await pane.findByRole("alert")).textContent).toContain("Reminder");
 
-  const time = form("Add task").getByLabelText("Reminder time") as HTMLInputElement;
-  await fireEvent.input(time, { target: { value: "17" }, inputType: "insertText" });
+  const time = form("Add task").getByLabelText(
+    "Reminder time",
+  ) as HTMLInputElement;
+  await fireEvent.input(time, {
+    target: { value: "17" },
+    inputType: "insertText",
+  });
   expect(time.value).toBe("17:");
   await fireEvent.blur(time);
   expect(time.value).toBe("17:00");
@@ -403,23 +521,34 @@ test("a task takes a custom reminder, and errors show in the form", async () => 
 test("both time selectors set the field", async () => {
   const { pane, use } = await manage();
   const add = use("Add task");
-  const field = pane.getByRole("textbox", { name: "Due time" }) as HTMLInputElement;
-  const inPopup = () => within(pane.getByRole("group", { name: "Time selector" }));
+  const field = pane.getByRole("textbox", {
+    name: "Due time",
+  }) as HTMLInputElement;
+  const inPopup = () =>
+    within(pane.getByRole("group", { name: "Time selector" }));
   chooseSelector("columns");
 
   await fireEvent.click(field);
   await fireEvent.click(inPopup().getByRole("button", { name: "Hour: later" }));
-  await fireEvent.wheel(inPopup().getByRole("spinbutton", { name: "Minute" }), { deltaY: -100 });
+  await fireEvent.wheel(inPopup().getByRole("spinbutton", { name: "Minute" }), {
+    deltaY: -100,
+  });
   expect(field.value).toBe("09:55");
-  await fireEvent.keyDown(inPopup().getByRole("spinbutton", { name: "Minute" }), { key: "ArrowUp" });
+  await fireEvent.keyDown(
+    inPopup().getByRole("spinbutton", { name: "Minute" }),
+    { key: "ArrowUp" },
+  );
   expect(field.value).toBe("09:00");
   await fireEvent.click(inPopup().getByRole("button", { name: "No time" }));
   expect(field.value).toBe("");
 
   await fireEvent.click(tab("Settings"));
-  await fireEvent.change(screen.getByRole("combobox", { name: "Time selector", hidden: true }), {
-    target: { value: "clock" },
-  });
+  await fireEvent.change(
+    screen.getByRole("combobox", { name: "Time selector", hidden: true }),
+    {
+      target: { value: "clock" },
+    },
+  );
   await fireEvent.click(tab("Manage"));
   await add.set("Due time", "14:30");
   await fireEvent.click(field);
@@ -445,15 +574,22 @@ test("the calendar shows items, opens them, and moves between months", async () 
   await fireEvent.click(tab("Calendar"));
   const pane = within(screen.getByRole("tabpanel", { name: "Calendar" }));
   const entry = await pane.findByRole("button", { name: /Ski week/ });
-  const name = (date: Date) => date.toLocaleDateString("en-US", { month: "long" });
+  const name = (date: Date) =>
+    date.toLocaleDateString("en-US", { month: "long" });
   const now = new Date();
   expect(pane.getByRole("heading").textContent!.trim()).toBe(name(now));
 
-  await fireEvent.click(pane.getByRole("button", { name: "Choose month and year" }));
+  await fireEvent.click(
+    pane.getByRole("button", { name: "Choose month and year" }),
+  );
   await fireEvent.click(pane.getByRole("button", { name: "Next year" }));
   await fireEvent.click(pane.getByRole("button", { name: "Mar" }));
-  expect(pane.getByRole("heading").textContent!.trim()).toBe(`March ${now.getFullYear() + 1}`);
-  await waitFor(() => expect(pane.queryByRole("button", { name: /Ski week/ })).toBeNull());
+  expect(pane.getByRole("heading").textContent!.trim()).toBe(
+    `March ${now.getFullYear() + 1}`,
+  );
+  await waitFor(() =>
+    expect(pane.queryByRole("button", { name: /Ski week/ })).toBeNull(),
+  );
   await fireEvent.click(pane.getByRole("button", { name: "Today" }));
   expect(entry).toBeTruthy();
 
@@ -465,26 +601,45 @@ test("cancelling goes back to the calendar, and a day's plus fills the dates", a
   const { pane, use, today } = await manage();
   await fireEvent.click(tab("Calendar"));
   const calendar = within(screen.getByRole("tabpanel", { name: "Calendar" }));
-  await fireEvent.click(await calendar.findByRole("button", { name: `Add on ${showDate(today)}` }));
+  await fireEvent.click(
+    await calendar.findByRole("button", { name: `Add on ${showDate(today)}` }),
+  );
   expect(tab("Manage").getAttribute("aria-selected")).toBe("true");
   for (const label of ["Due date", "Start date", "End date"]) {
-    await waitFor(() => expect((pane.getByRole("textbox", { name: label }) as HTMLInputElement).value).toBe(showDate(today)));
+    await waitFor(() =>
+      expect(
+        (pane.getByRole("textbox", { name: label }) as HTMLInputElement).value,
+      ).toBe(showDate(today)),
+    );
   }
 
   const add = use("Add event");
   await add.set("Title", "Sports day");
   await add.click("Add");
   // Back to the calendar, and the untouched task form is empty again.
-  await waitFor(() => expect(tab("Calendar").getAttribute("aria-selected")).toBe("true"));
   await waitFor(() =>
-    expect((screen.getByRole("textbox", { name: "Due date", hidden: true }) as HTMLInputElement).value).toBe(""),
+    expect(tab("Calendar").getAttribute("aria-selected")).toBe("true"),
   );
-  await fireEvent.click(await calendar.findByRole("button", { name: /Sports day/ }));
+  await waitFor(() =>
+    expect(
+      (
+        screen.getByRole("textbox", {
+          name: "Due date",
+          hidden: true,
+        }) as HTMLInputElement
+      ).value,
+    ).toBe(""),
+  );
+  await fireEvent.click(
+    await calendar.findByRole("button", { name: /Sports day/ }),
+  );
   await fireEvent.click(await pane.findByRole("button", { name: "Cancel" }));
   expect(tab("Calendar").getAttribute("aria-selected")).toBe("true");
 
   // The month menu closes on a press anywhere else, the name included.
-  await fireEvent.click(calendar.getByRole("button", { name: "Choose month and year" }));
+  await fireEvent.click(
+    calendar.getByRole("button", { name: "Choose month and year" }),
+  );
   await fireEvent.pointerDown(calendar.getByRole("heading"));
   expect(calendar.queryByRole("button", { name: "Next year" })).toBeNull();
 });
@@ -494,27 +649,35 @@ test("deleting from the edit form: one date, then the whole series, then back", 
   const add = use("Add event");
   await add.set("Title", "Rowing practice");
   await add.date("Start date", today);
-  await fireEvent.change(form("Add event").getByRole("combobox", { name: "Repeat" }), { target: { value: "FREQ=WEEKLY" } });
+  await fireEvent.change(
+    form("Add event").getByRole("combobox", { name: "Repeat" }),
+    { target: { value: "FREQ=WEEKLY" } },
+  );
   await add.click("Add");
   await waitFor(() => expect(add.title().value).toBe(""));
 
   await fireEvent.click(tab("Calendar"));
   const calendar = within(screen.getByRole("tabpanel", { name: "Calendar" }));
-  const shown = () => calendar.queryAllByRole("button", { name: /Rowing practice/ });
+  const shown = () =>
+    calendar.queryAllByRole("button", { name: /Rowing practice/ });
   await waitFor(() => expect(shown().length).toBeGreaterThan(1));
   const count = shown().length;
 
   await fireEvent.click(shown()[0]!);
   await fireEvent.click(pane.getByRole("button", { name: "Only this date" }));
   await fireEvent.click(await pane.findByRole("button", { name: "Trash" }));
-  await waitFor(() => expect(tab("Calendar").getAttribute("aria-selected")).toBe("true"));
+  await waitFor(() =>
+    expect(tab("Calendar").getAttribute("aria-selected")).toBe("true"),
+  );
   await waitFor(() => expect(shown().length).toBe(count - 1));
 
   await fireEvent.click(shown()[0]!);
   await fireEvent.click(pane.getByRole("button", { name: "All dates" }));
   await fireEvent.click(await pane.findByRole("button", { name: "Trash" }));
   await waitFor(() => expect(shown().length).toBe(0));
-  await waitFor(() => expect(tab("Calendar").getAttribute("aria-selected")).toBe("true"));
+  await waitFor(() =>
+    expect(tab("Calendar").getAttribute("aria-selected")).toBe("true"),
+  );
 });
 
 test("a trashed task can be restored, or deleted for good", async () => {
@@ -524,7 +687,8 @@ test("a trashed task can be restored, or deleted for good", async () => {
   await add.click("Add");
   await waitFor(() => expect(add.title().value).toBe(""));
   const lists = within(screen.getByRole("tabpanel", { name: "Tasks/Events" }));
-  const cross = () => lists.queryByRole("button", { name: "Trash Recoverable" });
+  const cross = () =>
+    lists.queryByRole("button", { name: "Trash Recoverable" });
   const remove = async () => {
     await fireEvent.click(cross()!);
     await waitFor(() => expect(cross()).toBeNull());
@@ -532,20 +696,32 @@ test("a trashed task can be restored, or deleted for good", async () => {
 
   await remove();
   await fireEvent.click(pane.getByText(/Recently deleted/));
-  await fireEvent.click(await pane.findByRole("button", { name: "Restore Recoverable" }));
+  await fireEvent.click(
+    await pane.findByRole("button", { name: "Restore Recoverable" }),
+  );
   await waitFor(() => expect(cross()).toBeTruthy());
 
   await remove();
-  const purge = () => pane.getByRole("button", { name: "Delete Recoverable for good" });
-  await fireEvent.click(await pane.findByRole("button", { name: "Delete Recoverable for good" }));
+  const purge = () =>
+    pane.getByRole("button", { name: "Delete Recoverable for good" });
+  await fireEvent.click(
+    await pane.findByRole("button", { name: "Delete Recoverable for good" }),
+  );
   await fireEvent.click(purge());
-  await waitFor(() => expect(pane.queryByRole("button", { name: "Restore Recoverable" })).toBeNull());
+  await waitFor(() =>
+    expect(
+      pane.queryByRole("button", { name: "Restore Recoverable" }),
+    ).toBeNull(),
+  );
 });
 
 test("how long the trash is kept can be chosen", async () => {
   await manage();
   await fireEvent.click(tab("Settings"));
-  const select = screen.getByRole("combobox", { name: "Empty Recently deleted after", hidden: true }) as HTMLSelectElement;
+  const select = screen.getByRole("combobox", {
+    name: "Empty Recently deleted after",
+    hidden: true,
+  }) as HTMLSelectElement;
   expect(select.value).toBe("30");
   await fireEvent.change(select, { target: { value: "0" } });
   await waitFor(() => expect(select.value).toBe("0"));
@@ -556,8 +732,15 @@ test("on a phone: tabs below, Devices and Settings above, + adds, back returns",
   layout.phone = true;
   try {
     render(App);
-    const bar = within(await screen.findByRole("tablist", { name: "Sections" }));
-    expect(bar.getAllByRole("tab").map((t) => t.textContent?.trim())).toEqual(["Tasks", "Calendar", "WebUntis", "Notes"]);
+    const bar = within(
+      await screen.findByRole("tablist", { name: "Sections" }),
+    );
+    expect(bar.getAllByRole("tab").map((t) => t.textContent?.trim())).toEqual([
+      "Tasks",
+      "Calendar",
+      "WebUntis",
+      "Notes",
+    ]);
     expect(screen.getByRole("tabpanel", { name: "Tasks" })).toBeTruthy();
 
     await fireEvent.click(bar.getByRole("tab", { name: "Calendar" }));
@@ -569,12 +752,22 @@ test("on a phone: tabs below, Devices and Settings above, + adds, back returns",
     expect(screen.getByRole("tabpanel", { name: "Calendar" })).toBeTruthy();
 
     await fireEvent.click(bar.getByRole("tab", { name: "Tasks" }));
-    await fireEvent.click(screen.getByRole("button", { name: "Add task or event" }));
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Add task or event" }),
+    );
     const form = within(screen.getByRole("tabpanel", { name: "Add" }));
-    await fireEvent.input(form.getAllByPlaceholderText("New task")[0]!, { target: { value: "Phone task" } });
+    await fireEvent.input(form.getAllByPlaceholderText("New task")[0]!, {
+      target: { value: "Phone task" },
+    });
     await fireEvent.click(form.getAllByRole("button", { name: "Add" })[0]!);
-    await waitFor(() => expect(screen.getByRole("tabpanel", { name: "Tasks" })).toBeTruthy());
-    expect(within(screen.getByRole("tabpanel", { name: "Tasks" })).getByText("Phone task")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByRole("tabpanel", { name: "Tasks" })).toBeTruthy(),
+    );
+    expect(
+      within(screen.getByRole("tabpanel", { name: "Tasks" })).getByText(
+        "Phone task",
+      ),
+    ).toBeTruthy();
   } finally {
     layout.phone = false;
   }
@@ -584,18 +777,39 @@ test("the phone's start screen lists open tasks, events and done tasks together"
   layout.phone = true;
   try {
     render(App);
-    const section = async (name: string) => within(await screen.findByRole("region", { name }));
+    const section = async (name: string) =>
+      within(await screen.findByRole("region", { name }));
     const tasks = await section("Tasks");
     expect(tasks.queryByText("Pay the class trip deposit")).toBeNull();
-    expect((await section("Done")).getByText("Pay the class trip deposit")).toBeTruthy();
-    expect(within(screen.getByRole("tabpanel", { name: "Tasks" })).getByText(/Recently deleted/)).toBeTruthy();
+    expect(
+      (await section("Done")).getByText("Pay the class trip deposit"),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole("tabpanel", { name: "Tasks" })).getByText(
+        /Recently deleted/,
+      ),
+    ).toBeTruthy();
 
-    await fireEvent.click(tasks.getByRole("checkbox", { name: "Done: Exam registration deadline" }));
-    await waitFor(async () => expect((await section("Done")).getByText("Exam registration deadline")).toBeTruthy());
+    await fireEvent.click(
+      tasks.getByRole("checkbox", { name: "Done: Exam registration deadline" }),
+    );
+    await waitFor(async () =>
+      expect(
+        (await section("Done")).getByText("Exam registration deadline"),
+      ).toBeTruthy(),
+    );
     expect(tasks.queryByText("Exam registration deadline")).toBeNull();
 
-    await fireEvent.click((await section("Done")).getByRole("button", { name: "Trash Exam registration deadline" }));
-    await waitFor(async () => expect((await section("Done")).queryByText("Exam registration deadline")).toBeNull());
+    await fireEvent.click(
+      (await section("Done")).getByRole("button", {
+        name: "Trash Exam registration deadline",
+      }),
+    );
+    await waitFor(async () =>
+      expect(
+        (await section("Done")).queryByText("Exam registration deadline"),
+      ).toBeNull(),
+    );
   } finally {
     layout.phone = false;
   }
@@ -605,8 +819,11 @@ test("the phone's add screen shows one form at a time", async () => {
   layout.phone = true;
   try {
     render(App);
-    await fireEvent.click(await screen.findByRole("button", { name: "Add task or event" }));
-    const screenOf = () => within(screen.getByRole("tabpanel", { name: "Add" }));
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Add task or event" }),
+    );
+    const screenOf = () =>
+      within(screen.getByRole("tabpanel", { name: "Add" }));
     expect(screenOf().getAllByRole("form").length).toBe(1);
 
     await fireEvent.click(screenOf().getByRole("button", { name: "Events" }));
@@ -621,11 +838,17 @@ test("on a phone the calendar shows bars, and a tapped day lists its entries", a
   layout.phone = true;
   try {
     render(App);
-    const bar = within(await screen.findByRole("tablist", { name: "Sections" }));
+    const bar = within(
+      await screen.findByRole("tablist", { name: "Sections" }),
+    );
     await fireEvent.click(bar.getByRole("tab", { name: "Calendar" }));
     const calendar = within(screen.getByRole("tabpanel", { name: "Calendar" }));
     // A day with entries says how many; its bars cannot be tapped.
-    await waitFor(() => expect(calendar.getAllByRole("button", { name: /\d entr/ }).length).toBeGreaterThan(0));
+    await waitFor(() =>
+      expect(
+        calendar.getAllByRole("button", { name: /\d entr/ }).length,
+      ).toBeGreaterThan(0),
+    );
     const day = calendar.getAllByRole("button", { name: /\d entr/ })[0]!;
     await fireEvent.click(day);
     expect(day.getAttribute("aria-pressed")).toBe("true");
@@ -643,11 +866,18 @@ test("on a phone a tap on an empty day opens Add, unless that is turned off", as
   layout.phone = true;
   try {
     render(App);
-    const bar = within(await screen.findByRole("tablist", { name: "Sections" }));
+    const bar = within(
+      await screen.findByRole("tablist", { name: "Sections" }),
+    );
     await fireEvent.click(bar.getByRole("tab", { name: "Calendar" }));
     const calendar = within(screen.getByRole("tabpanel", { name: "Calendar" }));
-    await waitFor(() => expect(calendar.getAllByRole("button", { name: /\d entr/ }).length).toBeGreaterThan(0));
-    const empty = () => calendar.getAllByRole("button", { name: /^[\d/.-]+$/ })[0]!;
+    await waitFor(() =>
+      expect(
+        calendar.getAllByRole("button", { name: /\d entr/ }).length,
+      ).toBeGreaterThan(0),
+    );
+    const empty = () =>
+      calendar.getAllByRole("button", { name: /^[\d/.-]+$/ })[0]!;
 
     await fireEvent.click(empty());
     expect(screen.getByRole("tabpanel", { name: "Add" })).toBeTruthy();
@@ -667,26 +897,45 @@ test("on a phone: notes are a list with search, and a note is a screen with a ba
   layout.phone = true;
   try {
     render(App);
-    const bar = within(await screen.findByRole("tablist", { name: "Sections" }));
+    const bar = within(
+      await screen.findByRole("tablist", { name: "Sections" }),
+    );
     await fireEvent.click(bar.getByRole("tab", { name: "Notes" }));
     const pane = () => within(screen.getByRole("tabpanel", { name: "Notes" }));
-    await waitFor(() => expect(pane().getByText("Locker code is with Jonas")).toBeTruthy());
+    await waitFor(() =>
+      expect(pane().getByText("Locker code is with Jonas")).toBeTruthy(),
+    );
 
-    await fireEvent.input(pane().getByRole("searchbox", { name: "Search notes" }), { target: { value: "history" } });
+    await fireEvent.input(
+      pane().getByRole("searchbox", { name: "Search notes" }),
+      { target: { value: "history" } },
+    );
     expect(pane().queryByText("Locker code is with Jonas")).toBeNull();
     expect(pane().getByText("Ideas for the history talk")).toBeTruthy();
-    await fireEvent.input(pane().getByRole("searchbox", { name: "Search notes" }), { target: { value: "zzz" } });
+    await fireEvent.input(
+      pane().getByRole("searchbox", { name: "Search notes" }),
+      { target: { value: "zzz" } },
+    );
     expect(pane().getByText("No note matches.")).toBeTruthy();
-    await fireEvent.input(pane().getByRole("searchbox", { name: "Search notes" }), { target: { value: "" } });
+    await fireEvent.input(
+      pane().getByRole("searchbox", { name: "Search notes" }),
+      { target: { value: "" } },
+    );
 
     await fireEvent.click(pane().getByText("Locker code is with Jonas"));
-    await waitFor(() => expect(pane().getByRole("textbox", { name: "Note text" })).toBeTruthy());
+    await waitFor(() =>
+      expect(pane().getByRole("textbox", { name: "Note text" })).toBeTruthy(),
+    );
     expect(pane().queryByRole("searchbox")).toBeNull();
     await fireEvent.click(pane().getByRole("button", { name: "Back" }));
-    expect(pane().getByRole("searchbox", { name: "Search notes" })).toBeTruthy();
+    expect(
+      pane().getByRole("searchbox", { name: "Search notes" }),
+    ).toBeTruthy();
 
     await fireEvent.click(pane().getByRole("button", { name: "New note" }));
-    await waitFor(() => expect(pane().getByRole("textbox", { name: "Note text" })).toBeTruthy());
+    await waitFor(() =>
+      expect(pane().getByRole("textbox", { name: "Note text" })).toBeTruthy(),
+    );
   } finally {
     layout.phone = false;
   }
@@ -696,20 +945,26 @@ test("a new note that was left empty is not kept, but one with writing is", asyn
   layout.phone = true;
   try {
     render(App);
-    const bar = within(await screen.findByRole("tablist", { name: "Sections" }));
+    const bar = within(
+      await screen.findByRole("tablist", { name: "Sections" }),
+    );
     await fireEvent.click(bar.getByRole("tab", { name: "Notes" }));
     const pane = () => within(screen.getByRole("tabpanel", { name: "Notes" }));
     const count = () => api.commands.listNotes(false).then((n) => n.length);
     const before = await count();
 
     await fireEvent.click(pane().getByRole("button", { name: "New note" }));
-    await waitFor(() => expect(pane().getByRole("textbox", { name: "Note text" })).toBeTruthy());
+    await waitFor(() =>
+      expect(pane().getByRole("textbox", { name: "Note text" })).toBeTruthy(),
+    );
     await fireEvent.click(pane().getByRole("button", { name: "Back" }));
     await waitFor(async () => expect(await count()).toBe(before));
     expect(await api.commands.listNotes(true).then((n) => n.length)).toBe(1);
 
     await fireEvent.click(pane().getByRole("button", { name: "New note" }));
-    const area = (await pane().findByRole("textbox", { name: "Note text" })) as HTMLTextAreaElement;
+    const area = (await pane().findByRole("textbox", {
+      name: "Note text",
+    })) as HTMLTextAreaElement;
     await waitFor(() => expect(area.disabled).toBe(false));
     await fireEvent.input(area, { target: { value: "Kept" } });
     await fireEvent.click(pane().getByRole("button", { name: "Back" }));
@@ -723,13 +978,22 @@ test("on a phone Settings is one list, with the color presets in it", async () =
   layout.phone = true;
   try {
     render(App);
-    await fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Settings" }),
+    );
     const pane = within(screen.getByRole("tabpanel", { name: "Settings" }));
-    for (const heading of ["General", "Calendar", "Reminders", "Deleted items"]) {
+    for (const heading of [
+      "General",
+      "Calendar",
+      "Reminders",
+      "Deleted items",
+    ]) {
       expect(pane.getByRole("heading", { name: heading })).toBeTruthy();
     }
     expect(pane.getByText(/Color presets/)).toBeTruthy();
-    expect(pane.getByRole("checkbox", { name: /empty calendar day/ })).toBeTruthy();
+    expect(
+      pane.getByRole("checkbox", { name: /empty calendar day/ }),
+    ).toBeTruthy();
     // What was deleted is found where it was deleted from.
     expect(pane.queryByText(/Recently deleted \(/)).toBeNull();
   } finally {
@@ -741,16 +1005,25 @@ test("on a phone the pairing offers the camera, and a refused camera leaves the 
   layout.phone = true;
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
-    value: { getUserMedia: () => Promise.reject(new DOMException("no", "NotAllowedError")) },
+    value: {
+      getUserMedia: () =>
+        Promise.reject(new DOMException("no", "NotAllowedError")),
+    },
   });
   try {
     render(App);
-    await fireEvent.click(await screen.findByRole("button", { name: "Devices" }));
-    await fireEvent.click(await screen.findByRole("button", { name: "Scan QR code" }));
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Devices" }),
+    );
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Scan QR code" }),
+    );
     expect(await screen.findByText(/Camera access was denied/)).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog", { name: "Scan QR code" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Pair: enter code" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Pair: enter code" }),
+    ).toBeTruthy();
   } finally {
     layout.phone = false;
     Reflect.deleteProperty(navigator, "mediaDevices");
@@ -758,12 +1031,57 @@ test("on a phone the pairing offers the camera, and a refused camera leaves the 
 });
 
 test("on the PC there is no camera button", async () => {
-  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: () => {} } });
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: () => {} },
+  });
   try {
     render(App);
     await fireEvent.click(await screen.findByRole("tab", { name: "Devices" }));
     expect(screen.queryByRole("button", { name: "Scan QR code" })).toBeNull();
   } finally {
     Reflect.deleteProperty(navigator, "mediaDevices");
+  }
+});
+
+test("on a phone the tabs and the + step aside while typing", async () => {
+  layout.phone = true;
+  try {
+    render(App);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Add task or event" }),
+    );
+    expect(screen.getByRole("tablist", { name: "Sections" })).toBeTruthy();
+    screen.getAllByPlaceholderText("New task")[0]!.focus();
+    await waitFor(() =>
+      expect(screen.queryByRole("tablist", { name: "Sections" })).toBeNull(),
+    );
+    (document.activeElement as HTMLElement).blur();
+    await waitFor(() =>
+      expect(screen.getByRole("tablist", { name: "Sections" })).toBeTruthy(),
+    );
+  } finally {
+    layout.phone = false;
+  }
+});
+
+test("on a phone the back button closes an open date sheet before it leaves the screen", async () => {
+  layout.phone = true;
+  const onBack = vi.mocked(back.onBack);
+  try {
+    render(App);
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Add task or event" }),
+    );
+    onBack.mockClear();
+    await fireEvent.click(screen.getAllByLabelText("Due date")[0]!);
+    await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+    // The newest handler is the sheet's: it closes the sheet.
+    onBack.mock.calls[0]![0]();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Next month" })).toBeNull(),
+    );
+  } finally {
+    layout.phone = false;
   }
 });

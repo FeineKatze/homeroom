@@ -138,3 +138,11 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   goes on, a refused or missing camera says so and leaves entering the code. Cancel
   and Android back close it; the camera is also closed when the app goes to the
   background.
+- Phone polish: every control is at least 44px high by one rule in `styles/controls.css`
+  (a component that sizes its own controls, like the calendar's day cells, wins).
+  While a text field is focused (`layout.typing`) the bottom tabs and the + button
+  step aside, and the frame follows the height that is really visible
+  (`--app-height`, from `visualViewport`), so the keyboard does not cover what is
+  typed. Android back closes, newest first: an open sheet (date, time, color), the
+  month picker, the pulled-up calendar day list, an open note, the scanner, the
+  covering screens (Add, Devices, Settings).

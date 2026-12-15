@@ -16,6 +16,7 @@
   import Settings from "./panes/Settings.svelte";
   import Start from "./panes/Start.svelte";
   import WebUntis from "./panes/WebUntis.svelte";
+  import { layout } from "./layout.svelte";
   import { onBack } from "./platform/back";
   import { closeEdit, startAdd, view } from "./state.svelte";
 
@@ -97,11 +98,13 @@
         <p.pane />
       </div>
     {/each}
-    {#if current === "lists"}
+    {#if current === "lists" && !layout.typing}
       <button class="add" aria-label={t.phone.addLabel} onclick={startAdd}><Icon name="plus" size="1.8em" /></button>
     {/if}
   </div>
 
+  <!-- Not above the keyboard: the room is needed for what is typed. -->
+  {#if !layout.typing}
   <div class="bar" role="tablist" aria-label={t.phone.sections}>
     {#each bottom as p (p.id)}
       <button
@@ -115,13 +118,14 @@
       </button>
     {/each}
   </div>
+  {/if}
 </div>
 
 <style>
   .frame {
     display: flex;
     flex-direction: column;
-    height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+    height: calc(var(--app-height, 100dvh) - var(--safe-top) - var(--safe-bottom));
   }
   header {
     display: flex;

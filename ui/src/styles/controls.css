@@ -150,3 +150,20 @@ input[type="color"]::-webkit-color-swatch {
     }
   }
 }
+
+/* On a phone every control can be tapped with a thumb: at least 44px high. The
+   rules have no weight of their own (`:where`), so that a component that sizes
+   its controls itself, like the calendar's day cells, wins. */
+@media (max-width: 700px), (pointer: coarse) and (max-height: 520px) {
+  :where(button:not(.day), select, textarea, input:not([type="checkbox"], [type="color"], [type="radio"])) {
+    min-height: 2.75rem;
+  }
+  :where(input[type="color"]) {
+    width: 3.5rem;
+    height: 2.75rem;
+  }
+  :where(input[type="checkbox"]) {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+}

@@ -1,5 +1,6 @@
 <!-- A preset, a color of one's own, or none. -->
 <script lang="ts">
+  import { onBack } from "../platform/back";
   import { i18n } from "../i18n/index.svelte";
   import { layout } from "../layout.svelte";
   import { app, attempt } from "../state.svelte";
@@ -19,6 +20,10 @@
   } = $props();
 
   let open = $state(false);
+  // On a phone the picker is a sheet, and the back button closes it first.
+  $effect(() => {
+    if (open && layout.phone) return onBack(() => (open = false));
+  });
   let name = $state("");
   let problem = $state("");
   let root = $state<HTMLElement>();

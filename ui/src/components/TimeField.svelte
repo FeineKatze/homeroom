@@ -1,6 +1,7 @@
 <!-- A time typed as HH:MM, with the colon coming by itself, or picked from the
      selector under it. -->
 <script lang="ts">
+  import { onBack } from "../platform/back";
   import { i18n } from "../i18n/index.svelte";
   import { addColon, parseTime } from "../itemForm";
   import { layout } from "../layout.svelte";
@@ -16,6 +17,10 @@
   const START = "08:00";
 
   let open = $state(false);
+  // On a phone the picker is a sheet, and the back button closes it first.
+  $effect(() => {
+    if (open && layout.phone) return onBack(() => (open = false));
+  });
   let alignRight = $state(false);
   /** What the clock shows until OK takes it. */
   let draft = $state("");

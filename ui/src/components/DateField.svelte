@@ -1,6 +1,7 @@
 <!-- A date typed in, or picked from a small calendar. The web view's own date
      field cannot be made to look like the fields beside it. -->
 <script lang="ts">
+  import { onBack } from "../platform/back";
   import { i18n } from "../i18n/index.svelte";
   import { untrack } from "svelte";
 
@@ -23,6 +24,10 @@
 
   let text = $state("");
   let open = $state(false);
+  // On a phone the picker is a sheet, and the back button closes it first.
+  $effect(() => {
+    if (open && layout.phone) return onBack(() => (open = false));
+  });
   /** Lined up with the right side of the field, where the left does not fit. */
   let alignRight = $state(false);
   /** The first of the month the calendar shows. */

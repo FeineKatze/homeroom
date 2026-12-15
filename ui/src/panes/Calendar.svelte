@@ -18,6 +18,9 @@
 
   let month = $state(firstOf(new Date()));
   let picking = $state(false);
+  $effect(() => {
+    if (layout.phone && picking) return onBack(() => (picking = false));
+  });
   let picker = $state<HTMLElement>();
   let entries = $state<Entry[]>([]);
   /** Each month remembers its own selected day, so that moving between months
