@@ -66,6 +66,9 @@
     margin-bottom: var(--space-2);
   }
   ol {
+    /* The containing block of the hidden words below, so that they are clipped with the list
+       and cannot make the whole page longer. */
+    position: relative;
     max-height: 18rem;
     margin: 0;
     padding: var(--space-2);
