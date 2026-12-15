@@ -1,0 +1,11 @@
+{
+  "name": "untis-lab",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Finds out which ways to WebUntis's timetable work for a school. Independent of the app.",
+  "type": "module",
+  "scripts": {
+    "probe": "node probe.mjs",
+    "reach": "node probe.mjs reach"
+  }
+}

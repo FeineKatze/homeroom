@@ -1,0 +1,3 @@
+# Your login, and what the school sent back (names, your timetable).
+.env.local
+samples/
