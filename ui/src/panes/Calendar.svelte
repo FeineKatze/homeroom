@@ -24,6 +24,8 @@
   /** On a phone: the month fills the screen (entries as text), or is pulled up
       to make room for the day's list (entries as bars). */
   let split = $state(false);
+  /** For testing: whether the selected day is marked in the month. Off for now. */
+  const SHOW_SELECTED: boolean = false;
   /** Entries a day shows on a phone; the list of the day has all. */
   const lanes = $derived(split ? 3 : 4);
 
@@ -191,7 +193,7 @@
           <button
             class="day pick"
             class:outside
-            class:selected={iso === selected}
+            class:selected={SHOW_SELECTED && iso === selected}
             style:grid-column={column + 1}
             aria-label={i18n.t.calendar.dayLabel(showDate(iso), onDay(iso).length)}
             aria-pressed={iso === selected}
