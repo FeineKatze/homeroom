@@ -56,3 +56,75 @@ export function swipe(node: HTMLElement, handlers?: Swipes) {
     },
   };
 }
+
+export interface Drag {
+  /** While a finger is moved sideways: how far from where it went down. */
+  move: (dx: number) => void;
+  /** Once it is lifted: how far, and how fast in pixels a millisecond. */
+  end: (dx: number, speed: number) => void;
+}
+
+/** Follows a finger moved sideways, for a Svelte `use:drag`. Up and down is not
+    its business: whoever is told to scroll or to swipe can have that. */
+export function drag(node: HTMLElement, handlers?: Drag) {
+  let current = handlers;
+  let from: { x: number; y: number; at: number; id: number } | undefined;
+  let moving = false;
+
+  const down = (event: PointerEvent) => {
+    from = event.isPrimary ? { x: event.clientX, y: event.clientY, at: event.timeStamp, id: event.pointerId } : undefined;
+    moving = false;
+  };
+  const move = (event: PointerEvent) => {
+    if (!from || event.pointerId !== from.id) return;
+    const [dx, dy] = [event.clientX - from.x, event.clientY - from.y];
+    if (!moving) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) from = undefined;
+      else if (Math.abs(dx) > 12) {
+        moving = true;
+        // Keeps the movements coming when the finger leaves the element.
+        try {
+          node.setPointerCapture?.(event.pointerId);
+        } catch {
+          // A pointer that is already gone: nothing to keep.
+        }
+      }
+      if (!moving) return;
+    }
+    current?.move(dx);
+  };
+  const up = (event: PointerEvent) => {
+    if (!from) return;
+    const [dx, ms] = [event.clientX - from.x, Math.max(1, event.timeStamp - from.at)];
+    const was = moving;
+    from = undefined;
+    moving = false;
+    if (!was) return;
+    current?.end(dx, dx / ms);
+    const stop = (click: Event) => click.stopPropagation();
+    node.addEventListener("click", stop, { capture: true, once: true });
+    setTimeout(() => node.removeEventListener("click", stop, { capture: true }), 100);
+  };
+  const cancel = (event: PointerEvent) => {
+    if (moving) current?.end(0, 0);
+    from = undefined;
+    moving = false;
+    void event;
+  };
+
+  node.addEventListener("pointerdown", down);
+  node.addEventListener("pointermove", move);
+  node.addEventListener("pointerup", up);
+  node.addEventListener("pointercancel", cancel);
+  return {
+    update(next?: Drag) {
+      current = next;
+    },
+    destroy() {
+      node.removeEventListener("pointerdown", down);
+      node.removeEventListener("pointermove", move);
+      node.removeEventListener("pointerup", up);
+      node.removeEventListener("pointercancel", cancel);
+    },
+  };
+}

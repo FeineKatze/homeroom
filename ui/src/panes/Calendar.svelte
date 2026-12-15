@@ -8,7 +8,8 @@
   import MonthPicker from "../components/MonthPicker.svelte";
   import { showDate } from "../format";
   import { i18n } from "../i18n/index.svelte";
-  import { swipe } from "../swipe";
+  import { onBack } from "../platform/back";
+  import { drag, swipe } from "../swipe";
   import { layout } from "../layout.svelte";
   import { addOn, app, edit, view } from "../state.svelte";
 
@@ -24,12 +25,43 @@
   /** On a phone: the month fills the screen (entries as text), or is pulled up
       to make room for the day's list (entries as bars). */
   let split = $state(false);
-  /** For testing: whether the selected day is marked in the month. Off for now. */
-  const SHOW_SELECTED: boolean = false;
-  /** Entries a day shows on a phone; the list of the day has all. */
-  const lanes = $derived(split ? 3 : 4);
 
-  const weeks = $derived(monthWeeks(month, calendar.weekStart));
+  // Back (button or gesture) puts the pulled up month down again, before it leaves the app.
+  $effect(() => {
+    if (layout.phone && split && view.left === "calendar") return onBack(() => (split = false));
+  });
+
+  /** Where the months are dragged to, in pixels, and whether they are coming to rest. */
+  let dx = $state(0);
+  let settling = $state(false);
+  let track = $state<HTMLElement>();
+
+  function dragMove(by: number) {
+    if (!settling) dx = by;
+  }
+
+  function dragEnd(by: number, speed: number) {
+    if (settling) return;
+    const width = track?.clientWidth || 1;
+    // Far enough, or flicked: the next month (or the one before). Else back.
+    const go = Math.abs(by) > width / 3 || Math.abs(speed) > 0.5 ? (by < 0 ? 1 : -1) : 0;
+    settling = true;
+    dx = -go * width;
+    setTimeout(() => {
+      // The new month takes the middle, and the strip goes back without moving.
+      settling = false;
+      if (go) move(go);
+      dx = 0;
+    }, 220);
+  }
+
+  /** The month before and after are drawn too on a phone, to be dragged in. */
+  const range = $derived.by(() => {
+    const by = layout.phone ? 1 : 0;
+    const first = monthWeeks(new Date(month.getFullYear(), month.getMonth() - by, 1), calendar.weekStart);
+    const last = monthWeeks(new Date(month.getFullYear(), month.getMonth() + by, 1), calendar.weekStart);
+    return [isoDay(first[0]![0]!), isoDay(last.at(-1)![6]!)] as const;
+  });
   const today = $derived.by(() => {
     void app.tasks; // Read anew on every reload, also past midnight.
     return isoDay(new Date());
@@ -68,7 +100,7 @@
   $effect(() => {
     // Every reload brings new lists, which is when to read the month again.
     void [app.tasks, app.events];
-    void read(isoDay(weeks[0]![0]!), isoDay(weeks.at(-1)![6]!));
+    void read(range[0], range[1]);
   });
 
   /** Show another month, and on a phone a day of it. */
@@ -126,6 +158,73 @@
   onkeydown={(e) => e.key === "Escape" && (picking = false)}
 />
 
+{#snippet monthView(m: Date)}
+  {@const shown = monthWeeks(m, calendar.weekStart)}
+  {@const cap = layout.phone ? (split ? 3 : shown.length > 5 ? 2 : 3) : Infinity}
+  {#each shown as week (isoDay(week[0]!))}
+    {@const segments = layoutWeek(week, entries).filter((s) => !layout.phone || s.lane < cap)}
+    <div class="week" style:grid-template-rows={rows(segments)}>
+      {#each week as day, column (column)}
+        {@const outside = day.getMonth() !== m.getMonth()}
+        {#if layout.phone}
+          {@const iso = isoDay(day)}
+          <button
+            class="day pick"
+            class:outside
+            class:selected={iso === selected}
+            style:grid-column={column + 1}
+            aria-label={i18n.t.calendar.dayLabel(showDate(iso), onDay(iso).length)}
+            aria-pressed={iso === selected}
+            onclick={() => tap(day)}
+          ></button>
+        {:else}
+          <div class="day" class:outside style:grid-column={column + 1}></div>
+        {/if}
+        <span
+          class="number"
+          class:outside
+          class:sunday={day.getDay() === 0}
+          class:today={isoDay(day) === today}
+          style:grid-column={column + 1}>{day.getDate()}</span
+        >
+        {#if !layout.phone}
+          <button
+            class="add"
+            style:grid-column={column + 1}
+            aria-label={i18n.t.calendar.addOn(showDate(isoDay(day)))}
+            title={i18n.t.calendar.addOn(showDate(isoDay(day)))}
+            onclick={() => addOn(isoDay(day))}>+</button
+          >
+        {/if}
+      {/each}
+      {#each segments as s (`${s.entry.kind}/${s.entry.item.id}/${s.entry.item.date}`)}
+        {@const e = s.entry}
+        <svelte:element
+          this={layout.phone ? "span" : "button"}
+          class="entry {e.style}"
+          class:bar={layout.phone && split}
+          class:light={isLight(e.item.color)}
+          class:before={s.before}
+          class:after={s.after}
+          class:done={e.item.done}
+          class:faded={e.style !== "strip" && week[s.column]!.getMonth() !== m.getMonth()}
+          class:open={view.editing?.item.id === e.item.id && view.editing.item.date === e.item.date}
+          style:--item={e.item.color}
+          style:grid-column="{s.column + 1} / span {s.span}"
+          style:grid-row={s.lane + 2}
+          aria-hidden={layout.phone || undefined}
+          aria-label={layout.phone ? undefined : label(s)}
+          title={layout.phone ? undefined : label(s)}
+          onclick={layout.phone ? undefined : () => edit(e.kind, e.item)}
+        >
+          {#if e.time && !s.before}<span class="time">{e.time}</span>{/if}
+          <span class="text">{e.item.title}</span>
+        </svelte:element>
+      {/each}
+    </div>
+  {/each}
+{/snippet}
+
 <div class="calendar" class:phone={layout.phone}>
   <header>
     <button aria-label={i18n.t.date.previousMonth} onclick={() => move(-1)}>&lt;</button>
@@ -177,75 +276,25 @@
   </div>
 
   <!-- Swiping sideways changes the month; swiping up pulls the month up. -->
-  <div
-    class="weeks"
-    use:swipe={layout.phone
-      ? { left: () => move(1), right: () => move(-1), up: () => (split = true), down: () => (split = false) }
-      : undefined}
-  >
-  {#each weeks as week (isoDay(week[0]!))}
-    {@const segments = layoutWeek(week, entries).filter((s) => !layout.phone || s.lane < lanes)}
-    <div class="week" style:grid-template-rows={rows(segments)}>
-      {#each week as day, column (column)}
-        {@const outside = day.getMonth() !== month.getMonth()}
-        {#if layout.phone}
-          {@const iso = isoDay(day)}
-          <button
-            class="day pick"
-            class:outside
-            class:selected={SHOW_SELECTED && iso === selected}
-            style:grid-column={column + 1}
-            aria-label={i18n.t.calendar.dayLabel(showDate(iso), onDay(iso).length)}
-            aria-pressed={iso === selected}
-            onclick={() => tap(day)}
-          ></button>
-        {:else}
-          <div class="day" class:outside style:grid-column={column + 1}></div>
-        {/if}
-        <span
-          class="number"
-          class:outside
-          class:sunday={day.getDay() === 0}
-          class:today={isoDay(day) === today}
-          style:grid-column={column + 1}>{day.getDate()}</span
-        >
-        {#if !layout.phone}
-          <button
-            class="add"
-            style:grid-column={column + 1}
-            aria-label={i18n.t.calendar.addOn(showDate(isoDay(day)))}
-            title={i18n.t.calendar.addOn(showDate(isoDay(day)))}
-            onclick={() => addOn(isoDay(day))}>+</button
-          >
-        {/if}
-      {/each}
-      {#each segments as s (`${s.entry.kind}/${s.entry.item.id}/${s.entry.item.date}`)}
-        {@const e = s.entry}
-        <svelte:element
-          this={layout.phone ? "span" : "button"}
-          class="entry {e.style}"
-          class:bar={layout.phone && split}
-          class:light={isLight(e.item.color)}
-          class:before={s.before}
-          class:after={s.after}
-          class:done={e.item.done}
-          class:faded={e.style !== "strip" && week[s.column]!.getMonth() !== month.getMonth()}
-          class:open={view.editing?.item.id === e.item.id && view.editing.item.date === e.item.date}
-          style:--item={e.item.color}
-          style:grid-column="{s.column + 1} / span {s.span}"
-          style:grid-row={s.lane + 2}
-          aria-hidden={layout.phone || undefined}
-          aria-label={layout.phone ? undefined : label(s)}
-          title={layout.phone ? undefined : label(s)}
-          onclick={layout.phone ? undefined : () => edit(e.kind, e.item)}
-        >
-          {#if e.time && !s.before}<span class="time">{e.time}</span>{/if}
-          <span class="text">{e.item.title}</span>
-        </svelte:element>
+<!-- Up and down pulls the month up or puts it back; sideways drags the months
+     along with the finger, and the one with more of the screen is shown. -->
+<div
+  class="weeks"
+  use:swipe={layout.phone ? { up: () => (split = true), down: () => (split = false) } : undefined}
+  use:drag={layout.phone ? { move: dragMove, end: dragEnd } : undefined}
+>
+  {#if layout.phone}
+    <div class="track" class:settling style:--dx="{dx}px" bind:this={track}>
+      {#each [-1, 0, 1] as by (by)}
+        <div class="panel" inert={by !== 0} aria-hidden={by !== 0 || undefined}>
+          {@render monthView(new Date(month.getFullYear(), month.getMonth() + by, 1))}
+        </div>
       {/each}
     </div>
-  {/each}
-  </div>
+  {:else}
+    {@render monthView(month)}
+  {/if}
+</div>
 
   {#if layout.phone}
     {@const heading = selectedDate.toLocaleDateString(i18n.id, { weekday: "long", day: "numeric", month: "long" })}
@@ -487,8 +536,24 @@
   }
   .phone .weeks {
     min-height: 0;
+    overflow: hidden;
     /* Sideways and up are swipes; nothing in here scrolls. */
     touch-action: none;
+  }
+  .track {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    transform: translateX(calc(-100% + var(--dx)));
+  }
+  .track.settling {
+    transition: transform 0.2s ease-out;
+  }
+  .panel {
+    flex: 0 0 100%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
   }
   .phone .week {
     flex: 1 1 0;
@@ -509,15 +574,29 @@
   .pick.outside {
     background: var(--color-surface);
   }
+  /* Thin and gray: enough to know which day it is. */
   .pick.selected {
-    background: var(--color-hover);
-    box-shadow: inset 0 0 0 2px var(--color-accent);
+    box-shadow: inset 0 0 0 1px var(--color-muted);
   }
   .phone .number {
     pointer-events: none;
   }
   .phone .entry {
     pointer-events: none;
+  }
+  /* Text in the month that fills the screen: the title, on up to two lines. */
+  .phone .entry:not(.bar) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    padding-block: 1px;
+    line-height: 1.15;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .phone .entry:not(.bar) .time {
+    display: none;
   }
   .bar {
     height: 7px;

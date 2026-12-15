@@ -105,7 +105,10 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   days show their entries as text chips. Swiping up pulls the month up, with
   entries as bars (filled for a whole day or several, outlined for a time) and the
   selected day's list below, with a button to add on it; swiping down on the month
-  or the list's top edge puts it back. Swiping sideways on the month changes the
-  month, on the list the day. The month's name is the button for the choice of
+  or the list's top edge puts it back, and so does Android's back. Dragging
+  sideways on the month moves the months along with the finger (the one before and
+  after are drawn too), and lets go to the one with more of the screen; on the
+  list it changes the day. The selected day has a thin gray line. In the full
+  month an entry shows its title on up to two lines. The month's name is the button for the choice of
   month. A tap on a day with entries selects it and opens its list; on an empty
   day it opens Add, unless turned off in Settings (phone only).
