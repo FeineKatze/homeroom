@@ -9,7 +9,7 @@
   import { showDate } from "../format";
   import { i18n } from "../i18n/index.svelte";
   import { onBack } from "../platform/back";
-  import { drag, swipe } from "../swipe";
+  import { dragX, dragY, swipe } from "../swipe";
   import { layout } from "../layout.svelte";
   import { addOn, app, edit, view } from "../state.svelte";
 
@@ -30,10 +30,47 @@
   /** On a phone: the month fills the screen (entries as text), or is pulled up
       to make room for the day's list (entries as bars). */
   let split = $state(false);
+  /** While the month is pulled up or down by a finger: how much of the way
+      it has gone, from -1 to 1 (up is positive), and whether it is being. */
+  let pull = $state(0);
+  let pulling = $state(false);
+  /** Coming to rest, which takes a moment. */
+  let easing = $state(false);
+  let root = $state<HTMLElement>();
+  /** How much of the way up the list is: 0 when pushed down, 1 when out. */
+  const open = $derived(pulling ? Math.min(1, Math.max(0, (split ? 1 : 0) + pull)) : split ? 1 : 0);
+  /** Entries are bars once the list is well on its way. */
+  const compact = $derived(open > 0.25);
+  /** The list's share of the screen. */
+  const SHARE = 0.46;
+
+  /** Pull the list up or push it down, coming to rest in a moment. */
+  function setSplit(up: boolean) {
+    easing = true;
+    split = up;
+    setTimeout(() => (easing = false), 220);
+  }
+
+  function pullMove(by: number) {
+    easing = false;
+    const room = (root?.clientHeight || 1) * SHARE;
+    pulling = true;
+    pull = -by / room;
+  }
+
+  function pullEnd(by: number, speed: number) {
+    pullMove(by);
+    const now = open;
+    // Flicked, or more than half way: on to the other side.
+    const target = Math.abs(speed) > 0.5 ? speed < 0 : now > 0.5;
+    setSplit(target);
+    pulling = false;
+    pull = 0;
+  }
 
   // Back (button or gesture) puts the pulled up month down again, before it leaves the app.
   $effect(() => {
-    if (layout.phone && split && view.left === "calendar") return onBack(() => (split = false));
+    if (layout.phone && split && view.left === "calendar") return onBack(() => setSplit(false));
   });
 
   /** Where the months are dragged to, in pixels, and whether they are coming to rest. */
@@ -126,7 +163,7 @@
   function tap(day: Date) {
     choose(day);
     if (!onDay(isoDay(day)).length && calendar.tapAdds) addOn(isoDay(day));
-    else split = true;
+    else setSplit(true);
   }
 
   function step(days: number) {
@@ -162,7 +199,7 @@
 
 {#snippet monthView(m: Date)}
   {@const shown = monthWeeks(m, calendar.weekStart)}
-  {@const cap = layout.phone ? (split ? 3 : shown.length > 5 ? 2 : 3) : Infinity}
+  {@const cap = layout.phone ? (compact ? 3 : shown.length > 5 ? 2 : 3) : Infinity}
   {#each shown as week (isoDay(week[0]!))}
     {@const segments = layoutWeek(week, entries).filter((s) => !layout.phone || s.lane < cap)}
     <div class="week" style:grid-template-rows={rows(segments)}>
@@ -205,7 +242,7 @@
         <svelte:element
           this={layout.phone ? "span" : "button"}
           class="entry {e.style}"
-          class:bar={layout.phone && split}
+          class:bar={layout.phone && compact}
           class:light={isLight(e.item.color)}
           class:before={s.before}
           class:after={s.after}
@@ -228,7 +265,7 @@
   {/each}
 {/snippet}
 
-<div class="calendar" class:phone={layout.phone}>
+<div class="calendar" class:phone={layout.phone} bind:this={root}>
   <header>
     <button aria-label={i18n.t.date.previousMonth} onclick={() => move(-1)}>&lt;</button>
     {#if layout.phone}
@@ -283,8 +320,8 @@
      along with the finger, and the one with more of the screen is shown. -->
 <div
   class="weeks"
-  use:swipe={layout.phone ? { up: () => (split = true), down: () => (split = false) } : undefined}
-  use:drag={layout.phone ? { move: dragMove, end: dragEnd } : undefined}
+  use:dragX={layout.phone ? { move: dragMove, end: dragEnd } : undefined}
+  use:dragY={layout.phone ? { move: pullMove, end: pullEnd } : undefined}
 >
   {#if layout.phone}
     <div class="track" class:settling style:--dx="{dx}px" bind:this={track}>
@@ -304,13 +341,14 @@
     <!-- Out of reach while pushed down. Swiping sideways changes the day. -->
     <section
       class="selected-day"
-      class:split
+      class:easing
+      style:--open={open}
       inert={!split}
       aria-hidden={!split}
       aria-label={heading}
       use:swipe={{ left: () => step(1), right: () => step(-1) }}
     >
-      <div class="head" use:swipe={{ down: () => (split = false) }}>
+      <div class="head" use:dragY={{ move: pullMove, end: pullEnd }}>
         <span class="grip" aria-hidden="true"></span>
         <h2>{heading}</h2>
       </div>
@@ -622,13 +660,12 @@
     display: flex;
     flex-direction: column;
     flex: none;
-    height: 0;
+    height: calc(46% * var(--open, 0));
     overflow: hidden;
     border-top: 2px solid var(--color-border);
-    transition: height 0.2s ease;
   }
-  .selected-day.split {
-    height: 46%;
+  .selected-day.easing {
+    transition: height 0.2s ease-out;
   }
   .head {
     padding: var(--space-2) var(--space-4) 0;

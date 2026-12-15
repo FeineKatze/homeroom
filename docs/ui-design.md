@@ -102,15 +102,17 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
 - Provisional until step 6: color presets cannot be managed on the phone yet
   (they can be picked and saved from the color choice).
 - Calendar on a phone, as in Samsung's calendar: the month fills the screen and
-  days show their entries as text chips. Swiping up pulls the month up, with
-  entries as bars (filled for a whole day or several, outlined for a time) and the
-  selected day's list below, with a button to add on it; swiping down on the month
-  or the list's top edge puts it back, and so does Android's back. Dragging
-  sideways on the month moves the months along with the finger (the one before and
-  after are drawn too), and lets go to the one with more of the screen; on the
-  list it changes the day. The selected day has a thin gray line; each month
-  remembers its own (today, or the 1st, until one is tapped), so that moving between
-  months does not move it. In the full
-  month an entry shows its title on up to two lines. The month's name is the button for the choice of
-  month. A tap on a day with entries selects it and opens its list; on an empty
+  days show their entries as text chips (title on up to two lines). The selected
+  day's list is pulled up from below with a finger: the month shrinks along with
+  the finger, its entries turn into bars (filled for a whole day or several,
+  outlined for a time), and on letting go the list is out or away, depending on
+  how far it got or how fast it was flicked. Pushing down on the month or the
+  list's top edge, or Android's back, puts it away again. The list has a button
+  to add on the day.
+- Dragging sideways on the month moves the months along with the finger (the one
+  before and after are drawn too) and lets go to the one with more of the screen;
+  on the list it changes the day. The selected day has a thin gray line; each
+  month remembers its own (today, or the 1st, until one is tapped), so that moving
+  between months does not move it. The month's name is the button for the choice
+  of month. A tap on a day with entries selects it and opens its list; on an empty
   day it opens Add, unless turned off in Settings (phone only).

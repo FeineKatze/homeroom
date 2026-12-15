@@ -61,15 +61,16 @@ export function swipe(node: HTMLElement, handlers?: Swipes) {
 }
 
 export interface Drag {
-  /** While a finger is moved sideways: how far from where it went down. */
-  move: (dx: number) => void;
+  /** While a finger is moved along the axis: how far from where it went down. */
+  move: (by: number) => void;
   /** Once it is lifted: how far, and how fast in pixels a millisecond. */
-  end: (dx: number, speed: number) => void;
+  end: (by: number, speed: number) => void;
 }
 
-/** Follows a finger moved sideways, for a Svelte `use:drag`. Up and down is not
-    its business: whoever is told to scroll or to swipe can have that. */
-export function drag(node: HTMLElement, handlers?: Drag) {
+/** Follows a finger moved along one axis, for a Svelte `use:dragX` or
+    `use:dragY`. The other way is not its business: whoever is told to scroll or
+    to swipe can have that. */
+export function drag(node: HTMLElement, handlers?: Drag, axis: "x" | "y" = "x") {
   let current = handlers;
   let from: { x: number; y: number; at: number; id: number } | undefined;
   let moving = false;
@@ -83,9 +84,10 @@ export function drag(node: HTMLElement, handlers?: Drag) {
   const move = (event: PointerEvent) => {
     if (!from || event.pointerId !== from.id) return;
     const [dx, dy] = [event.clientX - from.x, event.clientY - from.y];
+    const [along, across] = axis === "x" ? [dx, dy] : [dy, dx];
     if (!moving) {
-      if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) from = undefined;
-      else if (Math.abs(dx) > 12) {
+      if (Math.abs(across) > 12 && Math.abs(across) >= Math.abs(along)) from = undefined;
+      else if (Math.abs(along) > 12) {
         moving = true;
         // Keeps the movements coming when the finger leaves the element.
         try {
@@ -96,16 +98,16 @@ export function drag(node: HTMLElement, handlers?: Drag) {
       }
       if (!moving) return;
     }
-    current?.move(dx);
+    current?.move(along);
   };
   const up = (event: PointerEvent) => {
     if (!from || event.pointerId !== from.id) return;
-    const [dx, ms] = [event.clientX - from.x, Math.max(1, event.timeStamp - from.at)];
+    const [by, ms] = [(axis === "x" ? event.clientX - from.x : event.clientY - from.y), Math.max(1, event.timeStamp - from.at)];
     const was = moving;
     from = undefined;
     moving = false;
     if (!was) return;
-    current?.end(dx, dx / ms);
+    current?.end(by, by / ms);
     const stop = (click: Event) => click.stopPropagation();
     node.addEventListener("click", stop, { capture: true, once: true });
     setTimeout(() => node.removeEventListener("click", stop, { capture: true }), 100);
@@ -133,3 +135,6 @@ export function drag(node: HTMLElement, handlers?: Drag) {
     },
   };
 }
+
+export const dragX = (node: HTMLElement, handlers?: Drag) => drag(node, handlers, "x");
+export const dragY = (node: HTMLElement, handlers?: Drag) => drag(node, handlers, "y");

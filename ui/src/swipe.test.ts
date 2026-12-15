@@ -60,3 +60,14 @@ test("a second finger pressed and lifted during a drag does not lose it", () => 
   pointer(node, "pointerup", 170, 100, 30);
   expect(seen).toEqual(["move 50", "move 70", "end 70"]);
 });
+
+test("a drag along the other axis follows the finger up and down", async () => {
+  const { dragY } = await import("./swipe");
+  const node = document.createElement("div");
+  const seen: string[] = [];
+  dragY(node, { move: (dy) => seen.push(`move ${dy}`), end: (dy, speed) => seen.push(`end ${dy} ${speed < 0}`) });
+  pointer(node, "pointerdown", 100, 300, 0);
+  pointer(node, "pointermove", 104, 250, 10);
+  pointer(node, "pointerup", 104, 200, 40);
+  expect(seen).toEqual(["move -50", "end -100 true"]);
+});
