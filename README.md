@@ -2,7 +2,7 @@
 
 A school app (tasks and calendar) with no server and no account: paired devices
 sync directly, over the LAN or Tailscale. Built on a sync prototype whose results
-are in [docs/prototype/](docs/prototype/). Device checks: [docs/testing-api-update.md](docs/testing-api-update.md).
+are in [docs/prototype/](docs/prototype/). Device checks: [docs/testing-api-update.md](docs/testing-api-update.md). What is planned: [docs/roadmap.md](docs/roadmap.md).
 
 | Directory | What it is |
 |---|---|

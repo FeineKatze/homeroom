@@ -4,6 +4,8 @@ Finds out which ways to WebUntis's timetable work for one school, before any of
 it goes into the app. **Independent of the app**: no shared code, no
 dependencies (Node 22 or newer, built-in `fetch`).
 
+What comes next in the app: [../docs/roadmap.md](../docs/roadmap.md).
+
 ## Use
 
 ```sh
