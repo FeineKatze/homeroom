@@ -20,6 +20,7 @@ export const enUS = {
   },
   phone: {
     tasks: "Tasks",
+    done: "Done",
     add: "Add",
     addLabel: "Add task or event",
     back: "Back",

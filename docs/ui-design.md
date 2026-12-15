@@ -92,5 +92,7 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
 - A + button on Tasks opens the add forms on a screen of its own; so does tapping
   an item. A back arrow in the top bar, and Android's back button, leave it, and
   Devices and Settings, for the tab they were opened from.
-- Provisional until the next steps: Tasks still shows the two lists, and the add
-  screen is the PC's Manage pane.
+- Tasks is one list: open tasks, events, then done tasks, with "Recently deleted"
+  at the bottom. Rows are at least 56px high, every control at least 44px, and
+  each row keeps its visible trash button (no swiping).
+- Provisional until the next steps: the add screen is the PC's Manage pane.

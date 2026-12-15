@@ -580,3 +580,24 @@ test("on a phone: tabs below, Devices and Settings above, + adds, back returns",
     layout.phone = false;
   }
 });
+
+test("the phone's start screen lists open tasks, events and done tasks together", async () => {
+  layout.phone = true;
+  try {
+    render(App);
+    const section = async (name: string) => within(await screen.findByRole("region", { name }));
+    const tasks = await section("Tasks");
+    expect(tasks.queryByText("Pay the class trip deposit")).toBeNull();
+    expect((await section("Done")).getByText("Pay the class trip deposit")).toBeTruthy();
+    expect(within(screen.getByRole("tabpanel", { name: "Tasks" })).getByText(/Recently deleted/)).toBeTruthy();
+
+    await fireEvent.click(tasks.getByRole("checkbox", { name: "Done: Exam registration deadline" }));
+    await waitFor(async () => expect((await section("Done")).getByText("Exam registration deadline")).toBeTruthy());
+    expect(tasks.queryByText("Exam registration deadline")).toBeNull();
+
+    await fireEvent.click((await section("Done")).getByRole("button", { name: "Trash Exam registration deadline" }));
+    await waitFor(async () => expect((await section("Done")).queryByText("Exam registration deadline")).toBeNull());
+  } finally {
+    layout.phone = false;
+  }
+});

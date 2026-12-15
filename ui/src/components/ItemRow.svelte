@@ -3,6 +3,7 @@
   import { i18n } from "../i18n/index.svelte";
   import type { Item } from "../api";
   import { details } from "../format";
+  import { layout } from "../layout.svelte";
   import { act, closeEdit, edit, view } from "../state.svelte";
 
   let { item, kind }: { item: Item; kind: "task" | "event" } = $props();
@@ -28,14 +29,16 @@
   }
 </script>
 
-<li class:done={item.done} class:open style:--bar={item.color}>
+<li class:done={item.done} class:open class:phone={layout.phone} style:--bar={item.color}>
   {#if kind === "task"}
-    <input
-      type="checkbox"
-      checked={item.done}
-      aria-label={i18n.t.item.done(item.title)}
-      onchange={(e) => tick(e.currentTarget.checked)}
-    />
+    <label class="tick">
+      <input
+        type="checkbox"
+        checked={item.done}
+        aria-label={i18n.t.item.done(item.title)}
+        onchange={(e) => tick(e.currentTarget.checked)}
+      />
+    </label>
   {/if}
   <button class="text" title={i18n.t.item.edit} aria-current={open} onclick={() => edit(kind, item)}>
     <span class="title">{item.title}</span>
@@ -62,6 +65,10 @@
     gap: var(--space-2);
     padding: var(--space-2) 0 var(--space-2) calc(var(--space-2) + 4px);
     border-bottom: 1px solid var(--color-border);
+  }
+  .tick {
+    flex: none;
+    display: flex;
   }
   input {
     flex: none;
@@ -118,6 +125,34 @@
   .link:hover {
     background: none;
     color: var(--color-accent);
+  }
+  /* Fingers: every control at least 44px, and the text fills the row. */
+  .phone {
+    gap: var(--space-1);
+    padding-block: 0;
+    min-height: 3.5rem;
+  }
+  .phone .tick {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-left: calc(var(--space-2) * -1);
+    place-content: center;
+  }
+  .phone input {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .phone .text {
+    align-self: stretch;
+    justify-content: center;
+    padding-block: var(--space-2);
+  }
+  .phone button:not(.text) {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+  .phone .link {
+    padding-inline: var(--space-2);
   }
   .delete:hover {
     border-color: var(--color-danger);
