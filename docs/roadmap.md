@@ -61,10 +61,17 @@ foreground service, the desktop tray) after. Adding a plugin needs asking first.
 
 ## Need to look at
 
-- Cloud integration
-- Left and right pane resizable on the PC
+Research is in `plans/`; nothing is decided.
+
+- Cloud integration: a folder, one cloud's API, WebDAV or an own relay →
+  [plans/cloud-sync.md](plans/cloud-sync.md)
+- Left and right pane resizable on the PC →
+  [plans/resizable-panes.md](plans/resizable-panes.md)
 
 ## Uncertain
 
-- Completely customizable tabs and layouts
-- macOS and iOS
+- Completely customizable tabs and layouts (tab position and so on, from a simple
+  setting up to free docking) → [plans/custom-layout.md](plans/custom-layout.md)
+- macOS and iOS (not researched yet; the background-service notes in
+  [plans/background-and-notifications.md](plans/background-and-notifications.md)
+  say iOS background work differs)
