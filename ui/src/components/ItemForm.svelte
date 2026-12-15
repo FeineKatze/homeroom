@@ -99,6 +99,7 @@
   const allDay = $derived(!fields.time.trim());
   /** Nothing without a date can be reminded of. */
   const dated = $derived(!!fields.date.trim());
+  const customReminder = $derived(!oneDate && dated && fields.remind.choice === "custom");
   const known = ["", "FREQ=DAILY", "FREQ=WEEKLY", "FREQ=MONTHLY", "FREQ=YEARLY"];
 
   function startMoved() {
@@ -245,7 +246,7 @@
     <p class="muted">{i18n.t.form.ruleFrom(showDate(target.item.date))}</p>
   {/if}
 
-  {#if !oneDate && dated && fields.remind.choice === "custom"}
+  {#if !layout.phone && customReminder}
     <!-- Ends where the reminder menu below it ends. -->
     <div class="custom" class:editing={target}>
       <ReminderFields bind:reminder={fields.remind} {allDay} />
@@ -254,6 +255,10 @@
 
   <div class="row">
     <div class="color"><ColorPicker color={fields.color} preset={fields.preset} align="left" onpick={pick} /></div>
+    <!-- On a phone between the color and the menus, which are side by side below. -->
+    {#if layout.phone && customReminder}
+      <div class="custom"><ReminderFields bind:reminder={fields.remind} {allDay} /></div>
+    {/if}
     <select bind:value={fields.rrule} aria-label={i18n.t.repeat.label} disabled={!ready}>
       <option value="">{i18n.t.repeat.once}</option>
       <option value="FREQ=DAILY">{i18n.t.repeat.daily}</option>
@@ -405,8 +410,8 @@
     flex: 1;
     width: auto;
   }
-  .phone .custom,
-  .phone .custom.editing {
+  .phone .custom {
+    flex: 1 1 100%;
     padding-right: 0;
   }
   .phone .submit {

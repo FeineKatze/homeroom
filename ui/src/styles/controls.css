@@ -100,3 +100,45 @@ input[type="color"]::-webkit-color-swatch {
 .problem {
   color: var(--color-danger);
 }
+
+/* On a phone the menus of the selects are not the system's old looking list but
+   drawn with the theme, by browsers that can (Chrome 135 and newer). The others
+   keep the system's. */
+@media (max-width: 700px), (pointer: coarse) and (max-height: 520px) {
+  @supports (appearance: base-select) {
+    select,
+    select::picker(select) {
+      appearance: base-select;
+    }
+    /* The arrow is drawn above already. */
+    select::picker-icon {
+      display: none;
+    }
+    select::picker(select) {
+      padding: var(--space-1);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-2);
+      background: var(--color-surface);
+      color: var(--color-text);
+    }
+    select option {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: 2.75rem;
+      padding: 0 var(--space-3);
+      border-radius: var(--radius-1);
+    }
+    select option:hover,
+    select option:focus-visible {
+      background: var(--color-hover);
+    }
+    select option:checked {
+      color: var(--color-accent);
+      font-weight: 600;
+    }
+    select option::checkmark {
+      color: var(--color-accent);
+    }
+  }
+}
