@@ -3,6 +3,7 @@
   import type { DiscoveryMode } from "../api";
   import type { WeekStart } from "../calendar";
   import { calendar, chooseTapAdds, chooseWeekStart, WEEK_STARTS } from "../calendarSettings.svelte";
+  import DebugLog from "../components/DebugLog.svelte";
   import Presets from "../components/Presets.svelte";
   import { layout } from "../layout.svelte";
   import { storeReminders } from "../reminders";
@@ -44,7 +45,7 @@
       {/each}
     </select>
   </label>
-  <p class="muted">{i18n.t.settings.logLater}</p>
+  <DebugLog />
 {/snippet}
 
 <div class="settings" class:phone={layout.phone}>

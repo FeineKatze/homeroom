@@ -195,6 +195,7 @@ export const enUS = {
     tooManyAttempts: "Too many wrong attempts. Show a new code.",
     sameNetwork: "Check that both devices are on the same network.",
   },
+  log: { heading: "Debug log", none: "Nothing logged yet.", error: "Error:" },
   scan: {
     title: "Scan QR code",
     button: "Scan QR code",
@@ -261,7 +262,6 @@ export const enUS = {
     known: "Always try known addresses",
     discoveryExplained:
       "How other devices are found. Auto is right unless your network blocks discovery, or you want to stay on the local network only.",
-    logLater: "The debug log comes in step 6.",
   },
   /** For the backend's error codes a form can run into. */
   errors: {

@@ -1085,3 +1085,12 @@ test("on a phone the back button closes an open date sheet before it leaves the 
     layout.phone = false;
   }
 });
+
+test("Settings has the debug log, with the lines that arrive later too", async () => {
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+  await fireEvent.click(await screen.findByText("Debug log"));
+  expect(await screen.findByRole("list", { name: "Debug log" })).toBeTruthy();
+  controls.error("something broke");
+  await waitFor(() => expect(screen.getByText(/something broke/)).toBeTruthy());
+});

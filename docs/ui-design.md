@@ -146,3 +146,8 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   typed. Android back closes, newest first: an open sheet (date, time, color), the
   month picker, the pulled-up calendar day list, an open note, the scanner, the
   covering screens (Add, Devices, Settings).
+- Debug log: under Advanced in Settings, on phone and PC alike (`components/DebugLog.svelte`),
+  a fold-out "Debug log" with the backend's last 300 lines, time and message, errors in
+  the danger color (and marked for screen readers). It follows the end only if the reader
+  is already at the end. Listens first, then loads `log_lines`, then adds what arrived in
+  between that the load does not have (matched on time and message).
