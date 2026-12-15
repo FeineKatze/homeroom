@@ -85,7 +85,8 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--space-1);
-    margin-bottom: var(--space-3);
+    /* As large as the space above the buttons of the form. */
+    margin-bottom: var(--space-4);
     padding: var(--space-1);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-2);

@@ -358,8 +358,10 @@
   }
 
   /* Fingers: one column, and every control at least 44px. */
+  /* The same small space between all lines. The larger one above the buttons
+     comes from .break, which is a line of its own and so has a gap on both sides. */
   .phone {
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
   .phone :global(input),
   .phone :global(select),
@@ -372,7 +374,7 @@
   .phone .row {
     flex-direction: column;
     align-items: stretch;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
   .phone .title {
     min-width: 0;
