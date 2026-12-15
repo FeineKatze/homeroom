@@ -572,7 +572,7 @@ test("on a phone: tabs below, Devices and Settings above, + adds, back returns",
     await fireEvent.click(bar.getByRole("tab", { name: "Tasks" }));
     await fireEvent.click(screen.getByRole("button", { name: "Add task or event" }));
     const form = within(screen.getByRole("tabpanel", { name: "Add" }));
-    await fireEvent.input(form.getAllByPlaceholderText("New task / title")[0]!, { target: { value: "Phone task" } });
+    await fireEvent.input(form.getAllByPlaceholderText("New task")[0]!, { target: { value: "Phone task" } });
     await fireEvent.click(form.getAllByRole("button", { name: "Add" })[0]!);
     await waitFor(() => expect(screen.getByRole("tabpanel", { name: "Tasks" })).toBeTruthy());
     expect(within(screen.getByRole("tabpanel", { name: "Tasks" })).getByText("Phone task")).toBeTruthy();
@@ -613,6 +613,28 @@ test("the phone's add screen shows one form at a time", async () => {
     await fireEvent.click(screenOf().getByRole("button", { name: "Events" }));
     expect(screenOf().getByRole("form", { name: "Add event" })).toBeTruthy();
     expect(screenOf().queryByRole("button", { name: "Tomorrow" })).toBeNull();
+  } finally {
+    layout.phone = false;
+  }
+});
+
+test("on a phone the calendar shows bars, and a tapped day lists its entries", async () => {
+  layout.phone = true;
+  try {
+    render(App);
+    const bar = within(await screen.findByRole("tablist", { name: "Sections" }));
+    await fireEvent.click(bar.getByRole("tab", { name: "Calendar" }));
+    const calendar = within(screen.getByRole("tabpanel", { name: "Calendar" }));
+    // A day with entries says how many; its bars cannot be tapped.
+    await waitFor(() => expect(calendar.getAllByRole("button", { name: /\d entr/ }).length).toBeGreaterThan(0));
+    const day = calendar.getAllByRole("button", { name: /\d entr/ })[0]!;
+    await fireEvent.click(day);
+    expect(day.getAttribute("aria-pressed")).toBe("true");
+    const list = within(calendar.getAllByRole("region").at(-1)!);
+    expect(list.getAllByRole("listitem").length).toBeGreaterThan(0);
+
+    await fireEvent.click(list.getByRole("button", { name: /^Add on / }));
+    expect(screen.getByRole("tabpanel", { name: "Add" })).toBeTruthy();
   } finally {
     layout.phone = false;
   }

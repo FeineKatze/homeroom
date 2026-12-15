@@ -70,7 +70,7 @@ export const enUS = {
     addEvent: "Add event",
     editTask: "Edit task",
     editEvent: "Edit event",
-    newTask: "New task / title",
+    newTask: "New task",
     newEvent: "New event",
     title: "Title",
     description: "Description",
@@ -262,6 +262,8 @@ export const enUS = {
   calendar: {
     today: "Today",
     addOn: (date: string) => `Add on ${date}`,
+    dayLabel: (date: string, count: number) => (count ? `${date}, ${count} ${count === 1 ? "entry" : "entries"}` : date),
+    nothingOn: "Nothing on this day.",
     choose: "Choose month and year",
     previousYear: "Previous year",
     nextYear: "Next year",

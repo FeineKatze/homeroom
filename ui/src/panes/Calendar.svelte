@@ -4,9 +4,11 @@
   import { api, type Item, type ItemPage } from "../api";
   import { entry, isLight, isoDay, layoutWeek, monthWeeks, weekOrder, type Entry, type Segment } from "../calendar";
   import { calendar } from "../calendarSettings.svelte";
+  import ItemRow from "../components/ItemRow.svelte";
   import MonthPicker from "../components/MonthPicker.svelte";
   import { showDate } from "../format";
   import { i18n } from "../i18n/index.svelte";
+  import { layout } from "../layout.svelte";
   import { addOn, app, edit, view } from "../state.svelte";
 
   const PAGE = 500;
@@ -16,6 +18,10 @@
   let picking = $state(false);
   let picker = $state<HTMLElement>();
   let entries = $state<Entry[]>([]);
+  /** The day whose list is shown below the month, on a phone. */
+  let selected = $state(isoDay(new Date()));
+  /** Bars a day shows on a phone; the list under the month has all. */
+  const LANES = 4;
 
   const weeks = $derived(monthWeeks(month, calendar.weekStart));
   const today = $derived.by(() => {
@@ -59,9 +65,26 @@
     void read(isoDay(weeks[0]![0]!), isoDay(weeks.at(-1)![6]!));
   });
 
-  function move(by: number) {
-    month = new Date(month.getFullYear(), month.getMonth() + by, 1);
+  /** Show another month, and on a phone a day of it. */
+  function show(next: Date) {
+    month = firstOf(next);
+    const now = new Date();
+    selected = month.getTime() === firstOf(now).getTime() ? isoDay(now) : isoDay(month);
   }
+
+  function move(by: number) {
+    show(new Date(month.getFullYear(), month.getMonth() + by, 1));
+  }
+
+  /** A day tapped on a phone; one of the month before or after brings its month. */
+  function choose(day: Date) {
+    selected = isoDay(day);
+    if (day.getMonth() !== month.getMonth()) month = firstOf(day);
+  }
+
+  const onDay = (iso: string) => entries.filter((e) => e.from <= iso && iso <= e.to);
+  const dayEntries = $derived(onDay(selected));
+  const selectedDate = $derived(new Date(`${selected}T00:00`));
 
   function elsewhere(event: Event) {
     if (picking && !picker?.contains(event.target as Node)) picking = false;
@@ -75,7 +98,7 @@
 
   const rows = (segments: Segment[]) => {
     const lanes = Math.max(0, ...segments.map((s) => s.lane + 1));
-    return `auto ${"auto ".repeat(lanes)}minmax(18px, 1fr)`;
+    return `auto ${"auto ".repeat(lanes)}minmax(${layout.phone ? 2 : 18}px, 1fr)`;
   };
 </script>
 
@@ -85,7 +108,7 @@
   onkeydown={(e) => e.key === "Escape" && (picking = false)}
 />
 
-<div class="calendar">
+<div class="calendar" class:phone={layout.phone}>
   <header>
     <button aria-label={i18n.t.date.previousMonth} onclick={() => move(-1)}>&lt;</button>
     <div class="title">
@@ -97,7 +120,7 @@
           <MonthPicker
             {month}
             onpick={(next) => {
-              month = next;
+              show(next);
               picking = false;
             }}
           />
@@ -105,7 +128,7 @@
       {/if}
       </div>
     </div>
-    <button onclick={() => (month = firstOf(new Date()))}>{i18n.t.calendar.today}</button>
+    <button onclick={() => show(new Date())}>{i18n.t.calendar.today}</button>
     <button aria-label={i18n.t.date.nextMonth} onclick={() => move(1)}>&gt;</button>
   </header>
 
@@ -116,11 +139,24 @@
   </div>
 
   {#each weeks as week (isoDay(week[0]!))}
-    {@const segments = layoutWeek(week, entries)}
+    {@const segments = layoutWeek(week, entries).filter((s) => !layout.phone || s.lane < LANES)}
     <div class="week" style:grid-template-rows={rows(segments)}>
       {#each week as day, column (column)}
         {@const outside = day.getMonth() !== month.getMonth()}
-        <div class="day" class:outside style:grid-column={column + 1}></div>
+        {#if layout.phone}
+          {@const iso = isoDay(day)}
+          <button
+            class="day pick"
+            class:outside
+            class:selected={iso === selected}
+            style:grid-column={column + 1}
+            aria-label={i18n.t.calendar.dayLabel(showDate(iso), onDay(iso).length)}
+            aria-pressed={iso === selected}
+            onclick={() => choose(day)}
+          ></button>
+        {:else}
+          <div class="day" class:outside style:grid-column={column + 1}></div>
+        {/if}
         <span
           class="number"
           class:outside
@@ -128,18 +164,22 @@
           class:today={isoDay(day) === today}
           style:grid-column={column + 1}>{day.getDate()}</span
         >
-        <button
-          class="add"
-          style:grid-column={column + 1}
-          aria-label={i18n.t.calendar.addOn(showDate(isoDay(day)))}
-          title={i18n.t.calendar.addOn(showDate(isoDay(day)))}
-          onclick={() => addOn(isoDay(day))}>+</button
-        >
+        {#if !layout.phone}
+          <button
+            class="add"
+            style:grid-column={column + 1}
+            aria-label={i18n.t.calendar.addOn(showDate(isoDay(day)))}
+            title={i18n.t.calendar.addOn(showDate(isoDay(day)))}
+            onclick={() => addOn(isoDay(day))}>+</button
+          >
+        {/if}
       {/each}
       {#each segments as s (`${s.entry.kind}/${s.entry.item.id}/${s.entry.item.date}`)}
         {@const e = s.entry}
-        <button
+        <svelte:element
+          this={layout.phone ? "span" : "button"}
           class="entry {e.style}"
+          class:bar={layout.phone}
           class:light={isLight(e.item.color)}
           class:before={s.before}
           class:after={s.after}
@@ -149,16 +189,33 @@
           style:--item={e.item.color}
           style:grid-column="{s.column + 1} / span {s.span}"
           style:grid-row={s.lane + 2}
-          aria-label={label(s)}
-          title={label(s)}
-          onclick={() => edit(e.kind, e.item)}
+          aria-hidden={layout.phone || undefined}
+          aria-label={layout.phone ? undefined : label(s)}
+          title={layout.phone ? undefined : label(s)}
+          onclick={layout.phone ? undefined : () => edit(e.kind, e.item)}
         >
           {#if e.time && !s.before}<span class="time">{e.time}</span>{/if}
           <span class="text">{e.item.title}</span>
-        </button>
+        </svelte:element>
       {/each}
     </div>
   {/each}
+
+  {#if layout.phone}
+    <section class="selected-day" aria-label={selectedDate.toLocaleDateString(i18n.id, { weekday: "long", day: "numeric", month: "long" })}>
+      <h2>{selectedDate.toLocaleDateString(i18n.id, { weekday: "long", day: "numeric", month: "long" })}</h2>
+      {#if dayEntries.length}
+        <ul>
+          {#each dayEntries as e (`${e.kind}/${e.item.id}/${e.item.date}`)}
+            <ItemRow item={e.item} kind={e.kind} />
+          {/each}
+        </ul>
+      {:else}
+        <p class="muted">{i18n.t.calendar.nothingOn}</p>
+      {/if}
+      <button class="add-day" onclick={() => addOn(selected)}>{i18n.t.calendar.addOn(showDate(selected))}</button>
+    </section>
+  {/if}
 </div>
 
 <style>
@@ -329,5 +386,65 @@
   .text {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* On a phone: bars without text, a tap on a day shows its list below. */
+  .phone header button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+  .phone .week {
+    flex: 0 0 auto;
+    min-height: 3.5rem;
+  }
+  .pick {
+    grid-row: 1 / -1;
+    padding: 0;
+    border: 0;
+    border-right: 1px solid var(--color-border);
+    border-radius: 0;
+    background: none;
+  }
+  .pick:nth-of-type(7) {
+    border-right: 0;
+  }
+  .pick.outside {
+    background: var(--color-surface);
+  }
+  .pick.selected {
+    background: var(--color-hover);
+    box-shadow: inset 0 0 0 2px var(--color-accent);
+  }
+  .phone .number {
+    pointer-events: none;
+  }
+  .bar {
+    height: 7px;
+    padding: 0;
+    border-width: 0;
+    border-radius: 4px;
+    font-size: 0;
+    line-height: 0;
+    pointer-events: none;
+  }
+  .bar.timed {
+    border-width: 2px;
+  }
+  .bar.before {
+    border-left-width: 0;
+  }
+  .bar.after {
+    border-right-width: 0;
+  }
+  .selected-day {
+    padding: 0 var(--space-4) var(--space-6);
+  }
+  .selected-day h2 {
+    padding: var(--space-3) 0 var(--space-1);
+  }
+  .add-day {
+    width: 100%;
+    min-height: 2.75rem;
+    margin-top: var(--space-3);
   }
 </style>

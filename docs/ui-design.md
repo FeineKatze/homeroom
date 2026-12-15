@@ -101,3 +101,7 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   and the date and time fields open them instead of the keyboard.
 - Provisional until step 6: color presets cannot be managed on the phone yet
   (they can be picked and saved from the color choice).
+- Calendar on a phone: days show colored bars without text (filled for a whole day
+  or several, outlined for a time; up to four a day, the rest are in the list). A
+  tap selects a day, and its entries are listed under the month with the same
+  rows as the start list, and a button to add on that day.
