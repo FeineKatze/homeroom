@@ -13,12 +13,36 @@ First run with a student login (2026-12-15), week of 2026-12-14.
 - JSON-RPC is documented, one session cookie, easy to test and to mock. Its data is flatter and needs the school's own lesson codes for "cancelled".
 - REST has what a timetable view wants (status per lesson, colors, merged double periods) but it is what the web page uses internally, not a promise to outside programs.
 
-## Recommendation (to be confirmed by the `extras` probe)
+## The extras probe (same day)
 
-Use **JSON-RPC as the main way**, since it is documented and works with the plain login the school offers. Take lesson colors and subject names from `getSubjects` if it has them (run `node probe.mjs extras`); use REST only as an addition, if something the app needs is missing and cannot be had from JSON-RPC.
+| Call | Result |
+|---|---|
+| `getSubjects` | **1688 subjects** for the whole school, each with `id`, `name` (short, like `1ph1`), `longName` ("Physik Q11"), `active`, **`foreColor` and `backColor`**. Only 15 are the student's own, found by the ids in their timetable. |
+| `getStatusData` | The colors of the lesson types and codes: cancelled `b1b3b4`, irregular `a781b5`, exam `ffed00`, and so on. |
+| `getSchoolyears` | 4 school years with start and end (`20260915`–`20270730` is the current one). |
+| `getHolidays` | Empty (0 items) for this school. |
+| `getCurrentSchoolYear` | Not available (-32601); use `getSchoolyears`. |
+| `getLatestImportTime` | Unix milliseconds of the last timetable import: cheap to ask whether anything changed. |
+| One `getTimetable` request | 4 weeks: 69 lessons; **12 weeks: 342 lessons**, so a whole term in one go works. |
+| A week a year ago | Error -7004 "no allowed date": dates outside the school's school years (or what the school allows) are refused. |
+
+## Recommendation
+
+**Use JSON-RPC alone.** Everything the timetable needs is there: lessons with
+teacher, room and subject; **colors per subject** (so WebUntis subjects can become
+the color presets, as planned); the colors for cancelled and irregular lessons; a
+cheap "did anything change" call (`getLatestImportTime`); and months of lessons
+in one request. It is documented and needs only the school's own login. REST is
+not needed; skip it unless something turns up that only it has.
+
+For the app:
+- Fetch `getSubjects`, `getStatusData`, `getTimegridUnits` once per session (or when the import time changes); fetch the timetable week or weeks that are shown.
+- The student's own subjects = the ids in their own timetable (1688 is the whole school). Offering the 15 as presets, not all of them.
+- Handle -7004 (a date the school does not allow) and "not authenticated" (log in again) quietly.
+- Merge double periods in the UI if wanted (JSON-RPC lists single entries with the same subject back to back).
 
 ## Open
 
-- Colors in `getSubjects`? Holidays and school year dates? How many weeks per request (the `extras` probe tells)?
 - What a wrong password, a locked account and an expired session look like (not tried: repeated wrong logins might lock the account).
-- Whether other schools allow the same ways; some switch JSON-RPC off or use single sign-on. The app must handle "not available" and keep working without WebUntis.
+- Whether other schools allow the same; some switch JSON-RPC off or use single sign-on. The app must handle "not available" and keep working without WebUntis.
+- How long a session lives, and whether `authenticate` is rate limited.
