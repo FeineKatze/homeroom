@@ -83,7 +83,8 @@ export const emptyFields = (): Fields => ({
   description: "",
   color: NO_COLOR,
   preset: null,
-  remind: toReminder(null),
+  // New items start without a reminder; "standard" is still one of the choices.
+  remind: toReminder("off"),
   rrule: "",
 });
 

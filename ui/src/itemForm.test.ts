@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { addColon, fromReminder, joinWhen, parseTime, shiftDate, toReminder } from "./itemForm";
+import { addColon, emptyFields, fromReminder, joinWhen, parseTime, shiftDate, toReminder } from "./itemForm";
 
 test("times are read the way they are typed", () => {
   expect(["8", "815", "08:15", "8.15", " "].map(parseTime)).toEqual(["08:00", "08:15", "08:15", "08:15", ""]);
@@ -30,4 +30,9 @@ test("reminders come back as they were stored", () => {
 
 test("a new custom reminder counts hours before", () => {
   expect(toReminder(null).mode).toBe("hours");
+});
+
+test("a new item starts without a reminder", () => {
+  expect(emptyFields().remind.choice).toBe("off");
+  expect(fromReminder(emptyFields().remind, true)).toBe("off");
 });
