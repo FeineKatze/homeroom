@@ -109,6 +109,16 @@
     }
   }
 
+  /** Today or tomorrow, in one tap. */
+  function quick(days: number) {
+    const now = new Date();
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+    fields.date = day.toLocaleDateString("sv");
+    // An event ends the day it starts, unless it was made longer.
+    if (kind === "event" && !fields.endDate) fields.endDate = fields.date;
+    startMoved();
+  }
+
   function pick(color: string | null, preset: string | null) {
     fields.preset = preset || null;
     const followed = app.presets.find((p) => p.id === preset);
@@ -217,10 +227,10 @@
 {/snippet}
 
 <!-- Arranged as in Layout.png. -->
-<form onsubmit={submit} novalidate aria-label={target
+<form class:phone={layout.phone} onsubmit={submit} novalidate aria-label={target
     ? kind === "task" ? i18n.t.form.editTask : i18n.t.form.editEvent
     : kind === "task" ? i18n.t.form.addTask : i18n.t.form.addEvent}>
-  <div class="row">
+  <div class="row first">
     <input
       class="title"
       bind:value={fields.title}
@@ -230,6 +240,12 @@
     />
     {#if kind === "task"}{@render when(i18n.t.form.due, [i18n.t.form.dueDate, i18n.t.form.dueTime], false)}{/if}
   </div>
+  {#if layout.phone && !oneDate}
+    <div class="quick">
+      <button type="button" onclick={() => quick(0)}>{i18n.t.phone.today}</button>
+      <button type="button" onclick={() => quick(1)}>{i18n.t.phone.tomorrow}</button>
+    </div>
+  {/if}
   {#if kind === "event"}
     <div class="row">
       {@render when(i18n.t.form.from, [i18n.t.form.startDate, i18n.t.form.startTime], false)}
@@ -276,6 +292,7 @@
         <option value="custom">{i18n.t.remind.customChoice}</option>
       </select>
     {/if}
+    <div class="break" aria-hidden="true"></div>
     {#if target}
       <button
         type="button"
@@ -346,5 +363,75 @@
   }
   [role="alert"] {
     color: var(--color-danger);
+  }
+  .break,
+  .quick {
+    display: none;
+  }
+
+  /* Fingers: one column, and every control at least 44px. */
+  .phone {
+    gap: var(--space-3);
+  }
+  .phone :global(input),
+  .phone :global(select),
+  .phone :global(textarea) {
+    min-height: 2.75rem;
+  }
+  .phone :global(button) {
+    min-height: 2.75rem;
+  }
+  .phone .row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+  .phone .title {
+    min-width: 0;
+  }
+  .phone .row > .title + .when {
+    flex: 1;
+  }
+  .phone .when {
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  }
+  .phone .quick {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .phone .quick button {
+    flex: 1;
+  }
+  .phone .row:last-child {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .phone .color {
+    flex: 1 1 100%;
+  }
+  .phone .row:last-child > select {
+    flex: 1 1 calc(50% - var(--space-2));
+    min-width: 0;
+  }
+  .phone .break {
+    display: block;
+    flex-basis: 100%;
+    height: 0;
+  }
+  .phone .row > button {
+    flex: 1;
+    width: auto;
+  }
+  .phone .custom,
+  .phone .custom.editing {
+    padding-right: 0;
+  }
+  .phone .submit {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
   }
 </style>

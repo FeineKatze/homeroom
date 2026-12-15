@@ -601,3 +601,24 @@ test("the phone's start screen lists open tasks, events and done tasks together"
     layout.phone = false;
   }
 });
+
+test("the phone's add screen shows one form at a time, with Today and Tomorrow in one tap", async () => {
+  layout.phone = true;
+  try {
+    render(App);
+    await fireEvent.click(await screen.findByRole("button", { name: "Add task or event" }));
+    const screenOf = () => within(screen.getByRole("tabpanel", { name: "Add" }));
+    expect(screenOf().getAllByRole("form").length).toBe(1);
+
+    await fireEvent.click(screenOf().getByRole("button", { name: "Events" }));
+    expect(screenOf().getByRole("form", { name: "Add event" })).toBeTruthy();
+    await fireEvent.click(screenOf().getByRole("button", { name: "Tomorrow" }));
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const shown = showDate(tomorrow.toLocaleDateString("sv"));
+    expect((screenOf().getByLabelText("Start date") as HTMLInputElement).value).toBe(shown);
+    expect((screenOf().getByLabelText("End date") as HTMLInputElement).value).toBe(shown);
+  } finally {
+    layout.phone = false;
+  }
+});

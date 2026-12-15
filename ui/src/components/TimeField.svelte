@@ -3,6 +3,7 @@
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
   import { addColon, parseTime } from "../itemForm";
+  import { layout } from "../layout.svelte";
   import { lineUpRight } from "../popover";
   import { pad } from "../timePick";
   import { timeSelector } from "../timeSelector.svelte";
@@ -76,7 +77,7 @@
     {value}
     aria-label={label}
     placeholder={i18n.t.form.time}
-    inputmode="numeric"
+    inputmode={layout.phone ? "none" : "numeric"}
     {disabled}
     onclick={show}
     oninput={typed}
@@ -84,7 +85,7 @@
     onkeydown={(e) => e.key === "Enter" && (open = false)}
   />
   {#if open}
-    <div class="popup" class:right={alignRight} role="group" aria-label={i18n.t.time.selector} bind:this={popup}>
+    <div class="popup" class:right={alignRight} class:sheet={layout.phone} role="group" aria-label={i18n.t.time.selector} bind:this={popup}>
       {#if timeSelector.kind === "clock"}
         <TimeClock hour={parts[0]} minute={parts[1]} onchange={picked} />
         <div class="actions">
@@ -129,6 +130,20 @@
   .popup.right {
     left: auto;
     right: 0;
+  }
+  /* On a phone the choices rise from the bottom of the screen. */
+  .popup.sheet {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 85dvh;
+    overflow-y: auto;
+    padding-bottom: calc(var(--space-4) + var(--safe-bottom));
+    border-width: 1px 0 0;
+    border-radius: var(--radius-2) var(--radius-2) 0 0;
   }
   .actions {
     display: flex;

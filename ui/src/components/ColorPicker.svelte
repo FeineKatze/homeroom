@@ -1,6 +1,7 @@
 <!-- A preset, a color of one's own, or none. -->
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
+  import { layout } from "../layout.svelte";
   import { app, attempt } from "../state.svelte";
 
   let {
@@ -58,7 +59,7 @@
     {current?.name ?? i18n.t.color.color}
   </button>
   {#if open}
-    <div class="choices" class:left={align === "left"}>
+    <div class="choices" class:left={align === "left"} class:sheet={layout.phone}>
       <div class="swatches">
         <button type="button" title={i18n.t.color.none} aria-label={i18n.t.color.none} onclick={() => pick("", null)}>
           <span class="swatch none"></span>
@@ -117,6 +118,19 @@
     right: auto;
     left: 0;
   }
+  .choices.sheet {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 85dvh;
+    overflow-y: auto;
+    padding-bottom: calc(var(--space-4) + var(--safe-bottom));
+    border-width: 1px 0 0;
+    border-radius: var(--radius-2) var(--radius-2) 0 0;
+  }
   .swatches,
   label,
   form {
@@ -127,6 +141,9 @@
   }
   .swatches button {
     padding: var(--space-1);
+  }
+  .sheet .swatches button {
+    padding: var(--space-2);
   }
   .swatches button[aria-pressed="true"] {
     border-color: var(--color-text);

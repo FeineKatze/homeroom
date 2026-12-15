@@ -25,6 +25,9 @@ export const enUS = {
     addLabel: "Add task or event",
     back: "Back",
     sections: "Sections",
+    kind: "What to add",
+    today: "Today",
+    tomorrow: "Tomorrow",
   },
   common: {
     cancel: "Cancel",

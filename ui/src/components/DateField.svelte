@@ -7,6 +7,7 @@
   import { weekOrder } from "../calendar";
   import { calendar } from "../calendarSettings.svelte";
   import { datePlaceholder, readDate, showDate } from "../format";
+  import { layout } from "../layout.svelte";
   import { lineUpRight } from "../popover";
 
   let {
@@ -87,6 +88,7 @@
     aria-label={label}
     placeholder={datePlaceholder()}
     onclick={show}
+    inputmode={layout.phone ? "none" : undefined}
     oninput={() => (value = readDate(text) ?? text)}
     onchange={() => {
       text = showDate(value);
@@ -94,7 +96,7 @@
     }}
   />
   {#if open}
-    <div class="calendar" class:right={alignRight}>
+    <div class="calendar" class:right={alignRight} class:sheet={layout.phone}>
       <div class="month">
         <button type="button" aria-label={i18n.t.date.previousMonth} onclick={() => move(-1)}>&lt;</button>
         <span>{title}</span>
@@ -146,6 +148,20 @@
   .calendar.right {
     left: auto;
     right: 0;
+  }
+  /* On a phone the choices rise from the bottom of the screen. */
+  .calendar.sheet {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 85dvh;
+    overflow-y: auto;
+    padding-bottom: calc(var(--space-4) + var(--safe-bottom));
+    border-width: 1px 0 0;
+    border-radius: var(--radius-2) var(--radius-2) 0 0;
   }
   .month {
     display: flex;
