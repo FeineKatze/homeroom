@@ -6,7 +6,7 @@
     grid: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 4v16M15 4v16M3 10h18",
     note: "M6 3h9l4 4v14H6zM9 12h7M9 16h7",
     // A monitor with a phone in front of it.
-    devices: "M17 9V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9M8 16v3M5 19h6M16 9h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z",
+    devices: "M17 9V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h11M10 16v3M7 19h6M16 9h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z",
     plus: "M12 5v14M5 12h14",
     back: "M15 5l-7 7 7 7",
   };
