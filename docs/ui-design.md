@@ -122,7 +122,7 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
 - "Recently deleted" for notes works like the one for tasks and events, on the PC
   too: a list at the bottom with Restore and a two click "Delete for good".
 - Settings on a phone: one list under small headings (General, Calendar,
-  Reminders, Deleted items, Colors, More), a row for each setting, the color
+  Reminders, Deleted items, Colors, Advanced), a row for each setting, the color
   presets included. "Recently deleted" stays where things are deleted from: the
   Tasks list and the Notes list.
 - Devices on a phone: the same layout as on the PC, with controls and text of

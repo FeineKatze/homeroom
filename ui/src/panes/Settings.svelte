@@ -18,6 +18,33 @@
   {#if layout.phone}<h2 class="group">{title}</h2>{/if}
 {/snippet}
 
+{#snippet advanced()}
+  <label>
+    {i18n.t.settings.discovery}
+    <select
+      value={app.snapshot?.discovery}
+      onchange={(e) => {
+        const mode = e.currentTarget.value as DiscoveryMode;
+        void act((c) => c.setDiscovery(mode));
+      }}
+    >
+      <option value="lan">{i18n.t.settings.lanOnly}</option>
+      <option value="auto">{i18n.t.settings.auto}</option>
+      <option value="known">{i18n.t.settings.known}</option>
+    </select>
+  </label>
+  <p class="muted">{i18n.t.settings.discoveryExplained}</p>
+  <label>
+    {i18n.t.time.setting}
+    <select value={timeSelector.kind} onchange={(e) => chooseSelector(e.currentTarget.value as Selector)}>
+      {#each SELECTORS as kind (kind)}
+        <option value={kind}>{i18n.t.time.kinds[kind]}</option>
+      {/each}
+    </select>
+  </label>
+  <p class="muted">{i18n.t.settings.logLater}</p>
+{/snippet}
+
 <div class="settings" class:phone={layout.phone}>
   {@render group(i18n.t.settings.groups.general)}
   <label>
@@ -93,34 +120,16 @@
     <Presets />
   {/if}
 
-  {@render group(i18n.t.settings.groups.more)}
-  <details>
-    <summary>{i18n.t.settings.advanced}</summary>
-    <label>
-      {i18n.t.settings.discovery}
-      <select
-        value={app.snapshot?.discovery}
-        onchange={(e) => {
-          const mode = e.currentTarget.value as DiscoveryMode;
-          void act((c) => c.setDiscovery(mode));
-        }}
-      >
-        <option value="lan">{i18n.t.settings.lanOnly}</option>
-        <option value="auto">{i18n.t.settings.auto}</option>
-        <option value="known">{i18n.t.settings.known}</option>
-      </select>
-    </label>
-    <p class="muted">{i18n.t.settings.discoveryExplained}</p>
-    <label>
-      {i18n.t.time.setting}
-      <select value={timeSelector.kind} onchange={(e) => chooseSelector(e.currentTarget.value as Selector)}>
-        {#each SELECTORS as kind (kind)}
-          <option value={kind}>{i18n.t.time.kinds[kind]}</option>
-        {/each}
-      </select>
-    </label>
-    <p class="muted">{i18n.t.settings.logLater}</p>
-  </details>
+  <!-- A heading with its settings below on a phone, which has no room to fold them away. -->
+  {#if layout.phone}
+    {@render group(i18n.t.settings.advanced)}
+    {@render advanced()}
+  {:else}
+    <details>
+      <summary>{i18n.t.settings.advanced}</summary>
+      {@render advanced()}
+    </details>
+  {/if}
 </div>
 
 <style>
