@@ -14,8 +14,10 @@
   let choice = $state(themeChoice());
 </script>
 
+<!-- The sections and their titles are the same on phone and PC. Only settings that
+     make sense on one of them are left out on the other. -->
 {#snippet group(title: string)}
-  {#if layout.phone}<h2 class="group">{title}</h2>{/if}
+  <h2 class="group">{title}</h2>
 {/snippet}
 
 {#snippet advanced()}
@@ -120,16 +122,8 @@
     <Presets />
   {/if}
 
-  <!-- A heading with its settings below on a phone, which has no room to fold them away. -->
-  {#if layout.phone}
-    {@render group(i18n.t.settings.advanced)}
-    {@render advanced()}
-  {:else}
-    <details>
-      <summary>{i18n.t.settings.advanced}</summary>
-      {@render advanced()}
-    </details>
-  {/if}
+  {@render group(i18n.t.settings.advanced)}
+  {@render advanced()}
 </div>
 
 <style>
@@ -140,12 +134,8 @@
     gap: var(--space-2);
     margin-bottom: var(--space-4);
   }
-  summary {
-    cursor: pointer;
-    margin-bottom: var(--space-3);
-  }
 
-  /* On a phone: one list, a row for each setting, grouped under small headings. */
+  /* Small headings over the groups, on phone and PC. */
   .group {
     margin: var(--space-5) 0 var(--space-2);
     color: var(--color-muted);
@@ -156,6 +146,7 @@
   .group:first-child {
     margin-top: 0;
   }
+  /* On a phone: a row for each setting. */
   .phone label {
     flex-wrap: nowrap;
     justify-content: space-between;
@@ -179,11 +170,6 @@
   }
   .phone p {
     margin: calc(var(--space-1) * -1) 0 var(--space-3);
-  }
-  .phone summary {
-    display: flex;
-    align-items: center;
-    min-height: 2.75rem;
   }
   .phone :global(input:not([type="checkbox"])),
   .phone :global(button) {

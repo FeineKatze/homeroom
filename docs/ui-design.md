@@ -121,9 +121,13 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   name) is not kept, not even in Recently deleted.
 - "Recently deleted" for notes works like the one for tasks and events, on the PC
   too: a list at the bottom with Restore and a two click "Delete for good".
-- Settings on a phone: one list under small headings (General, Calendar,
-  Reminders, Deleted items, Colors, Advanced), a row for each setting, the color
-  presets included. "Recently deleted" stays where things are deleted from: the
-  Tasks list and the Notes list.
+- Settings: the same sections and titles on phone and PC, one list under small
+  headings (General, Calendar, Reminders, Deleted items, Colors on the phone,
+  Advanced), Advanced always open. **Keep it so: a change to Settings goes into
+  both**, except for a setting that only makes sense on one platform (the
+  "tap on an empty calendar day" setting is phone only; the color presets are in
+  Settings on the phone and in Manage on the PC). On a phone each setting is a
+  row, with its menu at the right; "Recently deleted" stays where things are
+  deleted from: the Tasks list and the Notes list.
 - Devices on a phone: the same layout as on the PC, with controls and text of
   the size used everywhere else, and the two ways to pair side by side.
