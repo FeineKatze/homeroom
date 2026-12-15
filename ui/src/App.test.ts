@@ -664,3 +664,32 @@ test("on a phone a tap on an empty day opens Add, unless that is turned off", as
     layout.phone = false;
   }
 });
+
+test("on a phone: notes are a list with search, and a note is a screen with a back arrow", async () => {
+  layout.phone = true;
+  try {
+    render(App);
+    const bar = within(await screen.findByRole("tablist", { name: "Sections" }));
+    await fireEvent.click(bar.getByRole("tab", { name: "Notes" }));
+    const pane = () => within(screen.getByRole("tabpanel", { name: "Notes" }));
+    await waitFor(() => expect(pane().getByText("Locker code is with Jonas")).toBeTruthy());
+
+    await fireEvent.input(pane().getByRole("searchbox", { name: "Search notes" }), { target: { value: "history" } });
+    expect(pane().queryByText("Locker code is with Jonas")).toBeNull();
+    expect(pane().getByText("Ideas for the history talk")).toBeTruthy();
+    await fireEvent.input(pane().getByRole("searchbox", { name: "Search notes" }), { target: { value: "zzz" } });
+    expect(pane().getByText("No note matches.")).toBeTruthy();
+    await fireEvent.input(pane().getByRole("searchbox", { name: "Search notes" }), { target: { value: "" } });
+
+    await fireEvent.click(pane().getByText("Locker code is with Jonas"));
+    await waitFor(() => expect(pane().getByRole("textbox", { name: "Note text" })).toBeTruthy());
+    expect(pane().queryByRole("searchbox")).toBeNull();
+    await fireEvent.click(pane().getByRole("button", { name: "Back" }));
+    expect(pane().getByRole("searchbox", { name: "Search notes" })).toBeTruthy();
+
+    await fireEvent.click(pane().getByRole("button", { name: "New note" }));
+    await waitFor(() => expect(pane().getByRole("textbox", { name: "Note text" })).toBeTruthy());
+  } finally {
+    layout.phone = false;
+  }
+});

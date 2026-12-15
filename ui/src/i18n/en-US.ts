@@ -154,6 +154,9 @@ export const enUS = {
   notes: {
     list: "Notes",
     new: "+ New",
+    newLabel: "New note",
+    search: "Search notes",
+    noMatch: "No note matches.",
     empty: "Empty note",
     none: "No notes yet.",
     noneDeleted: "Nothing deleted.",

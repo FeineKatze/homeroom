@@ -116,3 +116,7 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   between months does not move it. The month's name is the button for the choice
   of month. A tap on a day with entries selects it and opens its list; on an empty
   day it opens Add, unless turned off in Settings (phone only).
+- Notes on a phone: a list with a search field (names and first lines), a +
+  button, and "Recently deleted" at the bottom. A note opens on a screen of its
+  own, with a back arrow (and Android's back button) to the list. It saves by
+  itself, also on leaving.
