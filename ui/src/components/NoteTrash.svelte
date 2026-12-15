@@ -25,15 +25,17 @@
           <span>{title(n)}</span>
           {#if n.name && n.preview}<span class="muted small">{n.preview}</span>{/if}
         </div>
-        <button aria-label={i18n.t.trash.restoreLabel(title(n))} onclick={() => act((c) => c.restoreNote(n.id))}>
-          {i18n.t.notes.restore}
-        </button>
-        <button
-          class="purge"
-          aria-label={i18n.t.trash.purgeLabel(title(n))}
-          onclick={() => purge(n.id)}
-          onblur={() => (armed = undefined)}>{armed === n.id ? i18n.t.item.sure : i18n.t.notes.purge}</button
-        >
+        <div class="actions">
+          <button aria-label={i18n.t.trash.restoreLabel(title(n))} onclick={() => act((c) => c.restoreNote(n.id))}>
+            {i18n.t.notes.restore}
+          </button>
+          <button
+            class="purge"
+            aria-label={i18n.t.trash.purgeLabel(title(n))}
+            onclick={() => purge(n.id)}
+            onblur={() => (armed = undefined)}>{armed === n.id ? i18n.t.item.sure : i18n.t.notes.purge}</button
+          >
+        </div>
       </li>
     {:else}
       <li class="muted">{i18n.t.notes.noneDeleted}</li>
@@ -56,9 +58,18 @@
     padding: var(--space-2) 0 var(--space-2) calc(var(--space-2) + 4px);
     border-bottom: 1px solid var(--color-border);
   }
-  .text {
+  /* Always on a line of their own, so that "Sure?" does not move them. */
+  .actions {
+    flex: 1 1 100%;
+    display: flex;
+    gap: var(--space-2);
+  }
+  .actions button {
     flex: 1;
-    min-width: 8rem;
+  }
+  .text {
+    flex: 1 1 100%;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     overflow-wrap: anywhere;
