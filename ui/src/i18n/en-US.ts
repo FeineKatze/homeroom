@@ -240,6 +240,7 @@ export const enUS = {
     language: "Language",
     followSystem: "Follow system",
     dateFormat: "Date format",
+    groups: { general: "General", calendar: "Calendar", reminders: "Reminders", deleted: "Deleted items", presets: "Colors", more: "More" },
     tapAdds: "A tap on an empty calendar day opens Add",
     theme: "Theme",
     themes: { light: "Light", dark: "Dark" },

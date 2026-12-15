@@ -718,3 +718,21 @@ test("a new note that was left empty is not kept, but one with writing is", asyn
     layout.phone = false;
   }
 });
+
+test("on a phone Settings is one list, with the color presets in it", async () => {
+  layout.phone = true;
+  try {
+    render(App);
+    await fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    const pane = within(screen.getByRole("tabpanel", { name: "Settings" }));
+    for (const heading of ["General", "Calendar", "Reminders", "Deleted items"]) {
+      expect(pane.getByRole("heading", { name: heading })).toBeTruthy();
+    }
+    expect(pane.getByText(/Color presets/)).toBeTruthy();
+    expect(pane.getByRole("checkbox", { name: /empty calendar day/ })).toBeTruthy();
+    // What was deleted is found where it was deleted from.
+    expect(pane.queryByText(/Recently deleted \(/)).toBeNull();
+  } finally {
+    layout.phone = false;
+  }
+});

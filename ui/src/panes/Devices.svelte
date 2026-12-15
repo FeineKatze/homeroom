@@ -4,6 +4,7 @@
 
   import Pairing from "../components/Pairing.svelte";
   import PeerRow from "../components/PeerRow.svelte";
+  import { layout } from "../layout.svelte";
   import { act, app } from "../state.svelte";
 
   const snapshot = $derived(app.snapshot!);
@@ -26,6 +27,7 @@
   }
 </script>
 
+<div class="devices" class:phone={layout.phone}>
 <div class="this">
   {#if draft === undefined}
     <span><strong>{snapshot.name}</strong> <span class="muted">{i18n.t.devices.thisDevice}</span></span>
@@ -53,6 +55,7 @@
 {:else}
   <p class="muted">{i18n.t.devices.nonePaired}</p>
 {/if}
+</div>
 
 <style>
   .this,
@@ -79,5 +82,32 @@
   }
   h2 {
     margin-top: var(--space-4);
+  }
+
+  /* On a phone: controls and text as big as in the rest of the app. */
+  .phone :global(button),
+  .phone :global(input),
+  .phone :global(textarea) {
+    min-height: 2.75rem;
+  }
+  .phone :global(textarea) {
+    min-height: 6rem;
+  }
+  /* The two ways to pair, and what is done to a device, share a row. */
+  .phone :global(.buttons button),
+  .phone :global(.actions button) {
+    flex: 1;
+  }
+  .phone :global(summary) {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+  .phone .id {
+    font-size: inherit;
+  }
+  .phone :global(.link) {
+    min-height: 2.75rem;
+    padding-inline: var(--space-2);
   }
 </style>

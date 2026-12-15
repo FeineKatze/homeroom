@@ -99,8 +99,6 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   switch showing one form, one column, controls of at
   least 44px. The date, time and color choices rise from the bottom of the screen,
   and the date and time fields open them instead of the keyboard.
-- Provisional until step 6: color presets cannot be managed on the phone yet
-  (they can be picked and saved from the color choice).
 - Calendar on a phone, as in Samsung's calendar: the month fills the screen and
   days show their entries as text chips (title on up to two lines). The selected
   day's list is pulled up from below with a finger: the month shrinks along with
@@ -123,3 +121,9 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   name) is not kept, not even in Recently deleted.
 - "Recently deleted" for notes works like the one for tasks and events, on the PC
   too: a list at the bottom with Restore and a two click "Delete for good".
+- Settings on a phone: one list under small headings (General, Calendar,
+  Reminders, Deleted items, Colors, More), a row for each setting, the color
+  presets included. "Recently deleted" stays where things are deleted from: the
+  Tasks list and the Notes list.
+- Devices on a phone: the same layout as on the PC, with controls and text of
+  the size used everywhere else, and the two ways to pair side by side.
