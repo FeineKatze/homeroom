@@ -153,9 +153,11 @@
     border-color: transparent;
     background: none;
   }
-  .icon:hover {
-    background: var(--color-hover);
-    border-color: transparent;
+  @media (hover: hover) {
+    .icon:hover {
+      background: var(--color-hover);
+      border-color: transparent;
+    }
   }
   .panes {
     position: relative;
@@ -211,11 +213,15 @@
     color: var(--color-muted);
     font-size: 0.8rem;
   }
-  .bar button:hover {
-    background: var(--color-hover);
-  }
+  /* The chosen tab is marked by itself, not by where the last tap left the pointer. */
   .bar button[aria-selected="true"] {
+    background: var(--color-hover);
     color: var(--color-accent);
     font-weight: 600;
+  }
+  @media (hover: hover) {
+    .bar button:hover {
+      background: var(--color-hover);
+    }
   }
 </style>
