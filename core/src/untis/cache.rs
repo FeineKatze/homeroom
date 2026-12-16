@@ -1,10 +1,6 @@
 //! The last weeks that were fetched, so that the pane has something to show
 //! offline. One file, encrypted like the document, never synced.
 
-// Used by the device once WebUntis is wired into the commands (step 2 of
-// docs/plans/webuntis.md).
-#![allow(dead_code)]
-
 use std::collections::BTreeMap;
 use std::path::Path;
 

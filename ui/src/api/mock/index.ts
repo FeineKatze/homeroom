@@ -6,8 +6,9 @@ import { createEvents, type Backend, type CoreEvent, type Commands } from "../ba
 import type { ColorPreset,
   Note,
   NoteInfo,
-  Trashed, AppError, ErrorCode, DiscoveryMode, Item, ItemPage, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, TaskStatus, When } from "..";
+  Trashed, AppError, ErrorCode, DiscoveryMode, Item, ItemPage, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, TaskStatus, UntisConfig, WeekTable, When } from "..";
 import * as data from "./data";
+import { mondayOf, week as untisWeek } from "./untis";
 import { addDays, appError, dateKey, occurrenceDays, parseWhen, when } from "./time";
 
 const CHANNELS = { core: "core-event", log: "log" };
@@ -29,6 +30,10 @@ interface State {
   thisDeviceRevoked: boolean;
   networkError: AppError | null;
   keyWarning: string | null;
+  /** WebUntis, once set up, and the weeks fetched so far. */
+  untis: { config: UntisConfig; password: string } | null;
+  untisCache: Map<string, WeekTable>;
+  untisOffline: boolean;
 }
 let state: State;
 let latency = 80;
@@ -125,6 +130,9 @@ function reset() {
     thisDeviceRevoked: false,
     networkError: null,
     keyWarning: null,
+    untis: null,
+    untisCache: new Map(),
+    untisOffline: false,
   };
   const ago = (ms: number, message: string, error = false) => ({ time: Date.now() - ms, message, error });
   log = [
@@ -890,6 +898,44 @@ const handlers = {
     }
     return null;
   },
+  async getUntis() {
+    return state.untis?.config ?? null;
+  },
+  /** Passwords to try: "wrong" is refused, "down" cannot reach WebUntis, anything else works. */
+  async connectUntis(server: string, school: string, user: string, password: string) {
+    if (!password) throw appError("invalid_input", "the password is needed");
+    if (!/^(https?:\/\/)?[\w-]+(\.[\w-]+)+/.test(server.trim()))
+      throw appError("invalid_input", "the WebUntis server should look like school.webuntis.com");
+    if (!school.trim() || !user.trim()) throw appError("invalid_input", "the school and the user name are needed");
+    await sleep(400);
+    if (password === "down") throw appError("untis_unavailable", "cannot reach WebUntis: connection refused");
+    if (password === "wrong") throw appError("untis_login_failed", "WebUntis refused the user name or password");
+    state.untis = { config: { server: server.trim(), school: school.trim(), user: user.trim() }, password };
+    state.untisCache.clear();
+    return { person_type: 5, person_id: 3514 };
+  },
+  async disconnectUntis() {
+    state.untis = null;
+    state.untisCache.clear();
+    return null;
+  },
+  async untisCachedWeek(day: string) {
+    return state.untisCache.get(mondayOf(day)) ?? null;
+  },
+  async untisWeek(day: string) {
+    if (!state.untis) throw appError("untis_not_set_up", "WebUntis is not set up");
+    const monday = mondayOf(day);
+    if (state.untisOffline) {
+      const saved = state.untisCache.get(monday);
+      if (!saved) throw appError("untis_unavailable", "cannot reach WebUntis: connection refused");
+      return { table: saved, stale: true };
+    }
+    await sleep(300);
+    if (state.untis.password === "expired") throw appError("untis_login_failed", "WebUntis refused the user name or password");
+    const table = untisWeek(monday);
+    state.untisCache.set(monday, table);
+    return { table, stale: false };
+  },
   async addAddress(peerId: string, address: string) {
     if (!/^[\w.[\]:-]+$/.test(address.trim())) throw appError("invalid_address", `invalid address "${address.trim()}"`);
     const peer = state.peers.find((p) => p.id === peerId);
@@ -976,6 +1022,8 @@ export const controls = {
         'mock.error("text")               mock.networkError("text" | null)    mock.keyWarning(true)',
         'mock.failNext("addTask", "storage") mock.latency(2000)',
         'mock.remoteNote("Pack", "a line")   // another device adds to a note',
+        "mock.untisOffline(true)          // WebUntis cannot be reached; saved weeks are shown as stale",
+        "WebUntis passwords: \"wrong\" is refused, \"down\" cannot connect, \"expired\" works once set up, then is refused.",
         "mock.empty()                     mock.reset()",
         "Pairing codes to paste: SS1 plus OFFLINE, EXPIRED, REVOKED, SELF, SLOW, or anything else to succeed.",
       ].join("\n"),
@@ -1061,6 +1109,9 @@ export const controls = {
     message = "writing tasks.automerge: no space left on device",
   ) {
     failures.set(command, appError(code, message));
+  },
+  untisOffline(offline: boolean) {
+    state.untisOffline = offline;
   },
   latency(ms: number) {
     latency = ms;

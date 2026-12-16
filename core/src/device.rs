@@ -40,8 +40,11 @@ pub struct Device {
     pub identity: Identity,
     key_location: String,
     /// Encrypts the document file.
-    vault: Vault,
+    pub(crate) vault: Vault,
+    /// Where the private key and the WebUntis password are kept, if anywhere.
+    pub(crate) secrets: Option<Arc<dyn SecretStore>>,
     pub(crate) store: Store,
+    pub(crate) untis: crate::untis::DeviceUntis,
     doc: Mutex<DocState>,
     events: broadcast::Sender<Event>,
     /// Bumped on every document change; sync sessions watch it.
@@ -121,6 +124,8 @@ impl Device {
             identity,
             key_location,
             vault,
+            secrets: secrets.clone(),
+            untis: Default::default(),
             store,
             doc: Mutex::new(doc),
             events: broadcast::channel(256).0,

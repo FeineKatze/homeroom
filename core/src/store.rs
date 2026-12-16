@@ -35,6 +35,8 @@ pub struct Settings {
     /// UDP port to listen on.
     pub port: u16,
     pub discovery: DiscoveryMode,
+    /// WebUntis, if set up. The password is in the keystore.
+    pub untis: Option<crate::untis::UntisConfig>,
 }
 
 impl Default for Settings {
@@ -43,6 +45,7 @@ impl Default for Settings {
             name: "unnamed device".into(),
             port: DEFAULT_PORT,
             discovery: DiscoveryMode::Auto,
+            untis: None,
         }
     }
 }

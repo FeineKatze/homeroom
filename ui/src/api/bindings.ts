@@ -67,6 +67,22 @@ export const commands = {
 	cancelPair: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_pair", undefined, options),
 	setDiscovery: (mode: DiscoveryMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_discovery", { mode }, options),
 	setName: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_name", { name }, options),
+	/** The WebUntis settings, `null` if it is not set up. The password is not part of them. */
+	getUntis: (options?: InvokeOptions) => __TAURI_INVOKE<UntisConfig | null>("get_untis", undefined, options),
+	/**
+	 * Log in to check the settings; if that works, keep them and the password.
+	 * Talks to the network, so it can take a while.
+	 */
+	connectUntis: (server: string, school: string, user: string, password: string, options?: InvokeOptions) => __TAURI_INVOKE<Identity>("connect_untis", { server, school, user, password }, options),
+	/** Forget the WebUntis settings, the password and the saved weeks. */
+	disconnectUntis: (options?: InvokeOptions) => __TAURI_INVOKE<null>("disconnect_untis", undefined, options),
+	/** The week with `day` as it was fetched last; no network. `null` if never. */
+	untisCachedWeek: (day: string, options?: InvokeOptions) => __TAURI_INVOKE<WeekTable_Serialize | null>("untis_cached_week", { day }, options),
+	/**
+	 * The week with `day` (`YYYY-MM-DD`), Monday to Friday. Falls back to the saved
+	 * week, marked `stale`, if WebUntis cannot be reached.
+	 */
+	untisWeek: (day: string, options?: InvokeOptions) => __TAURI_INVOKE<UntisWeek_Serialize>("untis_week", { day }, options),
 	addAddress: (peerId: string, address: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_address", { peerId, address }, options),
 	removeAddress: (peerId: string, address: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_address", { peerId, address }, options),
 	removePeer: (peerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_peer", { peerId }, options),
@@ -151,8 +167,28 @@ export type ColorPreset_Serialize = {
 	created_at: number,
 };
 
+/**  Text and background color, `RRGGBB`. */
+export type Colors = {
+	back: string,
+	fore: string,
+};
+
 /**  How a connection reached the peer. */
 export type ConnPath = "lan" | "tailnet" | "manual";
+
+export type Day = Day_Serialize | Day_Deserialize;
+
+export type Day_Deserialize = {
+	/**  `YYYY-MM-DD`. */
+	date: string,
+	lessons: Lesson_Deserialize[],
+};
+
+export type Day_Serialize = {
+	/**  `YYYY-MM-DD`. */
+	date: string,
+	lessons: Lesson_Serialize[],
+};
 
 /**  Which locators are used. */
 export type DiscoveryMode = 
@@ -189,6 +225,13 @@ this_device: boolean } |
 { type: "tasks_changed" } | 
 /**  The set of paired peers or their addresses changed. */
 { type: "peers_changed" } | { type: "info"; message: string } | { type: "error"; code: ErrorCode; message: string };
+
+/**  Who WebUntis says we are, after logging in. */
+export type Identity = {
+	/**  5 is a student, 2 a teacher. */
+	person_type: number,
+	person_id: number,
+};
 
 /**  One line of the agenda: a one-off record, or one occurrence of a series. */
 export type Item = Item_Serialize | Item_Deserialize;
@@ -256,11 +299,62 @@ export type Item_Serialize = {
 
 export type Kind = "task" | "event";
 
+export type Lesson = Lesson_Serialize | Lesson_Deserialize;
+
+export type LessonStatus = "regular" | "cancelled" | 
+/**  Changed: another teacher or room, a moved or extra lesson. */
+"irregular";
+
+export type Lesson_Deserialize = {
+	/**  `HH:MM`. */
+	start: string,
+	end: string,
+	subjects: Named[],
+	teachers: Named[],
+	rooms: Named[],
+	classes: Named[],
+	/**  The lesson's own text. */
+	text: string,
+	/**  What a substitution says. */
+	substitution: string,
+	/**  "Veranstaltung" and the like; empty for a normal lesson. */
+	activity: string,
+	status: LessonStatus,
+	/**  The first subject's colors, if it has any. */
+	colors?: Colors | null,
+};
+
+export type Lesson_Serialize = {
+	/**  `HH:MM`. */
+	start: string,
+	end: string,
+	subjects: Named[],
+	teachers: Named[],
+	rooms: Named[],
+	classes: Named[],
+	/**  The lesson's own text. */
+	text: string,
+	/**  What a substitution says. */
+	substitution: string,
+	/**  "Veranstaltung" and the like; empty for a normal lesson. */
+	activity: string,
+	status: LessonStatus,
+	/**  The first subject's colors, if it has any. */
+	colors: Colors | null,
+};
+
 export type LogLine = {
 	/**  Unix milliseconds. */
 	time: number,
 	message: string,
 	error: boolean,
+};
+
+/**  A teacher, room, class or subject. */
+export type Named = {
+	id: number,
+	name: string,
+	long_name: string,
 };
 
 export type Note = Note_Serialize | Note_Deserialize;
@@ -463,6 +557,11 @@ export type StartupStatus_Serialize = {
 	network_error: AppError | null,
 };
 
+export type StatusColors = {
+	cancelled: Colors,
+	irregular: Colors,
+};
+
 /**  An address a peer reported for itself. */
 export type StoredAddr = {
 	addr: string,
@@ -514,6 +613,13 @@ export type StoredItem_Serialize = {
 
 export type TaskStatus = "all" | "open" | "done";
 
+/**  One row of the school's time grid. */
+export type TimeUnit = {
+	name: string,
+	start: string,
+	end: string,
+};
+
 /**  One line of "Recently deleted". */
 export type Trashed = Trashed_Serialize | Trashed_Deserialize;
 
@@ -533,6 +639,66 @@ export type Trashed_Serialize = {
 	item: Item_Serialize,
 	/**  Not recorded for single dates. */
 	deleted_at: number | null,
+};
+
+/**  Where and as whom to log in. The password is kept apart, in the keystore. */
+export type UntisConfig = {
+	/**  `my-school.webuntis.com`, or the whole address from the browser. */
+	server: string,
+	/**  The school's name in WebUntis, as in `?school=` (often the first part of the server). */
+	school: string,
+	user: string,
+};
+
+/**
+ *  A week, and whether it is old: WebUntis could not be reached and this is
+ *  what was fetched before.
+ */
+export type UntisWeek = UntisWeek_Serialize | UntisWeek_Deserialize;
+
+/**
+ *  A week, and whether it is old: WebUntis could not be reached and this is
+ *  what was fetched before.
+ */
+export type UntisWeek_Deserialize = {
+	table: WeekTable_Deserialize,
+	stale: boolean,
+};
+
+/**
+ *  A week, and whether it is old: WebUntis could not be reached and this is
+ *  what was fetched before.
+ */
+export type UntisWeek_Serialize = {
+	table: WeekTable_Serialize,
+	stale: boolean,
+};
+
+/**  Monday to Friday of one week. */
+export type WeekTable = WeekTable_Serialize | WeekTable_Deserialize;
+
+/**  Monday to Friday of one week. */
+export type WeekTable_Deserialize = {
+	/**  The Monday, `YYYY-MM-DD`. */
+	week_start: string,
+	/**  Five days, empty ones included. */
+	days: Day_Deserialize[],
+	grid: TimeUnit[],
+	status_colors: StatusColors,
+	/**  Unix milliseconds; when WebUntis was asked. */
+	fetched_at: number,
+};
+
+/**  Monday to Friday of one week. */
+export type WeekTable_Serialize = {
+	/**  The Monday, `YYYY-MM-DD`. */
+	week_start: string,
+	/**  Five days, empty ones included. */
+	days: Day_Serialize[],
+	grid: TimeUnit[],
+	status_colors: StatusColors,
+	/**  Unix milliseconds; when WebUntis was asked. */
+	fetched_at: number,
 };
 
 export type When = When_Serialize | When_Deserialize;

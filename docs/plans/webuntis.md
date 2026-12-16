@@ -46,7 +46,7 @@ which does not help us.
    structure (subject name and color, teacher, room, text, status; double periods
    merged), the password in the keystore, the encrypted cache. Tests with small
    made-up fixtures in the shape of the real answers (the real samples stay out of git).
-2. **Commands and mock.** connect (test the login, then store), disconnect, status,
+2. **(done 2026-12-16 except the build check)** **Commands and mock.** Device settings (`Settings.untis`), the password under `<device>.untis` in the keystore, `untis.cache` next to the data, commands `get_untis`, `connect_untis`, `disconnect_untis`, `untis_cached_week`, `untis_week` (blocking work off the async threads), the browser mock (passwords `wrong`, `down`, `expired`; `mock.untisOffline(true)`), docs in `ui-api.md`. **Still to do: the owner runs `scripts/build-all.sh` for Windows and Android.** Original plan: connect (test the login, then store), disconnect, status,
    timetable for a week; regenerate the TypeScript types; a mock WebUntis in
    `ui/src/api/mock`; `docs/ui-api.md`. Then check `scripts/build-all.sh` for
    Windows and Android.

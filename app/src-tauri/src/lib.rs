@@ -13,6 +13,7 @@ use schoolsync_core::{
     AppError, Change, ColorPreset, Device, DiscoveryMode, ErrorCode, Event, Item, ItemPage,
     NewEvent, NewTask, Node, NodeOptions, Note, NoteInfo, PageRequest, PeerStatus, RevokedDevice,
     SavedNote, StoredItem, TaskStatus, Trashed, When, secrets,
+    untis::{Identity, UntisConfig, UntisWeek, WeekTable},
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
@@ -64,6 +65,11 @@ macro_rules! commands {
             cancel_pair,
             set_discovery,
             set_name,
+            get_untis,
+            connect_untis,
+            disconnect_untis,
+            untis_cached_week,
+            untis_week,
             add_address,
             remove_address,
             remove_peer,
@@ -697,6 +703,69 @@ fn set_discovery(state: State<'_, AppState>, mode: DiscoveryMode) -> Result<(), 
     running.device.set_discovery_mode(mode).map_err(text)?;
     refresh(state);
     Ok(())
+}
+
+/// The WebUntis settings, `null` if it is not set up. The password is not part of them.
+#[tauri::command]
+fn get_untis(state: State<'_, AppState>) -> Result<Option<UntisConfig>, AppError> {
+    Ok(state.running()?.device.untis_config())
+}
+
+/// Log in to check the settings; if that works, keep them and the password.
+/// Talks to the network, so it can take a while.
+#[tauri::command]
+async fn connect_untis(
+    state: State<'_, AppState>,
+    server: String,
+    school: String,
+    user: String,
+    password: String,
+) -> Result<Identity, AppError> {
+    let device = state.running()?.device.clone();
+    let config = UntisConfig {
+        server,
+        school,
+        user,
+    };
+    blocking(move || device.untis_connect(config, &password)).await
+}
+
+/// Forget the WebUntis settings, the password and the saved weeks.
+#[tauri::command]
+async fn disconnect_untis(state: State<'_, AppState>) -> Result<(), AppError> {
+    let device = state.running()?.device.clone();
+    blocking(move || device.untis_disconnect()).await
+}
+
+/// The week with `day` as it was fetched last; no network. `null` if never.
+#[tauri::command]
+fn untis_cached_week(
+    state: State<'_, AppState>,
+    day: String,
+) -> Result<Option<WeekTable>, AppError> {
+    state
+        .running()?
+        .device
+        .untis_cached_week(&day)
+        .map_err(text)
+}
+
+/// The week with `day` (`YYYY-MM-DD`), Monday to Friday. Falls back to the saved
+/// week, marked `stale`, if WebUntis cannot be reached.
+#[tauri::command]
+async fn untis_week(state: State<'_, AppState>, day: String) -> Result<UntisWeek, AppError> {
+    let device = state.running()?.device.clone();
+    blocking(move || device.untis_week(&day)).await
+}
+
+/// Run something that waits for the network off the async threads.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+) -> Result<T, AppError> {
+    async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?
+        .map_err(text)
 }
 
 #[tauri::command]

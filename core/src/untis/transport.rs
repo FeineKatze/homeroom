@@ -13,6 +13,12 @@ pub trait Transport: Send + Sync {
     fn post(&self, url: &str, cookie: Option<&str>, body: &str) -> Result<String>;
 }
 
+impl<T: Transport + ?Sized> Transport for std::sync::Arc<T> {
+    fn post(&self, url: &str, cookie: Option<&str>, body: &str) -> Result<String> {
+        (**self).post(url, cookie, body)
+    }
+}
+
 /// `ureq`, with the `ring` crypto the rest of the crate uses and bundled root
 /// certificates, so that it behaves the same on every platform.
 pub struct Https {

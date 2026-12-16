@@ -7,7 +7,7 @@ use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::error::code_of;
+use crate::error::{code_of, fail};
 use crate::secrets::MemoryStore;
 use crate::vault::Vault;
 
@@ -71,7 +71,9 @@ impl Transport for Fake {
         } else {
             queue.front().cloned()
         };
-        next.unwrap().map_err(|e| anyhow!(e))
+        // As the real transport codes a failure to connect.
+        next.unwrap()
+            .map_err(|e| fail(ErrorCode::UntisUnavailable, e))
     }
 }
 
@@ -223,12 +225,7 @@ fn no_network_is_unavailable() {
     let fake = Fake::default();
     fake.down("authenticate");
     let error = client(&fake).connect().unwrap_err();
-    assert_eq!(
-        code_of(&error),
-        ErrorCode::Internal,
-        "the transport's own error passes through"
-    );
-    // The real transport codes its failures; see `transport.rs`.
+    assert_eq!(code_of(&error), ErrorCode::UntisUnavailable);
 }
 
 #[test]
@@ -557,4 +554,192 @@ fn real_server_answers_over_https() {
         )
         .unwrap();
     assert!(text.contains("-8520"), "{text}");
+}
+
+// --- as a part of the device -------------------------------------------------
+
+use crate::Device;
+
+fn device(dir: &std::path::Path, keystore: Option<&Arc<MemoryStore>>, fake: &Fake) -> Device {
+    let secrets = keystore.map(|k| k.clone() as Arc<dyn crate::secrets::SecretStore>);
+    let device = Device::open_with(dir, "x", secrets).unwrap();
+    device.use_untis_transport(Arc::new(fake.clone()));
+    device
+}
+
+fn gone(fake: &Fake, method: &str) {
+    fake.answers.lock().unwrap().remove(method);
+    fake.down(method);
+}
+
+#[test]
+fn set_up_once_then_it_works_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let keystore = Arc::new(MemoryStore::default());
+    let fake = Fake::default();
+    school(&fake, vec![lesson(20261214, 800, 845, 15, None)]);
+
+    let first = device(dir.path(), Some(&keystore), &fake);
+    assert_eq!(first.untis_config(), None);
+    assert_eq!(
+        code_of(&first.untis_week("2026-12-14").unwrap_err()),
+        ErrorCode::UntisNotSetUp
+    );
+    first.untis_connect(config(), "secret").unwrap();
+    assert_eq!(first.untis_config().unwrap().user, "anna");
+    drop(first);
+
+    // A new run: the password comes from the keystore.
+    let second = device(dir.path(), Some(&keystore), &fake);
+    assert_eq!(second.untis_config().unwrap().school, "my-school");
+    let week = second.untis_week("2026-12-16").unwrap();
+    assert!(!week.stale);
+    assert_eq!(week.table.days[0].lessons.len(), 1);
+}
+
+#[test]
+fn the_password_is_nowhere_in_the_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let keystore = Arc::new(MemoryStore::default());
+    let fake = Fake::default();
+    school(&fake, vec![]);
+    let device = device(dir.path(), Some(&keystore), &fake);
+    device.untis_connect(config(), "hunter2hunter2").unwrap();
+    device.untis_week("2026-12-14").unwrap();
+    for entry in std::fs::read_dir(dir.path()).unwrap() {
+        let bytes = std::fs::read(entry.unwrap().path()).unwrap_or_default();
+        assert!(!bytes.windows(14).any(|w| w == b"hunter2hunter2"));
+    }
+}
+
+#[test]
+fn settings_that_do_not_work_are_not_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let keystore = Arc::new(MemoryStore::default());
+    let fake = Fake::default();
+    fake.error("authenticate", -8504, "bad credentials");
+    let device = device(dir.path(), Some(&keystore), &fake);
+    let error = device.untis_connect(config(), "wrong").unwrap_err();
+    assert_eq!(code_of(&error), ErrorCode::UntisLoginFailed);
+    assert_eq!(device.untis_config(), None);
+    assert_eq!(
+        credentials::load_password(Some(&*keystore), device.id()).unwrap(),
+        None
+    );
+    let error = device.untis_connect(config(), "").unwrap_err();
+    assert_eq!(code_of(&error), ErrorCode::InvalidInput);
+}
+
+#[test]
+fn without_a_keystore_nothing_is_set_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::default();
+    login(&fake);
+    let device = device(dir.path(), None, &fake);
+    let error = device.untis_connect(config(), "secret").unwrap_err();
+    assert_eq!(code_of(&error), ErrorCode::KeystoreUnavailable);
+    assert_eq!(device.untis_config(), None);
+    assert!(
+        fake.methods().contains(&"logout".to_string()),
+        "the session is closed again"
+    );
+}
+
+#[test]
+fn offline_the_last_fetch_is_shown_as_stale() {
+    let dir = tempfile::tempdir().unwrap();
+    let keystore = Arc::new(MemoryStore::default());
+    let fake = Fake::default();
+    school(&fake, vec![lesson(20261214, 800, 845, 15, None)]);
+    let device = device(dir.path(), Some(&keystore), &fake);
+    device.untis_connect(config(), "secret").unwrap();
+
+    assert_eq!(
+        device.untis_cached_week("2026-12-14").unwrap(),
+        None,
+        "never fetched"
+    );
+    let fresh = device.untis_week("2026-12-14").unwrap();
+    assert!(!fresh.stale);
+    assert_eq!(
+        device.untis_cached_week("2026-12-17").unwrap().unwrap(),
+        fresh.table
+    );
+
+    gone(&fake, "getTimetable");
+    let offline = device.untis_week("2026-12-14").unwrap();
+    assert!(offline.stale);
+    assert_eq!(offline.table, fresh.table);
+    // A week never fetched has nothing to fall back on.
+    let error = device.untis_week("2026-12-21").unwrap_err();
+    assert_eq!(code_of(&error), ErrorCode::UntisUnavailable);
+}
+
+#[test]
+fn a_login_that_stopped_working_is_not_hidden_by_the_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let keystore = Arc::new(MemoryStore::default());
+    let fake = Fake::default();
+    school(&fake, vec![]);
+    let first = device(dir.path(), Some(&keystore), &fake);
+    first.untis_connect(config(), "secret").unwrap();
+    first.untis_week("2026-12-14").unwrap();
+    drop(first);
+
+    // The password was changed at school.
+    gone(&fake, "authenticate");
+    fake.answers.lock().unwrap().remove("authenticate");
+    fake.error("authenticate", -8504, "bad credentials");
+    let second = device(dir.path(), Some(&keystore), &fake);
+    let error = second.untis_week("2026-12-14").unwrap_err();
+    assert_eq!(code_of(&error), ErrorCode::UntisLoginFailed);
+    // The old weeks can still be looked at.
+    assert!(second.untis_cached_week("2026-12-14").unwrap().is_some());
+}
+
+#[test]
+fn disconnecting_forgets_everything() {
+    let dir = tempfile::tempdir().unwrap();
+    let keystore = Arc::new(MemoryStore::default());
+    let fake = Fake::default();
+    school(&fake, vec![]);
+    let device = device(dir.path(), Some(&keystore), &fake);
+    device.untis_connect(config(), "secret").unwrap();
+    device.untis_week("2026-12-14").unwrap();
+    assert!(dir.path().join("untis.cache").exists());
+
+    device.untis_disconnect().unwrap();
+    assert_eq!(device.untis_config(), None);
+    assert_eq!(
+        credentials::load_password(Some(&*keystore), device.id()).unwrap(),
+        None
+    );
+    assert!(!dir.path().join("untis.cache").exists());
+    assert_eq!(
+        code_of(&device.untis_week("2026-12-14").unwrap_err()),
+        ErrorCode::UntisNotSetUp
+    );
+    assert!(fake.methods().contains(&"logout".to_string()));
+    device.untis_disconnect().unwrap(); // twice is fine
+}
+
+#[test]
+fn another_account_does_not_inherit_the_old_weeks() {
+    let dir = tempfile::tempdir().unwrap();
+    let keystore = Arc::new(MemoryStore::default());
+    let fake = Fake::default();
+    school(&fake, vec![]);
+    let device = device(dir.path(), Some(&keystore), &fake);
+    device.untis_connect(config(), "secret").unwrap();
+    device.untis_week("2026-12-14").unwrap();
+    device
+        .untis_connect(
+            UntisConfig {
+                user: "ben".into(),
+                ..config()
+            },
+            "other",
+        )
+        .unwrap();
+    assert_eq!(device.untis_cached_week("2026-12-14").unwrap(), None);
 }

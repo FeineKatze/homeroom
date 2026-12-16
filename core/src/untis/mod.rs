@@ -10,6 +10,7 @@
 
 pub(crate) mod cache;
 pub mod credentials;
+mod device;
 mod model;
 mod rpc;
 pub mod transport;
@@ -25,6 +26,7 @@ use anyhow::Result;
 use jiff::civil::Date;
 use serde_json::{Value, json};
 
+pub use device::{DeviceUntis, UntisWeek};
 pub use model::{
     Colors, Day, Identity, Lesson, LessonStatus, Named, StatusColors, Subject, TimeUnit,
     UntisConfig, WeekTable,

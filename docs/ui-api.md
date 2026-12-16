@@ -496,6 +496,67 @@ learn the new name within about 5 seconds.
 Retry unreachable peers now. Call when the app returns to the foreground. Never
 fails; does nothing if networking is off.
 
+### WebUntis
+
+Optional. Nothing happens until `connect_untis` has succeeded. The login is the
+student's own; the plan and the research are in
+[plans/webuntis.md](plans/webuntis.md). Settings (`server`, `school`, `user`)
+are a per-device plain setting, never synced; the **password is only in the OS
+keystore** (and not at all if the keystore is turned off), never in a file and
+never returned. Fetched weeks are cached in an encrypted file next to the data.
+
+The commands that talk to the network (`connect_untis`, `disconnect_untis`,
+`untis_week`) can take several seconds; show that something is happening.
+
+#### `get_untis() → UntisConfig | null`
+
+`{ server, school, user }`, or `null` if WebUntis is not set up. No errors.
+
+#### `connect_untis({ server, school, user, password }) → Identity`
+
+Logs in to check the settings. Only if that works they are kept (and the password
+goes into the keystore, replacing earlier ones, and the saved weeks of any earlier
+account are deleted). `server` may be a host (`my-school.webuntis.com`) or the
+address copied from the browser; `school` is the school name in WebUntis (the
+`?school=` of its links). Returns `{ person_type, person_id }` (5 is a student).
+
+Errors: `invalid_input` (no password, no school or user, the server does not look
+like a host), `untis_login_failed`, `untis_unavailable`,
+`keystore_unavailable` (no keystore to keep the password in; nothing is kept).
+
+#### `disconnect_untis() → void`
+
+Logs out and forgets the settings, the password and the saved weeks. Fine to call
+when nothing is set up.
+
+#### `untis_cached_week({ day }) → WeekTable | null`
+
+The week that has `day` (`YYYY-MM-DD`, any day of it) as it was fetched last, with
+no network: for showing something at once. `null` if it never was. Error:
+`invalid_date`.
+
+#### `untis_week({ day }) → { table: WeekTable, stale: boolean }`
+
+The week from WebUntis, and saved for offline. If WebUntis cannot be reached and
+the week was fetched before, that one with `stale: true`.
+
+Errors: `untis_not_set_up` (including a password that is gone from the keystore:
+set up again), `untis_login_failed` (for example the password was changed at
+school; the saved weeks can still be read with `untis_cached_week`),
+`untis_unavailable` (no network, or WebUntis answered something unexpected, and
+nothing saved), `untis_not_allowed` (a date the school does not allow, for example
+before its school years), `invalid_date`.
+
+`WeekTable` is `{ week_start, days, grid, status_colors, fetched_at }`: always
+five `days` (Monday to Friday, empty ones included), each `{ date, lessons }`;
+lessons are sorted by start time, and a double period is one lesson. A lesson has
+`start` and `end` (`HH:MM`), `subjects`, `teachers`, `rooms`, `classes` (each
+`{ id, name, long_name }`), `text`, `substitution`, `activity`, `status`
+(`regular`, `cancelled`, `irregular`) and `colors` (`{ back, fore }`, `RRGGBB`
+without `#`, `null` if the subject has none). `grid` is the school's periods
+(`{ name, start, end }`); `status_colors` has the colors WebUntis uses for
+cancelled and irregular lessons. Nothing from WebUntis is HTML: show it as text.
+
 ## Error codes
 
 Codes are stable: new ones may appear, existing ones keep their meaning. Treat an
@@ -522,7 +583,7 @@ unknown code like `internal`.
 | `connection_rejected` | refused an incoming connection (event only) |
 | `invalid_pairing_code`, `own_pairing_code` | |
 | `pairing_timeout`, `pairing_rejected`, `pairing_cancelled` | |
-| `untis_not_set_up` | WebUntis has no settings or password yet (the commands come in step 2 of [plans/webuntis.md](plans/webuntis.md)) |
+| `untis_not_set_up` | WebUntis has no settings or password yet |
 | `untis_login_failed` | WebUntis refused the user name or password |
 | `untis_unavailable` | cannot reach WebUntis, or its answer is unexpected |
 | `untis_not_allowed` | the school does not allow that (for example a date outside its school years) |
