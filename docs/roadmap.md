@@ -16,6 +16,7 @@ The questions in the plan files were answered on 2026-12-16; each plan file has 
 
 ### WebUntis
 
+Detailed plan, HTTP client check and decisions: [plans/webuntis.md](plans/webuntis.md).
 Decided from [../untis-lab/RESULTS.md](../untis-lab/RESULTS.md): use the JSON-RPC
 API alone. WebUntis stays optional: off by default, every user logs in with their
 own account.
