@@ -50,7 +50,7 @@ which does not help us.
    timetable for a week; regenerate the TypeScript types; a mock WebUntis in
    `ui/src/api/mock`; `docs/ui-api.md`. Then check `scripts/build-all.sh` for
    Windows and Android.
-3. **Settings, both layouts, same sections** (see [../ui-design.md](../ui-design.md)):
+3. **(done 2026-12-16)** **Settings, both layouts, same sections** (nothing is filled in by default: the school is suggested from the server; the tab's not-set-up state has an Open Settings button). Original plan: (see [../ui-design.md](../ui-design.md)):
    a WebUntis section with server, school, user name, password, Test connection and
    Disconnect. The password is never shown again. Without a connection the WebUntis
    tab says "Set up WebUntis in Settings" with a button.

@@ -10,6 +10,7 @@ import {
   type ItemPage,
   type NoteInfo,
   type Snapshot,
+  type UntisConfig,
   type Trashed,
 } from "./api";
 import { useLocale } from "./format";
@@ -38,18 +39,36 @@ export const app = $state<{
   trash: Trashed[];
   /** After how many days the trash is emptied; 0 for never. */
   trashDays: number;
+  /** The WebUntis login, if set up. The password is not here, only in the keystore. */
+  untis: UntisConfig | null;
   /** Why the data could not be opened or read. */
   error?: AppError;
   /** A problem the backend reported that stays until the app restarts. */
   notice?: AppError;
   /** Why the last action failed, shown for a moment. */
   failed?: AppError;
-}>({ status: "loading", tasks: { items: [] as Item[], total: 0 }, events: { items: [] as Item[], total: 0 }, notes: [], deletedNotes: [], presets: [], reminders: remindersStored(), due: [], trash: [], trashDays: 30 });
+}>({
+  status: "loading",
+  tasks: { items: [] as Item[], total: 0 },
+  events: { items: [] as Item[], total: 0 },
+  notes: [],
+  deletedNotes: [],
+  presets: [],
+  reminders: remindersStored(),
+  due: [],
+  trash: [],
+  trashDays: 30,
+  untis: null,
+});
 
 /** `YYYY-MM-DD`, in local time. */
 function day(offset: number): string {
   const now = new Date();
-  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+  const date = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + offset,
+  );
   return date.toLocaleDateString("sv");
 }
 
@@ -92,11 +111,13 @@ export function addOn(date: string) {
 }
 
 export function edit(kind: Editing["kind"], item: Item) {
-  if (!view.editing || (view.left ?? "manage") !== "manage") view.from = view.left;
+  if (!view.editing || (view.left ?? "manage") !== "manage")
+    view.from = view.left;
   view.left = "manage";
   const open = view.editing?.item;
   // Clicking the open row again keeps what has been typed.
-  if (open?.id !== item.id || open.date !== item.date) view.editing = { kind, item };
+  if (open?.id !== item.id || open.date !== item.date)
+    view.editing = { kind, item };
 }
 
 let latest = 0;
@@ -110,20 +131,52 @@ export async function load() {
       app.error = status.error;
       return;
     }
-    const [snapshot, tasks, events, notes, deletedNotes, presets, due, trash, trashDays] = await Promise.all([
+    const [
+      snapshot,
+      tasks,
+      events,
+      notes,
+      deletedNotes,
+      presets,
+      due,
+      trash,
+      trashDays,
+      untis,
+    ] = await Promise.all([
       api.commands.snapshot(),
       api.commands.listTasks(day(0), null, null, "all", 0, PAGE),
       api.commands.listEvents(day(0), day(EVENT_DAYS), 0, PAGE),
       api.commands.listNotes(false),
       api.commands.listNotes(true),
       api.commands.listPresets(),
-      api.commands.listTasks(day(0), day(-1), day(MAX_REMIND_DAYS), "open", 0, PAGE),
+      api.commands.listTasks(
+        day(0),
+        day(-1),
+        day(MAX_REMIND_DAYS),
+        "open",
+        0,
+        PAGE,
+      ),
       api.commands.listTrash(),
       api.commands.getTrashDays(),
+      api.commands.getUntis(),
     ]);
     // A newer load has started; its answer is the one that counts.
     if (mine !== latest) return;
-    Object.assign(app, { status: "ready", snapshot, tasks, events, notes, deletedNotes, presets, due: due.items, trash, trashDays, error: undefined });
+    Object.assign(app, {
+      status: "ready",
+      snapshot,
+      tasks,
+      events,
+      notes,
+      deletedNotes,
+      presets,
+      due: due.items,
+      trash,
+      trashDays,
+      untis,
+      error: undefined,
+    });
   } catch (e) {
     app.status = "failed";
     app.error = toAppError(e);
@@ -147,7 +200,9 @@ export async function act(action: (commands: Commands) => Promise<unknown>) {
 
 /** Like [`act`], for a form that says itself why it did not work: returns the
     reason instead of showing it across the top. */
-export async function attempt(action: (commands: Commands) => Promise<unknown>): Promise<string | undefined> {
+export async function attempt(
+  action: (commands: Commands) => Promise<unknown>,
+): Promise<string | undefined> {
   let failed: AppError | undefined;
   try {
     await action(api.commands);
@@ -156,7 +211,10 @@ export async function attempt(action: (commands: Commands) => Promise<unknown>):
   }
   await load();
   if (!failed) return;
-  return (i18n.t.errors as Partial<Record<string, string>>)[failed.code] ?? failed.message;
+  return (
+    (i18n.t.errors as Partial<Record<string, string>>)[failed.code] ??
+    failed.message
+  );
 }
 
 export async function retry() {
@@ -170,12 +228,18 @@ export function start(): () => void {
   // Nothing from an earlier run is shown before it has been read again.
   app.status = "loading";
   app.reminders = remindersStored();
-  Object.assign(view, { left: undefined, editing: undefined, from: undefined, adding: undefined });
+  Object.assign(view, {
+    left: undefined,
+    editing: undefined,
+    from: undefined,
+    adding: undefined,
+  });
   const stops = [
     api.events.onCoreEvent(() => void load()),
     api.events.onError((e) => {
       // Other errors, such as an unreachable device, only belong in the log.
-      if (e.code === "newer_data") app.notice = { code: e.code, message: e.message };
+      if (e.code === "newer_data")
+        app.notice = { code: e.code, message: e.message };
     }),
   ];
   const onVisible = () => {

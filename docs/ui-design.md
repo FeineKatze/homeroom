@@ -153,3 +153,11 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   the danger color (and marked for screen readers). It follows the end only if the reader
   is already at the end. Listens first, then loads `log_lines`, then adds what arrived in
   between that the load does not have (matched on time and message).
+- WebUntis (optional, off until set up): a "WebUntis" section in Settings, on phone and
+  PC alike (`components/UntisSetup.svelte`): server, school, user name, password, and
+  Connect, which logs in and only then keeps the settings; connected, it shows who and
+  where, with Disconnect (two clicks). The school is suggested from the server's first
+  part. The password field is emptied after every try and never shown again. Nothing is
+  filled in by default. Until it is set up, the WebUntis tab says so and has a button
+  to Settings; the timetable itself is the next step of
+  [plans/webuntis.md](plans/webuntis.md).

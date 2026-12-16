@@ -1094,3 +1094,73 @@ test("Settings has the debug log, with the lines that arrive later too", async (
   controls.error("something broke");
   await waitFor(() => expect(screen.getByText(/something broke/)).toBeTruthy());
 });
+
+async function fillUntis(server: string, user: string, password: string) {
+  await fireEvent.input(screen.getByLabelText("Server"), {
+    target: { value: server },
+  });
+  await fireEvent.blur(screen.getByLabelText("Server"));
+  await fireEvent.input(screen.getByLabelText("User name"), {
+    target: { value: user },
+  });
+  await fireEvent.input(screen.getByLabelText("Password"), {
+    target: { value: password },
+  });
+}
+
+test("WebUntis is optional: the tab asks to set it up, Settings logs in and out", async () => {
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "WebUntis" }));
+  expect(await screen.findByText("WebUntis is not set up.")).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: "Open Settings" }));
+  expect(await screen.findByRole("heading", { name: "WebUntis" })).toBeTruthy();
+
+  await fillUntis("my-school.webuntis.com", "anna", "wrong");
+  expect((screen.getByLabelText("School") as HTMLInputElement).value).toBe(
+    "my-school",
+  );
+  await fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  expect(
+    await screen.findByRole("alert", {}, { timeout: 3000 }),
+  ).toHaveProperty("textContent", expect.stringContaining("refused"));
+  expect(screen.queryByText(/Connected as/)).toBeNull();
+  // The password is not kept in the field.
+  expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("");
+
+  await fillUntis("my-school.webuntis.com", "anna", "secret");
+  await fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  expect(
+    await screen.findByText(
+      "Connected as anna at my-school.webuntis.com.",
+      {},
+      { timeout: 3000 },
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByLabelText("Password")).toBeNull();
+
+  // Disconnecting takes two clicks.
+  await fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+  expect(
+    screen.getByText("Connected as anna at my-school.webuntis.com."),
+  ).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: "Sure?" }));
+  expect(await screen.findByLabelText("Server")).toBeTruthy();
+});
+
+test("on a phone Settings has the same WebUntis section, and the tab leads to it", async () => {
+  layout.phone = true;
+  try {
+    render(App);
+    await fireEvent.click(await screen.findByRole("tab", { name: "WebUntis" }));
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Open Settings" }),
+    );
+    const pane = within(
+      await screen.findByRole("tabpanel", { name: "Settings" }),
+    );
+    expect(pane.getByRole("heading", { name: "WebUntis" })).toBeTruthy();
+    expect(pane.getByLabelText("Server")).toBeTruthy();
+  } finally {
+    layout.phone = false;
+  }
+});

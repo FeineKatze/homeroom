@@ -5,6 +5,7 @@
   import { calendar, chooseTapAdds, chooseWeekStart, WEEK_STARTS } from "../calendarSettings.svelte";
   import DebugLog from "../components/DebugLog.svelte";
   import Presets from "../components/Presets.svelte";
+  import UntisSetup from "../components/UntisSetup.svelte";
   import { layout } from "../layout.svelte";
   import { storeReminders } from "../reminders";
   import { chooseSelector, SELECTORS, timeSelector, type Selector } from "../timeSelector.svelte";
@@ -99,6 +100,9 @@
     {i18n.t.reminders.setting}
   </label>
   <p class="muted">{i18n.t.reminders.explained}</p>
+
+  {@render group(i18n.t.settings.groups.webuntis)}
+  <UntisSetup />
 
   {@render group(i18n.t.settings.groups.deleted)}
   <label>
