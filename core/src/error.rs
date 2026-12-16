@@ -41,6 +41,11 @@ pub enum ErrorCode {
     PairingTimeout,
     PairingRejected,
     PairingCancelled,
+    // WebUntis.
+    UntisNotSetUp,
+    UntisLoginFailed,
+    UntisUnavailable,
+    UntisNotAllowed,
     // Opening and saving the data.
     KeystoreUnavailable,
     KeyMissing,

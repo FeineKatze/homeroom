@@ -30,6 +30,7 @@ pub mod secrets;
 mod store;
 pub mod time;
 pub mod tls;
+pub mod untis;
 mod vault;
 mod wire;
 

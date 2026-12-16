@@ -522,6 +522,10 @@ unknown code like `internal`.
 | `connection_rejected` | refused an incoming connection (event only) |
 | `invalid_pairing_code`, `own_pairing_code` | |
 | `pairing_timeout`, `pairing_rejected`, `pairing_cancelled` | |
+| `untis_not_set_up` | WebUntis has no settings or password yet (the commands come in step 2 of [plans/webuntis.md](plans/webuntis.md)) |
+| `untis_login_failed` | WebUntis refused the user name or password |
+| `untis_unavailable` | cannot reach WebUntis, or its answer is unexpected |
+| `untis_not_allowed` | the school does not allow that (for example a date outside its school years) |
 | `keystore_unavailable` | locked or not running: unlock and retry |
 | `key_missing` | the key that reads this data is gone |
 | `data_damaged` | a file cannot be read |

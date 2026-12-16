@@ -38,7 +38,7 @@ which does not help us.
 ## Steps
 
 0. (done) Decisions above.
-1. **Core, no UI.** `core/src/untis/`: a small transport trait over `ureq` (tests use
+1. **(done 2026-12-16)** **Core, no UI.** `core/src/untis/` (`transport`, `rpc`, `week`, `model`, `credentials`, `cache`, `mod`), 18 tests with a fake transport, one ignored test against the real server. Not yet wired to the device: the settings, the keystore account and the cache file path come in step 2. `core/src/untis/`: a small transport trait over `ureq` (tests use
    canned answers), the JSON-RPC calls (`authenticate`, `getTimetable`,
    `getSubjects`, `getStatusData`, `getTimegridUnits`, `getSchoolyears`,
    `getLatestImportTime`, `logout`), login again on -8520, error codes (login

@@ -44,6 +44,11 @@ jiff = { version = "1", features = ["tzdb-bundle-always"] }
 # private key storage
 keyring-core = "1"
 
+# WebUntis (blocking HTTPS). Not the default features: those pull in aws-lc and
+# cmake, which the cross builds avoid. The `ring` provider is installed in
+# `untis::transport`; the root certificates are bundled.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
 
