@@ -49,6 +49,16 @@ broad, so the first job is to cut it down to what is worth having. Written
 - **Resizable panes** ([resizable-panes.md](resizable-panes.md)) is the first piece
   and fits the same stored-layout place.
 
+## Decided (2026-12-16)
+
+- **Reach: plain settings only** (rungs 1–3: phone tab position, hide and reorder
+  tabs, which pane is in which PC panel). No drag and drop.
+- **Only Settings can never be hidden.** Hidden tabs must stay reachable somewhere,
+  so they can be seen and opened without adding and removing them (for example a
+  "More"/overflow place that lists the hidden tabs). Where exactly is still to design.
+
+The list below is what was open before.
+
 ## Decisions needed
 
 1. Which rung of the ladder is the goal? I'd suggest 1–3 (plain settings, no drag

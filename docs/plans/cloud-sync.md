@@ -82,6 +82,18 @@ closed nothing happens, unless the background work in
   have to update together** (the data format version goes up from 11).
 - The cloud login token (OAuth) goes in the OS keystore, like the WebUntis password.
 
+## Decided (2026-12-16)
+
+- **Way first: a synced folder** (the user picks a folder; Syncthing, Nextcloud,
+  Dropbox and so on carry it). Prototype with a local folder first. Other ways stay
+  possible later.
+- **Alongside direct sync**, both feed the same document.
+- **Priority:** after WebUntis, ICS import and reminders.
+- **Still open:** the shared key and how revocation works with it ("not sure yet";
+  decide after the prototype shows how it feels).
+
+The list below is what was open before.
+
 ## Decisions needed
 
 1. Which first: A (folder, cheapest, power users), C (WebDAV), or one of B?

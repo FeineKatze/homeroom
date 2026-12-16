@@ -41,6 +41,18 @@ as events (and to-dos as tasks).
   A prototype importer with a few real exports (Google, Outlook, Apple, a school
   timetable) is the test.
 
+## Decided (2026-12-16)
+
+- **One-time import first**; a subscription may be added later on top.
+- **Remember the source `UID`** on imported items (a new field, so **the data format
+  goes up from 11 and all devices update together**). This makes importing the same
+  file twice safe and keeps subscriptions possible.
+- **Imported entries live in the normal calendar**, like any event.
+- **Pick by pasting text or a link first**, no new dependency; the dialog plugin
+  (file picker) can come later, with asking first.
+
+The list below is what was open before; the answers above settle 1–4.
+
 ## Decisions needed
 
 1. **One-time import or subscription?** A file import is simple and offline. A

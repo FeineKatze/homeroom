@@ -11,6 +11,9 @@ Related: [ui-design.md](ui-design.md) (how the UI should look and behave),
 
 ## Accepted / Planned
 
+The questions in the plan files were answered on 2026-12-16; each plan file has a
+"Decided" section.
+
 ### WebUntis
 
 Decided from [../untis-lab/RESULTS.md](../untis-lab/RESULTS.md): use the JSON-RPC

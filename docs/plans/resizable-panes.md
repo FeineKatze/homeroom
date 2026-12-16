@@ -24,6 +24,11 @@ this is PC only. The window cannot get narrower than 760px (set by the UI).
    Faster to start; a new dependency (ask first), and more than two panes are not
    needed here.
 
+## Decided (2026-12-16)
+
+- **Build the splitter ourselves**, no library.
+- **No collapsing for now**: resizing with minimum widths and a double-click reset.
+
 ## Behavior to decide
 
 - **Minimum width of each pane**, so that nothing breaks. The calendar month and the

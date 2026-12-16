@@ -44,6 +44,20 @@ They can be done separately, and 1 first.
   Starting at login needs the autostart plugin. On Linux, tray support depends on
   the desktop environment (an extra library on some); Windows is easy.
 
+## Decided (2026-12-16)
+
+- **Order:** reminders first (notifications with the app open, then scheduled
+  reminders on Android that ring with the app closed). Background sync after.
+- **Android background sync:** a permanent notification is acceptable **as an opt-in
+  setting** (off by default, with battery-optimization advice in Settings).
+- **Desktop tray:** "keep running in the tray when the window closes" and "start at
+  login" are two separate Settings switches, both **off** by default.
+- **Plugin:** the official Tauri notification plugin. Check its scheduling support
+  first; **confirm again before installing** (new dependency). Own Android code only
+  where it falls short; the community background-service plugin is not the plan.
+
+The list below is what was open before; the answers above settle 1–4.
+
 ## Decisions needed
 
 1. **Reminders first, sync later?** Scheduling reminders ahead (for the next days)
