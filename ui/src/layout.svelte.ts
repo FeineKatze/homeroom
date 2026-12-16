@@ -25,7 +25,9 @@ if (typeof document !== "undefined") {
   document.addEventListener("focusin", (event) => {
     if (!isText(event.target)) return;
     layout.typing = true;
-    // The keyboard takes a moment; the field must not end up behind it.
+    // Only a phone has a keyboard that covers the page. It takes a moment to
+    // come up; the field must not end up behind it.
+    if (!layout.phone) return;
     const field = event.target as Element;
     setTimeout(
       () => field.isConnected && field.scrollIntoView?.({ block: "center" }),
