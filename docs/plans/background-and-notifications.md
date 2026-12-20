@@ -119,9 +119,14 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
      both temporary; started whenever the app comes to the front):
      Found: Tauri ends the process when the window is destroyed (swipe away). The app
      now prevents that and opens a new window (`stay_without_window`); on trial again.
-     Result 1 (2026-12-20): process and core survive a swipe, and the window comes
-     back. Open: a change on the PC did not move "last sync" within 70 s while swiped
-     away; the readout now also shows when the data last changed.
+     Result (2026-12-20, owner's A54, USB unplugged, screen off): the process and the core
+     survive a swipe away; the window comes back on opening. A change on the PC reached
+     the phone's data within 2 s while swiped away, also after 16 minutes with the
+     screen off. "last sync" does not move for such incremental changes, so it is no
+     measure of freshness. Not yet tested: a longer idle (deep sleep, overnight), the
+     process being killed (then the service restarts without the core), battery use.
+     Consequences: no headless start is needed while the process lives; reminders must
+     be planned in Rust, because the web view is gone (step c).
      (a) a trial: does the Rust side survive a
      foreground service with the app swiped away; (b) start the core without the web
      view (keystore included), run by a `connectedDevice` service (Android 15 limits
