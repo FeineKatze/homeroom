@@ -116,7 +116,10 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
 5. Android background sync: foreground service as a setting, with the notification
    and battery-optimization advice shown in Settings.
    - **Plan (2026-12-20); (a) is built and on trial** (`SyncService.kt`, `trial.rs`,
-     both temporary; started whenever the app comes to the front): (a) a trial: does the Rust side survive a
+     both temporary; started whenever the app comes to the front):
+     Found: Tauri ends the process when the window is destroyed (swipe away). The app
+     now prevents that and opens a new window (`stay_without_window`); on trial again.
+     (a) a trial: does the Rust side survive a
      foreground service with the app swiped away; (b) start the core without the web
      view (keystore included), run by a `connectedDevice` service (Android 15 limits
      `dataSync` to 6 h a day), with multicast lock and a permanent notification;

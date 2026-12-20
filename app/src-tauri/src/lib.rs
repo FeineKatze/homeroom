@@ -1096,6 +1096,29 @@ fn setup(app: &mut tauri::App) {
     });
 }
 
+/// Swiping the app away destroys its window, and Tauri would then end the
+/// process. It stays instead, so that a service can go on syncing, and gets a
+/// new window when the app is opened again.
+#[cfg(target_os = "android")]
+fn stay_without_window(app: &AppHandle, event: tauri::RunEvent) {
+    match event {
+        tauri::RunEvent::ExitRequested {
+            code: None, api, ..
+        } => api.prevent_exit(),
+        tauri::RunEvent::ActivityRequested { activity_id, .. } => {
+            let made = app.config().app.windows.first().map(|config| {
+                tauri::WebviewWindowBuilder::from_config(app, config)
+                    .and_then(|w| w.activity_id(activity_id).build())
+            });
+            if let Some(Err(e)) = made {
+                let log = &app.state::<AppState>().log;
+                add_log(log, format!("cannot open the window again: {e}"), true);
+            }
+        }
+        _ => {}
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let _ = tracing_subscriber::fmt()
@@ -1140,6 +1163,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(commands!(tauri::generate_handler))
-        .run(context)
-        .expect("error while running the app");
+        .build(context)
+        .expect("error while running the app")
+        .run(|_app, _event| {
+            #[cfg(target_os = "android")]
+            stay_without_window(_app, _event);
+        });
 }

@@ -10,8 +10,9 @@ import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
-import android.os.Looper
+import android.os.Process
 import androidx.core.app.NotificationCompat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -24,7 +25,9 @@ class SyncService : Service() {
   private external fun devicesOnline(): Long
   private external fun lastSync(): Long
 
-  private val handler = Handler(Looper.getMainLooper())
+  // Not the main thread: the notification goes on if that one hangs.
+  private val thread = HandlerThread("sync-status").apply { start() }
+  private val handler = Handler(thread.looper)
   private var multicastLock: WifiManager.MulticastLock? = null
   private val since = System.currentTimeMillis()
 
@@ -70,6 +73,7 @@ class SyncService : Service() {
 
   override fun onDestroy() {
     handler.removeCallbacks(tick)
+    thread.quitSafely()
     multicastLock?.let { if (it.isHeld) it.release() }
     super.onDestroy()
   }
@@ -86,7 +90,7 @@ class SyncService : Service() {
     } else {
       "Core ran ${seconds}s, ${devicesOnline()} online, last sync " + (if (last > 0) time(last) else "never")
     }
-    val text = "$core\nService since ${time(since)}, shown ${time(System.currentTimeMillis())}"
+    val text = "$core\nProcess ${Process.myPid()}, service since ${time(since)}, shown ${time(System.currentTimeMillis())}"
     val stop = PendingIntent.getService(
       this, 0, Intent(this, SyncService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE
     )
