@@ -192,5 +192,8 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   phone), shown when WebUntis is set up: adds a preset per own subject, by its full
   name and in the school's color, skipping names that exist.
 - Reminders also go out as system notifications (`platform/notify.ts`, the Tauri
-  notification plugin) while the app is open. Switching them on asks for permission;
-  Settings says when it was refused, and has "Send test notification".
+  notification plugin). Switching them on asks for permission; Settings says when it
+  was refused, and has "Send test notification".
+- On Android the coming reminders (the next 60 days, the 100 soonest) are also handed
+  to the system, so they ring with the app closed (`alarms.ts`). The list is updated on
+  every change while the app is open; done, deleted and switched off are cancelled.

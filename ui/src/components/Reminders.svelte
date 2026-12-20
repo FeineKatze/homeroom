@@ -1,29 +1,33 @@
-<!-- The reminders that are due, across the top. Only while the app is open. -->
+<!-- The reminders that are due, across the top. It also hands the coming ones to
+     the system, where that can ring them with the app closed. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
-  import type { Item } from "../api";
+  import { createAlarms } from "../alarms";
   import { details } from "../format";
   import { i18n } from "../i18n/index.svelte";
-  import { notify } from "../platform/notify";
-  import { dueReminders, nextReminderAt, storeTold, toldStored } from "../reminders";
+  import { alarmSystem, notify } from "../platform/notify";
+  import { dueReminders, nextReminderAt, remindAt, reminderKey, storeTold, toldStored } from "../reminders";
   import { app } from "../state.svelte";
 
-  const key = (event: Item) => `${event.id}/${event.date}/${event.when?.utc_ms}`;
-
   let now = $state(Date.now());
+  const alarms = createAlarms(alarmSystem);
   const dismissed = new SvelteSet<string>();
   const told = toldStored();
   const due = $derived(
-    app.reminders ? dueReminders([...app.due, ...app.events.items], now).filter((e) => !dismissed.has(key(e))) : [],
+    app.reminders ? dueReminders([...app.due, ...app.events.items], now).filter((e) => !dismissed.has(reminderKey(e))) : [],
   );
 
   $effect(() => {
     for (const event of due) {
-      if (told.includes(key(event))) continue;
-      told.push(key(event));
+      const key = reminderKey(event);
+      if (told.includes(key)) continue;
+      told.push(key);
       storeTold(told);
+      // The system rings what was handed to it.
+      const at = event.when && remindAt(event.when, event.remind);
+      if (at && alarms.handed(key, at)) continue;
       void notify(event.title, details(event));
     }
   });
@@ -32,6 +36,12 @@
   $effect(() => {
     void [app.events, app.due];
     now = Date.now();
+  });
+
+  $effect(() => {
+    // Before everything is read, an empty list would cancel what is set.
+    if (app.status !== "ready") return;
+    void alarms.sync(app.reminders ? [...app.due, ...app.events.items] : [], details);
   });
 
   // Wake for the next one on time. The steady check below stays for a clock
@@ -52,10 +62,10 @@
 
 {#if due.length}
   <ul role="status">
-    {#each due as event (key(event))}
+    {#each due as event (reminderKey(event))}
       <li>
         <span>{i18n.t.reminders.due(event.title, details(event))}</span>
-        <button aria-label={i18n.t.reminders.dismiss} onclick={() => dismissed.add(key(event))}>✕</button>
+        <button aria-label={i18n.t.reminders.dismiss} onclick={() => dismissed.add(reminderKey(event))}>✕</button>
       </li>
     {/each}
   </ul>

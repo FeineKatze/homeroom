@@ -60,6 +60,11 @@ The list below is what was open before; the answers above settle 1–4.
 
 ## Notes from building step 2
 
+(Step 3: the plugin (2.8.1) never fills `sourceJson`, the field it saves so that
+scheduled ones survive a restart of the phone, and its single "send with a schedule"
+saves nothing. The app uses the `batch` command and fills the field itself; check this
+again on a plugin update.)
+
 The app also sets a timer for the next reminder (`nextReminderAt`), as the 20 second
 check alone made them up to 20 seconds late.
 
@@ -88,17 +93,11 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
    Windows and Android builds run)** Notifications on desktop and Android with the app running (`notify.ts`): permission
    prompt, a test button in Settings, the existing reminder logic
    (`ui/src/reminders.ts`) calling it instead of only showing in-app.
-3. **(next)** Scheduled reminders on Android (the next N days, rebuilt on every change
-   and at start), so they ring with the app closed.
-   - A pure function lists what to schedule (id, time, title, text) from the due items;
-     the plugin's scheduled list is reconciled with it on every load. Finished or
-     deleted items are cancelled, switching Reminders off cancels everything.
-   - `Reminders.svelte` must then not send these a second time while the app is open.
-   - Notification ids are 32-bit numbers: derive them from item id and date.
-   - Then check punctuality on the phone (called "step 4" in chat): without the exact
-     alarm permission Android may be minutes late. Look at the merged manifest; if the
-     app needs a way to the "Alarms & reminders" system setting, tell the owner the
-     options before adding code or dependencies.
+3. **(built 2026-12-20, not yet tried on the phone)** Scheduled reminders on Android
+   (`ui/src/alarms.ts`), so they ring with the app closed.
+   - **Next:** check punctuality on the phone (called "step 4" in chat). The app does not
+     declare an exact-alarm permission, so Android may be minutes late. If it is, tell
+     the owner the options before adding anything.
    - Known limit: a change from another device reaches the schedule only once the app
      has run and synced (step 5 fixes that).
 4. Desktop tray: icon, menu (open, quit), close-to-tray setting, autostart setting.

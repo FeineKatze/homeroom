@@ -11,7 +11,7 @@ const STANDARD = { timed: 15, allDay: -8 * 60 };
 const LATE = 15 * MINUTE;
 
 /** When to remind of something, or `null` for never. */
-function remindAt(start: NonNullable<Item["when"]>, remind: string | null): number | null {
+export function remindAt(start: NonNullable<Item["when"]>, remind: string | null): number | null {
   if (remind === "off") return null;
   const at = /^d(\d+)@(\d\d):(\d\d)$/.exec(remind ?? "");
   if (at) {
@@ -26,26 +26,36 @@ function remindAt(start: NonNullable<Item["when"]>, remind: string | null): numb
   return start.utc_ms - minutes * MINUTE;
 }
 
+/** One date of one item; moving it makes it a new one. */
+export const reminderKey = (item: Item) => `${item.id}/${item.date}/${item.when?.utc_ms}`;
+
+/** The end of the time in which it is still worth saying. */
+const sayUntil = (start: NonNullable<Item["when"]>) => start.utc_ms + (start.all_day ? DAY : LATE);
+
+/** The reminders still to come after `now`, soonest first. */
+export function upcomingReminders(items: Item[], now: number): { item: Item; at: number; until: number }[] {
+  return items
+    .flatMap((item) => {
+      if (!item.when || item.done) return [];
+      const at = remindAt(item.when, item.remind);
+      return at !== null && at > now ? [{ item, at, until: sayUntil(item.when) }] : [];
+    })
+    .sort((a, b) => a.at - b.at);
+}
+
 /** The tasks and events to remind of at `now`. */
 export function dueReminders(items: Item[], now: number): Item[] {
   return items.filter((item) => {
     const start = item.when;
     if (!start || item.done) return false;
     const from = remindAt(start, item.remind);
-    const until = start.utc_ms + (start.all_day ? DAY : LATE);
-    return from !== null && now >= from && now < until;
+    return from !== null && now >= from && now < sayUntil(start);
   });
 }
 
 /** The first moment after `now` at which another reminder becomes due. */
 export function nextReminderAt(items: Item[], now: number): number | undefined {
-  let next: number | undefined;
-  for (const item of items) {
-    if (!item.when || item.done) continue;
-    const at = remindAt(item.when, item.remind);
-    if (at !== null && at > now && (next === undefined || at < next)) next = at;
-  }
-  return next;
+  return upcomingReminders(items, now)[0]?.at;
 }
 
 const TOLD_KEY = "remindersTold";

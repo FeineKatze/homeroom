@@ -116,7 +116,7 @@ export const enUS = {
   },
   reminders: {
     setting: "Reminders",
-    explained: "Shown at the top of the app and as a system notification, while the app is open.\nWith the app closed comes later.",
+    explained: "Shown at the top of the app and as a system notification.\nWith the app closed only the Android app rings.",
     test: "Send test notification",
     testTitle: "Homeroom",
     testBody: "Notifications work.",
