@@ -98,7 +98,8 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
    - Owner's A54: rings with the app closed, done ones stay quiet. It was 77 s late
      without an exact-alarm permission. The owner chose automatic exact alarms
      (manifest: `USE_EXACT_ALARM`, and `SCHEDULE_EXACT_ALARM` up to Android 12);
-     not yet tried on the phone.
+     with them it rang
+     on time. A restart of the phone is still to be tested, in a session of its own.
    - Known limit: a change from another device reaches the schedule only once the app
      has run and synced (step 5 fixes that).
 4. Desktop tray: icon, menu (open, quit), close-to-tray setting, autostart setting.
