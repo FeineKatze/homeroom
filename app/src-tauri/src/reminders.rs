@@ -31,18 +31,25 @@ const SETTLE: Duration = Duration::from_secs(1);
 /// Planned again at least this often, which also moves the days it looks at.
 const EVERY: Duration = Duration::from_secs(30 * 60);
 
-struct PhoneAlarms(AppHandle);
+struct PhoneAlarms(AppHandle, Arc<Mutex<VecDeque<LogLine>>>);
 
 impl AlarmSink for PhoneAlarms {
     fn set(&mut self, alarms: &[Alarm]) -> Result<()> {
+        let ids: Vec<_> = alarms
+            .iter()
+            .map(|a| format!("{} at {}", a.title, a.at))
+            .collect();
+        add_log(&self.1, format!("reminders: set {}", ids.join("; ")), false);
         background::plugin_call(&self.0, "setAlarms", json!({ "alarms": alarms }))
     }
 
     fn cancel(&mut self, ids: &[i32]) -> Result<()> {
+        add_log(&self.1, format!("reminders: cancel {}", ids.len()), false);
         background::plugin_call(&self.0, "cancelAlarms", json!({ "ids": ids }))
     }
 
     fn show(&mut self, alarm: &Alarm) -> Result<()> {
+        add_log(&self.1, format!("reminders: show {}", alarm.title), false);
         background::plugin_call(&self.0, "showReminder", alarm)
     }
 }
@@ -53,10 +60,11 @@ pub(crate) fn start(app: AppHandle, device: Arc<Device>, log: Arc<Mutex<VecDeque
         let planner = Arc::new(Mutex::new(Planner::for_device(&device)));
         let mut events = device.subscribe();
         loop {
-            let (app, device, planner) = (app.clone(), device.clone(), planner.clone());
+            let (app, device, planner, sink_log) =
+                (app.clone(), device.clone(), planner.clone(), log.clone());
             let planned = async_runtime::spawn_blocking(move || {
                 let mut planner = planner.lock().unwrap_or_else(|e| e.into_inner());
-                planner.sync_device(&device, &mut PhoneAlarms(app))
+                planner.sync_device(&device, &mut PhoneAlarms(app, sink_log))
             })
             .await;
             match planned {
