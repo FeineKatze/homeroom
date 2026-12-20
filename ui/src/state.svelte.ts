@@ -131,9 +131,17 @@ export function edit(kind: Editing["kind"], item: Item) {
 }
 
 let latest = 0;
+/** Actions of the user that are still waiting for the backend. */
+let pending = 0;
+/** Counts every action that has finished, to tell a reload that began before it. */
+let finished = 0;
 
+/** Reload everything. The answer is only used if nothing the user did has
+    happened since it was asked for: it may still show what they just changed the
+    other way. The reload after that action then brings the newest. */
 export async function load() {
   const mine = ++latest;
+  const seen = finished;
   try {
     const status = await api.commands.startupStatus();
     if (status.error) {
@@ -173,8 +181,9 @@ export async function load() {
       api.commands.getUntis(),
       api.commands.untisOffer(),
     ]);
-    // A newer load has started; its answer is the one that counts.
-    if (mine !== latest) return;
+    // A newer load has started; its answer is the one that counts. So is none
+    // while the user's own changes are on their way, or were made meanwhile.
+    if (mine !== latest || pending > 0 || finished !== seen) return;
     Object.assign(app, {
       status: "ready",
       snapshot,
@@ -244,6 +253,7 @@ export function hideDeletedNote(id: string) {
 
 /** Do something the user asked for, show why if it fails, and reload. */
 export async function act(action: (commands: Commands) => Promise<unknown>) {
+  pending++;
   try {
     await action(api.commands);
     app.failed = undefined;
@@ -251,6 +261,9 @@ export async function act(action: (commands: Commands) => Promise<unknown>) {
     app.failed = toAppError(e);
     clearTimeout(forget);
     forget = setTimeout(() => (app.failed = undefined), 8000);
+  } finally {
+    pending--;
+    finished++;
   }
   await load();
 }
@@ -261,10 +274,14 @@ export async function attempt(
   action: (commands: Commands) => Promise<unknown>,
 ): Promise<string | undefined> {
   let failed: AppError | undefined;
+  pending++;
   try {
     await action(api.commands);
   } catch (e) {
     failed = toAppError(e);
+  } finally {
+    pending--;
+    finished++;
   }
   await load();
   if (!failed) return;

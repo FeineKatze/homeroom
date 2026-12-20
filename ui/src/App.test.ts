@@ -24,7 +24,7 @@ import { chooseTapAdds } from "./calendarSettings.svelte";
 import { layout } from "./layout.svelte";
 import * as back from "./platform/back";
 import { chooseStartTab } from "./startTab.svelte";
-import { view } from "./state.svelte";
+import { load, view } from "./state.svelte";
 import { chooseSelector } from "./timeSelector.svelte";
 import { chooseDateFormat } from "./i18n/index.svelte";
 
@@ -78,6 +78,14 @@ test("only theme files name colors", () => {
 
 const list = (name: string) => within(screen.getByRole("region", { name }));
 
+/** A backend answer that is held back until `release()`, which a test calls
+    when it is done, so that nothing stays waiting for the tests after it. */
+function held() {
+  let release!: () => void;
+  const gate = new Promise<void>((done) => (release = done));
+  return { release, answer: () => gate.then(() => null) };
+}
+
 test("tasks and events are listed apart, and a task can be ticked off", async () => {
   render(App);
   await screen.findByText("Sign the excursion form");
@@ -111,13 +119,41 @@ test("a date can be skipped, and a whole series trashed, with one click", async 
   await waitFor(() => expect(rows()).toBe(0));
 });
 
+test("a reload that began before a deletion does not bring the item back", async () => {
+  render(App);
+  await screen.findByText("Sign the excursion form");
+  const stale = await api.commands.listTasks("2026-12-21", null, null, "all", 0, 500);
+  const gate = held();
+  const old = vi.spyOn(api.commands, "listTasks").mockImplementationOnce(async () => {
+    await gate.answer();
+    return stale;
+  });
+  // The deletion itself is still on its way while the old reload answers.
+  const deleting = held();
+  const slow = vi.spyOn(api.commands, "deleteTask").mockImplementation(deleting.answer);
+  try {
+    const first = load();
+    const cross = () => list("Tasks").queryByRole("button", { name: "Trash Sign the excursion form" });
+    await fireEvent.click(await waitFor(() => cross()!));
+    await waitFor(() => expect(cross()).toBeNull());
+    gate.release();
+    await first;
+    await new Promise((done) => setTimeout(done, 50));
+    expect(cross()).toBeNull();
+  } finally {
+    deleting.release();
+    slow.mockRestore();
+    old.mockRestore();
+  }
+});
+
 test("ticking, and skipping a date, show at once, before the backend has answered", async () => {
   render(App);
   await screen.findByRole("region", { name: "Events" });
-  const never = () => new Promise<null>(() => {});
+  const hold = held();
   const spies = [
-    vi.spyOn(api.commands, "setTaskDone").mockImplementation(never),
-    vi.spyOn(api.commands, "skipOccurrence").mockImplementation(never),
+    vi.spyOn(api.commands, "setTaskDone").mockImplementation(hold.answer),
+    vi.spyOn(api.commands, "skipOccurrence").mockImplementation(hold.answer),
   ];
   try {
     const box = await list("Tasks").findByRole("checkbox", { name: "Done: Sign the excursion form" });
@@ -131,6 +167,7 @@ test("ticking, and skipping a date, show at once, before the backend has answere
     await fireEvent.click(row.getByRole("button", { name: "skip" }));
     expect(rows()).toBe(before - 1);
   } finally {
+    hold.release();
     spies.forEach((spy) => spy.mockRestore());
   }
 });
@@ -246,11 +283,13 @@ test("what arrives while typing is merged, not overwritten", async () => {
 test("a trashed note leaves the list before the backend has answered", async () => {
   const { pane, open } = await notes();
   await open("Pack for Friday");
-  const slow = vi.spyOn(api.commands, "deleteNote").mockImplementation(() => new Promise(() => {}));
+  const hold = held();
+  const slow = vi.spyOn(api.commands, "deleteNote").mockImplementation(hold.answer);
   try {
     await fireEvent.click(pane.getByRole("button", { name: "Trash" }));
     expect(pane.queryByRole("button", { name: /Pack for Friday/ })).toBeNull();
   } finally {
+    hold.release();
     slow.mockRestore();
   }
 });
@@ -729,12 +768,14 @@ test("a deleted task is gone from the list before the backend has answered", asy
   await add.click("Add");
   await waitFor(() => expect(add.title().value).toBe(""));
   const lists = within(screen.getByRole("tabpanel", { name: "Tasks/Events" }));
-  const slow = vi.spyOn(api.commands, "deleteTask").mockReturnValue(new Promise(() => {}));
+  const hold = held();
+  const slow = vi.spyOn(api.commands, "deleteTask").mockImplementation(hold.answer);
   try {
     await fireEvent.click(await lists.findByRole("button", { name: "Trash Quick" }));
     expect(lists.queryByRole("button", { name: "Trash Quick" })).toBeNull();
     expect(slow).toHaveBeenCalledOnce();
   } finally {
+    hold.release();
     slow.mockRestore();
   }
 });
@@ -748,7 +789,8 @@ test("deleting for good twice in a row asks the backend once", async () => {
   const lists = within(screen.getByRole("tabpanel", { name: "Tasks/Events" }));
   await fireEvent.click(await lists.findByRole("button", { name: "Trash Twice" }));
   await fireEvent.click(pane.getByText(/Recently deleted/));
-  const slow = vi.spyOn(api.commands, "purgeItem").mockReturnValue(new Promise(() => {}));
+  const hold = held();
+  const slow = vi.spyOn(api.commands, "purgeItem").mockImplementation(hold.answer);
   try {
     const purge = await pane.findByRole("button", { name: /Delete .*Twice.* for good/ });
     await fireEvent.click(purge);
@@ -757,6 +799,7 @@ test("deleting for good twice in a row asks the backend once", async () => {
     await fireEvent.click(purge);
     expect(slow).toHaveBeenCalledOnce();
   } finally {
+    hold.release();
     slow.mockRestore();
   }
 });
