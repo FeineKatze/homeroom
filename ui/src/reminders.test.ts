@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { Item } from "./api";
-import { dueReminders } from "./reminders";
+import { dueReminders, nextReminderAt } from "./reminders";
 
 const at = (local: string) => new Date(local).getTime();
 
@@ -27,4 +27,11 @@ test("a custom reminder, and none for what is done", () => {
   const essay = event("2026-12-21", "d2@18:00");
   expect([due(essay, "2026-12-19T17:59"), due(essay, "2026-12-19T18:00")]).toEqual([false, true]);
   expect(due({ ...essay, done: true }, "2026-12-19T18:00")).toBe(false);
+});
+
+test("the next reminder is the earliest one still to come", () => {
+  const items = [event("2027-03-01T10:00"), event("2027-03-01T09:00"), event("2027-03-01T08:00", "off")];
+  expect(nextReminderAt(items, at("2027-03-01T07:00"))).toBe(at("2027-03-01T08:45"));
+  expect(nextReminderAt(items, at("2027-03-01T08:45"))).toBe(at("2027-03-01T09:45"));
+  expect(nextReminderAt(items, at("2027-03-01T09:45"))).toBeUndefined();
 });

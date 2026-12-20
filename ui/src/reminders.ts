@@ -37,6 +37,17 @@ export function dueReminders(items: Item[], now: number): Item[] {
   });
 }
 
+/** The first moment after `now` at which another reminder becomes due. */
+export function nextReminderAt(items: Item[], now: number): number | undefined {
+  let next: number | undefined;
+  for (const item of items) {
+    if (!item.when || item.done) continue;
+    const at = remindAt(item.when, item.remind);
+    if (at !== null && at > now && (next === undefined || at < next)) next = at;
+  }
+  return next;
+}
+
 const TOLD_KEY = "remindersTold";
 /** More than can be due at once; older ones are forgotten. */
 const TOLD_KEPT = 200;

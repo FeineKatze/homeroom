@@ -7,7 +7,7 @@
   import { details } from "../format";
   import { i18n } from "../i18n/index.svelte";
   import { notify } from "../platform/notify";
-  import { dueReminders, storeTold, toldStored } from "../reminders";
+  import { dueReminders, nextReminderAt, storeTold, toldStored } from "../reminders";
   import { app } from "../state.svelte";
 
   const key = (event: Item) => `${event.id}/${event.date}/${event.when?.utc_ms}`;
@@ -32,6 +32,16 @@
   $effect(() => {
     void [app.events, app.due];
     now = Date.now();
+  });
+
+  // Wake for the next one on time. The steady check below stays for a clock
+  // that jumped, as after the computer slept.
+  $effect(() => {
+    const next = app.reminders ? nextReminderAt([...app.due, ...app.events.items], now) : undefined;
+    if (next === undefined) return;
+    // A timer cannot wait longer than 24 days; the steady check covers the rest.
+    const timer = setTimeout(() => (now = Date.now()), Math.min(next - Date.now(), 60 * 60_000));
+    return () => clearTimeout(timer);
   });
 
   onMount(() => {
