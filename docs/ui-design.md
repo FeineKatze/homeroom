@@ -69,6 +69,9 @@ name stays at the top, above pairing.
 
 - "Keep running when closed" (PC only, off by default): closing hides the window and a
   tray icon (Open Homeroom, Quit) stays.
+- "Sync in the background" (Android only, off by default): a service keeps the app
+  syncing with its window closed, with a permanent notification (Stop button). When on,
+  Settings shows the battery advice and "Open app settings".
 - "Start at login" (PC only, off by default): the system starts it with `--hidden`;
   it stays hidden if "Keep running" is on and shows its window otherwise.
 

@@ -10,32 +10,30 @@ import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.IBinder
-import android.os.Process
+import android.os.Looper
 import androidx.core.app.NotificationCompat
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
-// Trial for background sync: keeps the process alive and shows in its
-// notification whether the sync core is still running.
+// Keeps the process, and so the sync core in it, alive while the app is closed.
+// Shown to the user as a permanent notification.
 class SyncService : Service() {
-  private external fun coreSeconds(): Long
-  private external fun devicesOnline(): Long
-  private external fun lastSync(): Long
-  private external fun lastChange(): Long
+  private external fun coreRunning(): Long
 
-  // Not the main thread: the notification goes on if that one hangs.
-  private val thread = HandlerThread("sync-status").apply { start() }
-  private val handler = Handler(thread.looper)
+  private val handler = Handler(Looper.getMainLooper())
   private var multicastLock: WifiManager.MulticastLock? = null
-  private val since = System.currentTimeMillis()
+  private var missing = 0
 
-  private val tick = object : Runnable {
+  // Without the core there is nothing to keep alive. That is a process that
+  // Android ended and the service restarted: until the app is opened again,
+  // stop rather than promise syncing that does not happen.
+  private val check = object : Runnable {
     override fun run() {
-      notifications().notify(ID, status())
-      handler.postDelayed(this, 5000)
+      missing = if (coreRunning() == 1L) 0 else missing + 1
+      if (missing >= 2) {
+        stopSelf()
+      } else {
+        handler.postDelayed(this, 30_000)
+      }
     }
   }
 
@@ -46,8 +44,8 @@ class SyncService : Service() {
     // Already loaded unless the system restarted only the service.
     System.loadLibrary("school_app_lib")
     if (Build.VERSION.SDK_INT >= 26) {
-      notifications().createNotificationChannel(
-        NotificationChannel(CHANNEL, "Background sync", NotificationManager.IMPORTANCE_LOW)
+      (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(
+        NotificationChannel(CHANNEL, SyncSettings.title(this), NotificationManager.IMPORTANCE_LOW)
       )
     }
     val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -59,52 +57,42 @@ class SyncService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == STOP) {
+      SyncSettings.apply(this, false, "", "", "")
       stopSelf()
       return START_NOT_STICKY
     }
+    val notification = notification()
     if (Build.VERSION.SDK_INT >= 29) {
-      startForeground(ID, status(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+      startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
     } else {
-      startForeground(ID, status())
+      startForeground(ID, notification)
     }
-    handler.removeCallbacks(tick)
-    handler.postDelayed(tick, 5000)
+    handler.removeCallbacks(check)
+    handler.postDelayed(check, 30_000)
     return START_STICKY
   }
 
   override fun onDestroy() {
-    handler.removeCallbacks(tick)
-    thread.quitSafely()
+    handler.removeCallbacks(check)
     multicastLock?.let { if (it.isHeld) it.release() }
     super.onDestroy()
   }
 
-  private fun notifications() = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-  private fun time(millis: Long) = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(millis))
-
-  private fun status(): android.app.Notification {
-    val seconds = coreSeconds()
-    val last = lastSync()
-    val changed = lastChange()
-    val core = if (seconds < 0) {
-      "Core NOT running"
-    } else {
-      "Core ran ${seconds}s, ${devicesOnline()} online, last sync " + (if (last > 0) time(last) else "never") +
-        ", data changed " + (if (changed > 0) time(changed) else "never")
-    }
-    val text = "$core\nProcess ${Process.myPid()}, service since ${time(since)}, shown ${time(System.currentTimeMillis())}"
+  private fun notification(): android.app.Notification {
     val stop = PendingIntent.getService(
       this, 0, Intent(this, SyncService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE
     )
+    val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
+      PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
+    }
     return NotificationCompat.Builder(this, CHANNEL)
       .setSmallIcon(android.R.drawable.stat_notify_sync)
-      .setContentTitle("Homeroom sync trial")
-      .setContentText(core)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+      .setContentTitle(SyncSettings.title(this))
+      .setContentText(SyncSettings.text(this))
+      .setContentIntent(open)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
-      .addAction(0, "Stop", stop)
+      .addAction(0, SyncSettings.stop(this), stop)
       .build()
   }
 
@@ -112,5 +100,42 @@ class SyncService : Service() {
     const val CHANNEL = "sync"
     const val ID = 7001
     const val STOP = "stop"
+  }
+}
+
+// The setting, and the words of the notification: written when the app tells
+// them, and read here without it.
+object SyncSettings {
+  private fun prefs(context: Context) =
+    context.getSharedPreferences("background_sync", Context.MODE_PRIVATE)
+
+  fun enabled(context: Context) = prefs(context).getBoolean("enabled", false)
+  fun title(context: Context) = prefs(context).getString("title", null) ?: "Homeroom is syncing"
+  fun text(context: Context) =
+    prefs(context).getString("text", null) ?: "Keeps your tasks up to date."
+  fun stop(context: Context) = prefs(context).getString("stop", null) ?: "Stop"
+
+  /** Changes the setting if `set` is given, starts or stops the service to match,
+   *  and returns the setting. Empty words stay as they were. */
+  fun apply(context: Context, set: Boolean?, title: String, text: String, stop: String): Boolean {
+    val editor = prefs(context).edit()
+    if (set != null) editor.putBoolean("enabled", set)
+    if (title.isNotEmpty()) editor.putString("title", title)
+    if (text.isNotEmpty()) editor.putString("text", text)
+    if (stop.isNotEmpty()) editor.putString("stop", stop)
+    editor.apply()
+    val on = enabled(context)
+    if (on) start(context) else context.stopService(Intent(context, SyncService::class.java))
+    return on
+  }
+
+  fun start(context: Context) {
+    if (!enabled(context)) return
+    val intent = Intent(context, SyncService::class.java)
+    try {
+      if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+    } catch (e: Exception) {
+      // Not allowed while the app is in the background; it starts with the app.
+    }
   }
 }

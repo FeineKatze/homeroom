@@ -12,6 +12,7 @@ import { mondayOf, week as untisWeek } from "./untis";
 import { addDays, appError, dateKey, occurrenceDays, parseWhen, when } from "./time";
 
 let startsAtLogin = false;
+let syncsInBackground = false;
 const CHANNELS = { core: "core-event", log: "log" };
 
 const listeners = new Map<string, Set<(payload: unknown) => void>>();
@@ -772,6 +773,14 @@ const handlers = {
   async autostart(set: boolean | null) {
     if (set !== null) startsAtLogin = set;
     return startsAtLogin;
+  },
+  async backgroundSync(set: boolean | null, title: string, text: string, stop: string) {
+    void [title, text, stop];
+    if (set !== null) syncsInBackground = set;
+    return syncsInBackground;
+  },
+  async openAppSettings() {
+    // There are no app settings.
   },
   async showWindow() {
     // There is no window to show.

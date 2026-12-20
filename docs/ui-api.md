@@ -196,6 +196,18 @@ Whether the app starts at login (with `--hidden`), after changing that if `set` 
 `null`. The system holds the setting; a result unlike `set` means it could not be
 changed. Always `false` on Android.
 
+#### `background_sync(set: boolean | null, title: string, text: string, stop: string) → boolean`
+
+Android: whether the app syncs in the background (a service with a permanent
+notification), after changing that if `set` is not `null`. `title`, `text` and `stop`
+are the words of the notification, kept on the phone as the service shows it without
+the UI. The UI calls it with `null` at every start. Always `false` on a computer.
+No errors.
+
+#### `open_app_settings() → null`
+
+Android: opens this app's page in the phone's settings (battery use). No errors.
+
 #### `show_window() → null`
 
 Shows the window. A start with `--hidden` has none until the UI calls this or keeps

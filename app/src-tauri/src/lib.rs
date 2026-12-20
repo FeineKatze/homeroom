@@ -7,10 +7,10 @@ use std::{
     sync::{Arc, Mutex, RwLock},
 };
 
+mod background;
 mod locale;
 #[cfg(desktop)]
 mod tray;
-mod trial;
 
 use schoolsync_core::{
     AppError, Change, ColorPreset, Device, DiscoveryMode, ErrorCode, Event, Item, ItemPage,
@@ -88,6 +88,8 @@ macro_rules! commands {
             notification_icon,
             autostart,
             show_window,
+            background::background_sync,
+            background::open_app_settings,
             startup_status,
             retry_startup,
         ]
@@ -1087,7 +1089,7 @@ fn setup(app: &mut tauri::App) {
         .map(|device| async_runtime::block_on(start(device, &log)));
     #[cfg(target_os = "android")]
     if let Ok(running) = &running {
-        trial::watch(running.clone());
+        background::watch(running.clone());
     }
     app.manage(AppState {
         running: RwLock::new(running),
@@ -1097,14 +1099,14 @@ fn setup(app: &mut tauri::App) {
 }
 
 /// Swiping the app away destroys its window, and Tauri would then end the
-/// process. It stays instead, so that a service can go on syncing, and gets a
-/// new window when the app is opened again.
+/// process. With background sync on it stays instead, so that the service can
+/// go on, and gets a new window when the app is opened again.
 #[cfg(target_os = "android")]
 fn stay_without_window(app: &AppHandle, event: tauri::RunEvent) {
     match event {
         tauri::RunEvent::ExitRequested {
             code: None, api, ..
-        } => api.prevent_exit(),
+        } if background::enabled() => api.prevent_exit(),
         tauri::RunEvent::ActivityRequested { activity_id, .. } => {
             let made = app.config().app.windows.first().map(|config| {
                 tauri::WebviewWindowBuilder::from_config(app, config)
@@ -1158,6 +1160,7 @@ pub fn run() {
     }
     builder
         .plugin(tauri_plugin_notification::init())
+        .plugin(background::init())
         .setup(|app| {
             setup(app);
             Ok(())

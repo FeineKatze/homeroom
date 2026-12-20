@@ -116,6 +116,15 @@ export const enUS = {
     hoursBefore: "hours before",
     minutesBefore: "minutes before",
   },
+  sync: {
+    setting: "Sync in the background",
+    explained: "Keeps syncing with your other devices while the app is closed. Shows a permanent notification and uses some battery.",
+    battery: "If it stops by itself, set Battery to “Unrestricted” in this app's settings.",
+    openSettings: "Open app settings",
+    title: "Homeroom is syncing",
+    text: "Keeps your tasks up to date.",
+    stop: "Stop",
+  },
   tray: {
     setting: "Keep running when closed",
     explained: "Closing the window leaves the app in the tray, still syncing and reminding.",

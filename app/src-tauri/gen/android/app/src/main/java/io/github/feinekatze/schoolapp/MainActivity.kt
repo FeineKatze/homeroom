@@ -1,7 +1,6 @@
 package io.github.feinekatze.schoolapp
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -27,9 +26,8 @@ class MainActivity : TauriActivity() {
       multicastLock = it
     }
     lock.acquire()
-    // Trial for background sync: from here, where starting it is always allowed.
-    val sync = Intent(this, SyncService::class.java)
-    if (Build.VERSION.SDK_INT >= 26) startForegroundService(sync) else startService(sync)
+    // Here starting it is always allowed.
+    SyncSettings.start(this)
   }
 
   override fun onPause() {

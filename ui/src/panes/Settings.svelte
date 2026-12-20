@@ -6,6 +6,7 @@
   import DebugLog from "../components/DebugLog.svelte";
   import Presets from "../components/Presets.svelte";
   import UntisSetup from "../components/UntisSetup.svelte";
+  import { backgroundSync, canSyncInBackground } from "../backgroundSync";
   import { applyKeepRunning, canKeepRunning, storeKeepRunning } from "../keepRunning";
   import { layout } from "../layout.svelte";
   import { allowNotifications, notify, type NotifyState } from "../platform/notify";
@@ -36,6 +37,17 @@
   let atLogin = $state(false);
   let loginFailed = $state(false);
   if (canKeepRunning()) void api.commands.autostart(null).then((on) => (atLogin = on));
+
+  let inBackground = $state(false);
+  let notificationsRefused = $state(false);
+  if (canSyncInBackground()) void backgroundSync(null).then((on) => (inBackground = on));
+
+  async function switchInBackground() {
+    const wanted = inBackground;
+    // The permanent notification is only seen if notifications are allowed.
+    notificationsRefused = wanted && (await allowNotifications()) !== "granted";
+    inBackground = await backgroundSync(wanted);
+  }
 
   async function switchAtLogin() {
     const wanted = atLogin;
@@ -139,6 +151,19 @@
     </label>
     <p class="muted">{i18n.t.tray.atLoginExplained}</p>
     {#if loginFailed}<p class="problem" role="alert">{i18n.t.tray.atLoginFailed}</p>{/if}
+  {/if}
+
+  {#if canSyncInBackground()}
+    <label>
+      <input type="checkbox" bind:checked={inBackground} onchange={switchInBackground} />
+      {i18n.t.sync.setting}
+    </label>
+    <p class="muted">{i18n.t.sync.explained}</p>
+    {#if notificationsRefused}<p class="problem" role="alert">{i18n.t.reminders.denied}</p>{/if}
+    {#if inBackground}
+      <p class="muted">{i18n.t.sync.battery}</p>
+      <button class="test" onclick={() => void api.commands.openAppSettings()}>{i18n.t.sync.openSettings}</button>
+    {/if}
   {/if}
 
   {@render group(i18n.t.settings.groups.calendar)}

@@ -118,6 +118,14 @@ export const commands = {
 	autostart: (set: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("autostart", { set }, options),
 	/** For a start with `--hidden` that is not going to stay in the tray. */
 	showWindow: (options?: InvokeOptions) => __TAURI_INVOKE<void>("show_window", undefined, options),
+	/**
+	 * Whether the app syncs in the background, after changing that if `set` is not
+	 * `None`. The strings are for the permanent notification. Always `false` on a
+	 * computer.
+	 */
+	backgroundSync: (set: boolean | null, title: string, text: string, stop: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("background_sync", { set, title, text, stop }, options),
+	/** Opens this app's page in the phone's settings, where the battery use is set. */
+	openAppSettings: (options?: InvokeOptions) => __TAURI_INVOKE<void>("open_app_settings", undefined, options),
 	/** Whether the app could open its data, and why not. */
 	startupStatus: (options?: InvokeOptions) => __TAURI_INVOKE<StartupStatus_Serialize>("startup_status", undefined, options),
 	/** Try again what failed at startup: opening the data, or networking. */

@@ -1458,3 +1458,36 @@ test("without the tray, a start at login shows the window", async () => {
     show.mockRestore();
   }
 });
+
+test("syncing in the background is offered on a phone with Android only", async () => {
+  const agent = vi.spyOn(navigator, "userAgent", "get");
+  const spy = vi.spyOn(api.commands, "backgroundSync");
+  const allow = vi.spyOn(notifier, "allowNotifications").mockResolvedValue("denied");
+  try {
+    render(App);
+    await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+    expect(screen.queryByRole("checkbox", { name: "Sync in the background" })).toBeNull();
+  } finally {
+    cleanup();
+  }
+  agent.mockReturnValue("Mozilla/5.0 (Linux; Android 15)");
+  try {
+    render(App);
+    await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+    const box = (await screen.findByRole("checkbox", { name: "Sync in the background" })) as HTMLInputElement;
+    await fireEvent.click(box);
+    await waitFor(() =>
+      expect(spy).toHaveBeenCalledWith(true, "Homeroom is syncing", "Keeps your tasks up to date.", "Stop"),
+    );
+    expect(await screen.findByText(/Notifications are not allowed/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open app settings" })).toBeTruthy();
+    await fireEvent.click(box);
+    await waitFor(() => expect(spy).toHaveBeenLastCalledWith(false, expect.any(String), expect.any(String), expect.any(String)));
+  } finally {
+    cleanup();
+    await api.commands.backgroundSync(false, "", "", "");
+    agent.mockRestore();
+    spy.mockRestore();
+    allow.mockRestore();
+  }
+});
