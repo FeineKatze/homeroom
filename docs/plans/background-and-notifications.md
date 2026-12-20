@@ -115,7 +115,8 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
      often ignore `~/.config/autostart`, and then need a line of their own.
 5. Android background sync: foreground service as a setting, with the notification
    and battery-optimization advice shown in Settings.
-   - **Plan (2026-12-20, not approved yet):** (a) a trial: does the Rust side survive a
+   - **Plan (2026-12-20); (a) is built and on trial** (`SyncService.kt`, `trial.rs`,
+     both temporary; started whenever the app comes to the front): (a) a trial: does the Rust side survive a
      foreground service with the app swiped away; (b) start the core without the web
      view (keystore included), run by a `connectedDevice` service (Android 15 limits
      `dataSync` to 6 h a day), with multicast lock and a permanent notification;

@@ -10,6 +10,7 @@ use std::{
 mod locale;
 #[cfg(desktop)]
 mod tray;
+mod trial;
 
 use schoolsync_core::{
     AppError, Change, ColorPreset, Device, DiscoveryMode, ErrorCode, Event, Item, ItemPage,
@@ -1084,6 +1085,10 @@ fn setup(app: &mut tauri::App) {
     let log: Arc<Mutex<VecDeque<LogLine>>> = Default::default();
     let running = open_device(app.handle(), log.clone())
         .map(|device| async_runtime::block_on(start(device, &log)));
+    #[cfg(target_os = "android")]
+    if let Ok(running) = &running {
+        trial::watch(running.clone());
+    }
     app.manage(AppState {
         running: RwLock::new(running),
         retrying: Default::default(),
