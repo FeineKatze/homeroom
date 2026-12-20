@@ -96,7 +96,9 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
 3. **(built 2026-12-20)** Scheduled reminders on Android
    (`ui/src/alarms.ts`), so they ring with the app closed.
    - Owner's A54: rings with the app closed, done ones stay quiet. It was 77 s late
-     without an exact-alarm permission. Exact alarms are not decided yet.
+     without an exact-alarm permission. The owner chose automatic exact alarms
+     (manifest: `USE_EXACT_ALARM`, and `SCHEDULE_EXACT_ALARM` up to Android 12);
+     not yet tried on the phone.
    - Known limit: a change from another device reaches the schedule only once the app
      has run and synced (step 5 fixes that).
 4. Desktop tray: icon, menu (open, quit), close-to-tray setting, autostart setting.
