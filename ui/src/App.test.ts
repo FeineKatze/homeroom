@@ -1328,3 +1328,19 @@ test("weeks are dragged in on a phone, and a PC's mouse drag does nothing", asyn
     }
   }
 });
+
+test("a week the school does not show says so inside the grid, with Try again", async () => {
+  await api.commands.connectUntis("my-school.webuntis.com", "my-school", "anna", "secret");
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "WebUntis" }));
+  const pane = within(await screen.findByRole("tabpanel", { name: "WebUntis" }));
+  await pane.findByRole("button", { name: /Monday, 08:00/ }, { timeout: 3000 });
+  // Long enough for the neighbors to be fetched, so that the next failure is this one.
+  await new Promise((r) => setTimeout(r, 1200));
+  controls.failNext("untisWeek", "untis_not_allowed");
+  await fireEvent.click(pane.getByRole("button", { name: "Previous week" }));
+  await fireEvent.click(pane.getByRole("button", { name: "Previous week" }));
+  expect(await pane.findByText("View restricted", {}, { timeout: 3000 })).toBeTruthy();
+  expect(pane.getByRole("button", { name: "Try again" })).toBeTruthy();
+  expect(pane.getByText("08:00")).toBeTruthy(); // the grid stays
+});

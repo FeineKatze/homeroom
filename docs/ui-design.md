@@ -171,7 +171,9 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   (phone) or two (PC) side by side, are behind a narrow strip with their number. Tap
   or click opens all details (sheet on the phone). On a phone the weeks are dragged sideways with the finger, as the
   calendar's months are; on a PC only the arrows change the week, and dragging the mouse
-  selects a card's text. On a
+  selects a card's text. A week the school does not show, or that could not be fetched,
+  says so with "Try again" over the empty day columns, so nothing above the grid moves;
+  when there are saved lessons, it is a strip below them. On a
   weekend the coming week is shown first. The saved week appears at once; a week
   older than five minutes is asked for again, then the weeks next to it. A replaced
   teacher or room is marked green, a dropped one struck through (such a lesson counts

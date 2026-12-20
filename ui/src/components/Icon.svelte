@@ -9,6 +9,7 @@
     devices: "M17 9V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h11M10 16v3M7 19h6M16 9h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z",
     plus: "M12 5v14M5 12h14",
     back: "M15 5l-7 7 7 7",
+    lock: "M7 11h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 11V8a4 4 0 0 1 8 0v3M12 15v1",
   };
 
   let { name, size = "1.5em" }: { name: keyof typeof paths; size?: string } = $props();

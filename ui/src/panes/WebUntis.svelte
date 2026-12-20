@@ -5,6 +5,7 @@
   import { untrack } from "svelte";
 
   import { api, toAppError, type Lesson, type Named, type TimeUnit, type WeekTable } from "../api";
+  import Icon from "../components/Icon.svelte";
   import LessonDetails from "../components/LessonDetails.svelte";
   import { i18n } from "../i18n/index.svelte";
   import { layout } from "../layout.svelte";
@@ -19,6 +20,8 @@
     table?: WeekTable;
     stale?: boolean;
     problem?: string;
+    /** The school does not show this week, as opposed to something broken. */
+    restricted?: boolean;
     loading?: boolean;
   }
 
@@ -63,7 +66,7 @@
       if (asked !== login) return;
       const { code, message } = toAppError(error);
       const reason = (i18n.t.errors as Partial<Record<string, string>>)[code] ?? message;
-      weeks.set(key, { table: weeks.get(key)?.table, problem: reason });
+      weeks.set(key, { table: weeks.get(key)?.table, problem: reason, restricted: code === "untis_not_allowed" });
     }
   }
 
@@ -198,7 +201,8 @@
 {/snippet}
 
 {#snippet days(first: string, grid: TimeUnit[])}
-  {@const shown = weeks.get(keyOf(first, wholeClass))?.table}
+  {@const loaded = weeks.get(keyOf(first, wholeClass))}
+  {@const shown = loaded?.table}
   {#each shown?.days ?? emptyDays(first) as day (day.date)}
     {@const slots = placeDay(day.lessons, grid, max)}
     <div class="day" class:today={day.date === today}>
@@ -242,6 +246,24 @@
       </div>
     </div>
   {/each}
+  <!-- Over the grid, not above it: nothing moves when a week cannot be had.
+       With lessons to show, only a strip at the bottom. -->
+  {#if loaded?.problem || loaded?.stale}
+    <div class="cover" class:strip={!!shown}>
+      <div class="message">
+        {#if loaded.problem}
+          {#if !shown}
+            <Icon name="lock" size="2.5em" />
+            <strong>{loaded.restricted ? t.restricted : t.failed}</strong>
+          {/if}
+          <p role="alert">{loaded.restricted ? t.restrictedText : loaded.problem}</p>
+        {:else if shown}
+          <p role="status">{t.stale(new Date(shown.fetched_at).toLocaleString(i18n.id, { dateStyle: "medium", timeStyle: "short" }))}</p>
+        {/if}
+        <button onclick={() => load(first, true)}>{i18n.t.app.tryAgain}</button>
+      </div>
+    </div>
+  {/if}
 {/snippet}
 
 {#if !app.untis}
@@ -269,13 +291,9 @@
       </div>
     {/if}
 
-    {#if week?.stale && table}
-      <p class="note" role="status">{t.stale(new Date(table.fetched_at).toLocaleString(i18n.id, { dateStyle: "medium", timeStyle: "short" }))}</p>
-    {/if}
-    {#if week?.problem}
+    <!-- Without any week there is no grid to put this into. -->
+    {#if !shape && week?.problem}
       <p class="note problem" role="alert">{week.problem}</p>
-    {/if}
-    {#if week?.problem || week?.stale}
       <button class="retry" onclick={() => load(monday, true)}>{i18n.t.app.tryAgain}</button>
     {/if}
 
@@ -379,6 +397,35 @@
     background: var(--color-success);
     color: var(--color-on-accent);
   }
+  /* Below the days' names. */
+  .cover {
+    position: absolute;
+    inset: calc(2.75rem + var(--space-2)) 0 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-radius: var(--radius-2);
+    background: var(--color-surface);
+    text-align: center;
+  }
+  .message {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    font-size: 1rem;
+  }
+  .message p {
+    margin: 0;
+  }
+  .message strong {
+    font-size: 1.3em;
+  }
+  .cover.strip {
+    inset: auto 0 0;
+    border: 1px solid var(--color-accent);
+  }
   .note {
     margin: 0 0 var(--space-2);
   }
@@ -409,6 +456,7 @@
     transition: transform 0.2s ease-out;
   }
   .days {
+    position: relative;
     flex: 0 0 100%;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
