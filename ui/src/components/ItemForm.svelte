@@ -99,6 +99,8 @@
   const allDay = $derived(!fields.time.trim());
   /** Nothing without a date can be reminded of. */
   const dated = $derived(!!fields.date.trim());
+  /** Only something with a time has a start to notify at. */
+  const showStart = $derived(dated && !allDay && !oneDate);
   const customReminder = $derived(!oneDate && dated && fields.remind.choice === "custom");
   const known = ["", "FREQ=DAILY", "FREQ=WEEKLY", "FREQ=MONTHLY", "FREQ=YEARLY"];
 
@@ -246,19 +248,21 @@
     <p class="muted">{i18n.t.form.ruleFrom(showDate(target.item.date))}</p>
   {/if}
 
-  {#if dated && !allDay && !oneDate}
+  {#snippet atStart()}
     <label class="start">
       <input type="checkbox" bind:checked={fields.remind.atStart} disabled={!ready} />
       {i18n.t.remind.atStart}
     </label>
-  {/if}
+  {/snippet}
 
-  {#if !layout.phone && customReminder}
+  {#if !layout.phone && (showStart || customReminder)}
     <!-- Ends where the reminder menu below it ends. -->
     <div class="custom" class:editing={target}>
-      <ReminderFields bind:reminder={fields.remind} {allDay} />
+      {#if showStart}{@render atStart()}{/if}
+      {#if customReminder}<ReminderFields bind:reminder={fields.remind} {allDay} />{/if}
     </div>
   {/if}
+  {#if layout.phone && showStart}{@render atStart()}{/if}
 
   <div class="row">
     <div class="color"><ColorPicker color={fields.color} preset={fields.preset} align="left" onpick={pick} /></div>
@@ -351,7 +355,17 @@
     align-items: center;
     gap: var(--space-2);
   }
+  .start input {
+    flex: none;
+    margin: 0;
+    width: 19px;
+    height: 19px;
+  }
   .custom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
     padding-right: calc(5rem + var(--space-2));
   }
   .custom.editing {
