@@ -49,6 +49,9 @@ raise the data format version), where imported entries live, how to pick a file.
 
 ### Background runners + notifications
 
+**Begun (2026-12-20):** system notifications while the app is open are built. Next:
+scheduled reminders on Android.
+
 Research, decisions and steps: [plans/background-and-notifications.md](plans/background-and-notifications.md).
 Reminders ringing with the app closed comes first; background sync (an Android
 foreground service, the desktop tray) after. Adding a plugin needs asking first.

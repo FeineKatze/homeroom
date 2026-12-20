@@ -60,6 +60,9 @@ The list below is what was open before; the answers above settle 1–4.
 
 ## Notes from building step 2
 
+The app also sets a timer for the next reminder (`nextReminderAt`), as the 20 second
+check alone made them up to 20 seconds late.
+
 The official plugin was added (owner confirmed). It schedules on mobile only, so a PC
 can notify only while the app runs. The existing "Reminders" switch covers the system
 notifications too. What was sent is remembered on the device, so a restart does not
@@ -81,11 +84,23 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
 ## Steps
 
 1. Decide 1–4. Ask before adding any dependency.
-2. **(done 2026-12-20, not yet tried on the devices)** Notifications on desktop and Android with the app running (`notify.ts`): permission
+2. **(done 2026-12-20; owner: test and due notifications work on PC and phone, Linux,
+   Windows and Android builds run)** Notifications on desktop and Android with the app running (`notify.ts`): permission
    prompt, a test button in Settings, the existing reminder logic
    (`ui/src/reminders.ts`) calling it instead of only showing in-app.
-3. Scheduled reminders on Android (the next N days, rebuilt on every change and at
-   start), so they ring with the app closed.
+3. **(next)** Scheduled reminders on Android (the next N days, rebuilt on every change
+   and at start), so they ring with the app closed.
+   - A pure function lists what to schedule (id, time, title, text) from the due items;
+     the plugin's scheduled list is reconciled with it on every load. Finished or
+     deleted items are cancelled, switching Reminders off cancels everything.
+   - `Reminders.svelte` must then not send these a second time while the app is open.
+   - Notification ids are 32-bit numbers: derive them from item id and date.
+   - Then check punctuality on the phone (called "step 4" in chat): without the exact
+     alarm permission Android may be minutes late. Look at the merged manifest; if the
+     app needs a way to the "Alarms & reminders" system setting, tell the owner the
+     options before adding code or dependencies.
+   - Known limit: a change from another device reaches the schedule only once the app
+     has run and synced (step 5 fixes that).
 4. Desktop tray: icon, menu (open, quit), close-to-tray setting, autostart setting.
 5. Android background sync: foreground service as a setting, with the notification
    and battery-optimization advice shown in Settings.
