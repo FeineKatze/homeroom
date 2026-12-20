@@ -127,7 +127,8 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
      process being killed (then the service restarts without the core), battery use.
      Consequences: no headless start is needed while the process lives; reminders must
      be planned in Rust, because the web view is gone (step c).
-   - **(built 2026-12-20, not yet tried)** The real service replaces the trial:
+   - **(built 2026-12-20; owner: switch, notification, swipe away, Stop and app settings
+     work)** The real service replaces the trial:
      `SyncService.kt`, `SyncPlugin.kt` (Tauri plugin of the app, registered in
      `background.rs`), setting kept on the phone (SharedPreferences), the process stays
      alive after a swipe only while it is on. A restarted service without the core stops
