@@ -779,6 +779,10 @@ const handlers = {
     if (set !== null) syncsInBackground = set;
     return syncsInBackground;
   },
+  async setReminderOptions(on: boolean, dateFormat: string) {
+    void [on, dateFormat];
+    return null;
+  },
   async openAppSettings() {
     // There are no app settings.
   },

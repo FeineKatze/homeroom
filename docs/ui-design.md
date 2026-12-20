@@ -200,6 +200,8 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
 - Reminders also go out as system notifications (`platform/notify.ts`, the Tauri
   notification plugin). Switching them on asks for permission; Settings says when it
   was refused, and has "Send test notification".
-- On Android the coming reminders (the next 60 days, the 100 soonest) are also handed
-  to the system, so they ring with the app closed (`alarms.ts`). The list is updated on
-  every change while the app is open; done, deleted and switched off are cancelled.
+- On Android the core plans the reminders (the next 60 days, the 100 soonest) and hands
+  them to the phone's exact alarms, so they ring with the app closed
+  (`core/src/reminders.rs`, `ReminderAlarms.kt`). It plans again after every change of
+  the data, also a synced one, and the app only shows the bar then. The text of the
+  notification is the date and time. Done, deleted and switched off are cancelled.

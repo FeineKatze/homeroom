@@ -1,17 +1,10 @@
 // Notifications of the system, through Tauri's notification plugin. In a plain
 // browser (the mock) there are none; reminders then only show inside the app.
-// Only Android can be told to show one later, with the app closed.
+// On Android the core rings the reminders, also with the app closed
+// (`ReminderAlarms.kt`); this is for the others, and for the test button.
 
-import {
-  cancel,
-  isPermissionGranted,
-  requestPermission,
-  Schedule,
-  sendNotification,
-} from "@tauri-apps/plugin-notification";
-import { invoke } from "@tauri-apps/api/core";
+import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 
-import type { AlarmSystem } from "../alarms";
 import { api } from "../api";
 
 export type NotifyState = "granted" | "denied" | "unavailable";
@@ -41,17 +34,3 @@ export async function notify(title: string, body: string): Promise<void> {
     console.error("notifications:", error);
   }
 }
-
-export const alarmSystem: AlarmSystem = {
-  ready: async () => supported() && navigator.userAgent.includes("Android") && (await isPermissionGranted()),
-  async set(alarms) {
-    const notifications = alarms.map(({ id, title, body, at }) => {
-      const one = { id, title, body, autoCancel: true, schedule: Schedule.at(new Date(at), false, true) };
-      // The plugin saves this field for after a restart of the phone but never
-      // fills it itself (2.8.1). Its own "send with a schedule" saves nothing.
-      return { ...one, sourceJson: JSON.stringify(one) };
-    });
-    await invoke("plugin:notification|batch", { notifications });
-  },
-  cancel,
-};

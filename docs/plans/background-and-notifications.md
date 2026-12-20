@@ -141,10 +141,10 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
      2. **(built 2026-12-20, not compiled or tried; nothing calls it until step 3)** Kotlin: own alarms (`AlarmManager`, exact) with a receiver that shows the
         notification, a restore after a restart of the phone, and the list kept in
         SharedPreferences. Replaces the plugin's scheduling and its `sourceJson` workaround.
-     3. Glue: Rust plans at start, after every change of the data (own or synced,
+     3. **(built 2026-12-20, not tried)** Glue: Rust plans at start, after every change of the data (own or synced,
         collected for a second) and at midnight; the "Reminders" setting is also kept in
         the core's settings, so no UI is needed.
-     4. UI: on Android the app no longer sends system notifications itself (`alarms.ts`
+     4. **(built with 3)** UI: on Android the app no longer sends system notifications itself (`alarms.ts`
         goes); the bar inside the app stays. PC unchanged.
      5. Tests on the phone: close the app, change on the PC, it rings. Restart in the
         restart session.

@@ -19,6 +19,7 @@ import { i18n } from "./i18n/index.svelte";
 import { MAX_REMIND_DAYS } from "./itemForm";
 import { backgroundSync, canSyncInBackground } from "./backgroundSync";
 import { applyKeepRunning, keepRunningStored } from "./keepRunning";
+import { sendReminderOptions } from "./reminderOptions";
 import { remindersStored } from "./reminders";
 
 /** How far ahead the event list looks. */
@@ -272,6 +273,7 @@ export function start(): () => void {
       // Without a tray this time the choice is kept for the next start.
       // The notification's words may have changed; the phone starts the service.
       if (canSyncInBackground()) void backgroundSync(null);
+      sendReminderOptions(app.reminders);
       void (async () => {
         if (app.keepRunning) app.keepRunning = await applyKeepRunning(true);
         // A start at login is hidden; without the tray it must not stay so.

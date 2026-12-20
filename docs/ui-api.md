@@ -204,6 +204,12 @@ are the words of the notification, kept on the phone as the service shows it wit
 the UI. The UI calls it with `null` at every start. Always `false` on a computer.
 No errors.
 
+#### `set_reminder_options(on: boolean, date_format: string) → null`
+
+Tells the core whether this device reminds and how dates are written (a date format of
+the settings), so that on Android it can ring reminders without the UI. The UI sends it
+at every start and when either changes; only Android needs it. Errors: startup failed.
+
 #### `open_app_settings() → null`
 
 Android: opens this app's page in the phone's settings (battery use). No errors.

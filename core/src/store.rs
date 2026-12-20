@@ -37,6 +37,8 @@ pub struct Settings {
     pub discovery: DiscoveryMode,
     /// WebUntis, if set up. The password is in the keystore.
     pub untis: Option<crate::untis::UntisConfig>,
+    /// Reminders that ring without the UI (Android).
+    pub reminders: crate::reminders::ReminderSettings,
 }
 
 impl Default for Settings {
@@ -46,6 +48,7 @@ impl Default for Settings {
             port: DEFAULT_PORT,
             discovery: DiscoveryMode::Auto,
             untis: None,
+            reminders: Default::default(),
         }
     }
 }

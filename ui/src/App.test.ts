@@ -1496,3 +1496,22 @@ test("syncing in the background is offered on a phone with Android only", async 
     allow.mockRestore();
   }
 });
+
+test("on Android the core is told whether to remind and how dates are written", async () => {
+  const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 15)");
+  const spy = vi.spyOn(api.commands, "setReminderOptions");
+  const allow = vi.spyOn(notifier, "allowNotifications").mockResolvedValue("granted");
+  try {
+    chooseReminders(false);
+    render(App);
+    await waitFor(() => expect(spy).toHaveBeenCalledWith(false, "system"));
+    await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+    await fireEvent.click(screen.getByRole("checkbox", { name: "Reminders" }));
+    await waitFor(() => expect(spy).toHaveBeenLastCalledWith(true, "system"));
+  } finally {
+    chooseReminders(false);
+    agent.mockRestore();
+    spy.mockRestore();
+    allow.mockRestore();
+  }
+});

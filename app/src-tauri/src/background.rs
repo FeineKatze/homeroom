@@ -110,6 +110,28 @@ pub async fn background_sync(
     }
 }
 
+/// Ask the Kotlin side to do something. Fails away from Android.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn plugin_call(
+    app: &AppHandle,
+    command: &str,
+    args: impl serde::Serialize,
+) -> anyhow::Result<()> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        app.state::<SyncHandle>()
+            .0
+            .run_mobile_plugin::<()>(command, args)
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, command, args);
+        Err(anyhow::anyhow!("only Android has alarms"))
+    }
+}
+
 /// Opens this app's page in the phone's settings, where the battery use is set.
 #[tauri::command]
 pub async fn open_app_settings(app: AppHandle) {

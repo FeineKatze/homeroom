@@ -9,6 +9,7 @@ use std::{
 
 mod background;
 mod locale;
+mod reminders;
 #[cfg(desktop)]
 mod tray;
 
@@ -90,6 +91,7 @@ macro_rules! commands {
             show_window,
             background::background_sync,
             background::open_app_settings,
+            set_reminder_options,
             startup_status,
             retry_startup,
         ]
@@ -428,6 +430,26 @@ fn autostart(app: AppHandle, set: Option<bool>) -> bool {
         let _ = (app, set);
         false
     }
+}
+
+/// Tell the core whether this device reminds and how dates are written, which
+/// it needs to ring reminders without the UI (Android).
+#[tauri::command]
+fn set_reminder_options(
+    state: State<'_, AppState>,
+    on: bool,
+    date_format: String,
+) -> Result<(), AppError> {
+    let running = state.running()?;
+    running
+        .device
+        .update_settings(|s| {
+            s.reminders.on = on;
+            s.reminders.date_format = date_format;
+        })
+        .map_err(text)?;
+    reminders::WAKE.notify_one();
+    Ok(())
 }
 
 /// For a start with `--hidden` that is not going to stay in the tray.
@@ -1090,6 +1112,7 @@ fn setup(app: &mut tauri::App) {
     #[cfg(target_os = "android")]
     if let Ok(running) = &running {
         background::watch(running.clone());
+        reminders::start(app.handle().clone(), running.device.clone(), log.clone());
     }
     app.manage(AppState {
         running: RwLock::new(running),

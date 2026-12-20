@@ -10,6 +10,7 @@
   import { applyKeepRunning, canKeepRunning, storeKeepRunning } from "../keepRunning";
   import { layout } from "../layout.svelte";
   import { allowNotifications, notify, type NotifyState } from "../platform/notify";
+  import { sendReminderOptions } from "../reminderOptions";
   import { storeReminders } from "../reminders";
   import { chooseStartTab, PC_START_TABS, PHONE_START_TABS, startingTab } from "../startTab.svelte";
   import { chooseSelector, SELECTORS, timeSelector, type Selector } from "../timeSelector.svelte";
@@ -24,6 +25,7 @@
 
   async function switchReminders() {
     storeReminders(app.reminders);
+    sendReminderOptions(app.reminders);
     notifications = app.reminders ? await allowNotifications() : undefined;
   }
 
@@ -129,7 +131,10 @@
   </label>
   <label>
     {i18n.t.settings.dateFormat}
-    <select value={i18n.dates} onchange={(e) => chooseDateFormat(e.currentTarget.value as DateFormat)}>
+    <select value={i18n.dates} onchange={(e) => {
+        chooseDateFormat(e.currentTarget.value as DateFormat);
+        sendReminderOptions(app.reminders);
+      }}>
       {#each DATE_FORMATS as format (format)}
         <option value={format}>{format === "system" ? i18n.t.settings.followSystem : format}</option>
       {/each}

@@ -8,10 +8,10 @@
 use std::collections::HashSet;
 
 use anyhow::Result;
-use jiff::{Span, Timestamp, tz::TimeZone};
+use jiff::{Span, Timestamp, civil::Date, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 
-use crate::{Item, When};
+use crate::{Device, Item, PageRequest, TaskStatus, When, query::MAX_PAGE, time};
 
 const MINUTE: i64 = 60_000;
 const DAY: i64 = 24 * 60 * MINUTE;
@@ -155,6 +155,54 @@ pub fn when_text(when: &When, pattern: &str, tz: &TimeZone) -> String {
     }
 }
 
+/// How far ahead reminders are looked for, in days.
+pub const LOOK_AHEAD_DAYS: i64 = 60;
+
+/// The reminder settings of this device, with what the planner remembers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReminderSettings {
+    /// Whether this device reminds.
+    pub on: bool,
+    /// How dates are written in the notification (a date format of the settings).
+    pub date_format: String,
+    plan: PlannerState,
+}
+
+fn shifted(date: &str, days: i64) -> Result<String> {
+    let date: Date = date.parse()?;
+    Ok(date.checked_add(Span::new().days(days))?.to_string())
+}
+
+fn all_pages(mut page: impl FnMut(PageRequest) -> Result<crate::ItemPage>) -> Result<Vec<Item>> {
+    let mut items = Vec::new();
+    loop {
+        let offset = u32::try_from(items.len())?;
+        let got = page(PageRequest {
+            offset,
+            limit: MAX_PAGE,
+        })?;
+        let empty = got.items.is_empty();
+        items.extend(got.items);
+        if empty || items.len() >= got.total as usize {
+            return Ok(items);
+        }
+    }
+}
+
+/// The open tasks and the events the next days, as the app lists them.
+pub fn upcoming_items(device: &Device) -> Result<Vec<Item>> {
+    let today = time::today();
+    let (from, to) = (shifted(&today, -1)?, shifted(&today, LOOK_AHEAD_DAYS)?);
+    let mut items =
+        all_pages(|page| device.list_tasks(&today, Some((&from, &to)), TaskStatus::Open, page))?;
+    let events_to = shifted(&today, LOOK_AHEAD_DAYS)?;
+    items.extend(all_pages(|page| {
+        device.list_events(&today, &events_to, page)
+    })?);
+    Ok(items)
+}
+
 /// A reminder as the system is told it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Alarm {
@@ -219,6 +267,36 @@ impl Planner {
 
     pub fn state(&self) -> &PlannerState {
         &self.state
+    }
+
+    /// A planner with what the device remembered of the last one.
+    pub fn for_device(device: &Device) -> Self {
+        Self::new(device.settings().reminders.plan)
+    }
+
+    /// [`Planner::sync`] for the items of `device`, as its settings say, and
+    /// remember the result there. With reminders off nothing is wanted.
+    pub fn sync_device(&mut self, device: &Device, sink: &mut dyn AlarmSink) -> Result<()> {
+        let settings = device.settings().reminders;
+        let tz = TimeZone::system();
+        let items = if settings.on {
+            upcoming_items(device)?
+        } else {
+            Vec::new()
+        };
+        let body = |item: &Item| {
+            item.when
+                .as_ref()
+                .map(|when| when_text(when, &settings.date_format, &tz))
+                .unwrap_or_default()
+        };
+        let now = Timestamp::now().as_millisecond();
+        self.sync(&items, now, &tz, &body, sink)?;
+        if settings.plan != *self.state() {
+            let plan = self.state().clone();
+            device.update_settings(|s| s.reminders.plan = plan)?;
+        }
+        Ok(())
     }
 
     /// Whether the system was told to ring this one at `at`.
@@ -615,5 +693,56 @@ mod tests {
             serde_json::from_str::<PlannerState>(&json).unwrap(),
             *planner.state()
         );
+    }
+
+    #[test]
+    fn a_device_is_planned_from_its_own_items_and_settings() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let device = Device::open(dir.path(), "test").unwrap();
+        let tomorrow = shifted(&time::today(), 1).unwrap();
+        device
+            .add_event(crate::NewEvent {
+                title: "Exam",
+                start: When::parse(&format!("{tomorrow}T10:00"), None).unwrap(),
+                end: None,
+                rrule: None,
+                color: None,
+                description: None,
+                preset: None,
+            })
+            .unwrap();
+        let mut sink = Fake::default();
+        // Off: nothing is wanted.
+        let mut planner = Planner::for_device(&device);
+        planner.sync_device(&device, &mut sink).unwrap();
+        assert!(sink.set.is_empty());
+
+        device
+            .update_settings(|s| {
+                s.reminders.on = true;
+                s.reminders.date_format = "DD.MM.YYYY".into();
+            })
+            .unwrap();
+        planner.sync_device(&device, &mut sink).unwrap();
+        assert_eq!(sink.set.len(), 1);
+        let alarm = sink.set[0][0].clone();
+        assert_eq!(alarm.title, "Exam");
+        let day = tomorrow.split('-').rev().collect::<Vec<_>>().join(".");
+        assert_eq!(alarm.body, format!("{day}, 10:00"));
+
+        // What it remembers is on the device: a new start does not set it again
+        // before it must, but does once, as every start does.
+        let mut restarted = Planner::for_device(&device);
+        assert!(restarted.handed(
+            &reminder_key(&upcoming_items(&device).unwrap()[0]),
+            alarm.at
+        ));
+        restarted.sync_device(&device, &mut sink).unwrap();
+        assert_eq!(sink.set.len(), 2);
+
+        // Switched off again: the coming one is cancelled.
+        device.update_settings(|s| s.reminders.on = false).unwrap();
+        restarted.sync_device(&device, &mut sink).unwrap();
+        assert_eq!(sink.cancelled, vec![vec![alarm.id]]);
     }
 }
