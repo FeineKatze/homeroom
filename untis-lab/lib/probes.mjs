@@ -144,3 +144,40 @@ export async function extras(week) {
   await call("logout");
   return { ok: true, note: notes.join("\n      ") };
 }
+
+/** Which teacher entries come without a full name, and can it be had elsewhere?
+    Looks at the given week and the next, one's own and the class's. */
+export async function teachers(week) {
+  if (!hasLogin()) return { ok: false, note: "no login set (see .env.example)" };
+  const s = new Session();
+  const call = (method, params = {}) =>
+    s.request(`/WebUntis/jsonrpc.do?school=${school}`, { method: "POST", json: { id: "1", method, params, jsonrpc: "2.0" } });
+  const auth = await call("authenticate", { user: config.user, password: config.password, client: "untis-lab" });
+  if (auth.data?.error) return { ok: false, note: `login refused: ${auth.data.error.code} ${auth.data.error.message}` };
+  const { personType, personId, klasseId } = auth.data.result;
+  const list = await call("getTeachers");
+  const notes = [`getTeachers: ${list.data?.error ? `${list.data.error.code} ${list.data.error.message}` : `${list.data.result.length} teachers`}`];
+  const entries = [];
+  for (const [who, element] of [["mine", { id: personId, type: personType }], ["class", { id: klasseId, type: 1 }]]) {
+    const r = await call("getTimetable", {
+      options: {
+        element,
+        startDate: Number(compact(week)),
+        endDate: Number(compact(plusDays(week, 11))),
+        teacherFields: ["id", "name", "longname"],
+      },
+    });
+    for (const lesson of r.data?.result ?? []) for (const te of lesson.te ?? []) entries.push({ who, lesson, te });
+  }
+  await call("logout");
+  const full = new Set(entries.filter((e) => e.te.longname).map((e) => e.te.name));
+  const odd = entries.filter((e) => !e.te.longname || e.te.orgid !== undefined);
+  notes.push(`${entries.length} teacher entries, ${odd.length} replaced or without a full name`);
+  for (const { who, lesson, te } of odd) {
+    notes.push(
+      `${who} ${lesson.date} ${lesson.startTime} code=${lesson.code ?? "-"} id=${te.id} name=${te.name} ` +
+        `longname=${te.longname ? "yes" : "no"} org=${te.orgname ?? "-"} full name elsewhere=${full.has(te.name) ? "yes" : "no"}`,
+    );
+  }
+  return { ok: true, note: notes.join("\n      ") };
+}

@@ -4,6 +4,7 @@
 //   node probe.mjs                     all of them, for this week
 //   node probe.mjs reach               only what needs no login
 //   node probe.mjs jsonrpc rest        some of them
+//   node probe.mjs teachers            which teachers come without a full name
 //   node probe.mjs --week 2026-09-21   another week (any day in it)
 import { config } from "./lib/config.mjs";
 import { monday } from "./lib/dates.mjs";
