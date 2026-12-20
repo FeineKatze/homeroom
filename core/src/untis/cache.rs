@@ -11,8 +11,8 @@ use super::model::WeekTable;
 use crate::store::write_private;
 use crate::vault::Vault;
 
-/// More than a term; older weeks are dropped.
-const KEEP: usize = 16;
+/// More than a term, of both timetables; older weeks are dropped.
+const KEEP: usize = 32;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Cache {
@@ -30,12 +30,19 @@ impl Cache {
         }
     }
 
-    pub fn get(&self, week_start: &str) -> Option<&WeekTable> {
-        self.weeks.get(week_start)
+    /// The class's weeks are kept beside one's own.
+    fn key(week_start: &str, whole_class: bool) -> String {
+        let of = if whole_class { " class" } else { "" };
+        format!("{week_start}{of}")
     }
 
-    pub fn put(&mut self, table: WeekTable) {
-        self.weeks.insert(table.week_start.clone(), table);
+    pub fn get(&self, week_start: &str, whole_class: bool) -> Option<&WeekTable> {
+        self.weeks.get(&Self::key(week_start, whole_class))
+    }
+
+    pub fn put(&mut self, table: WeekTable, whole_class: bool) {
+        let key = Self::key(&table.week_start, whole_class);
+        self.weeks.insert(key, table);
         // The Mondays sort as text; keep the newest.
         while self.weeks.len() > KEEP {
             self.weeks.pop_first();

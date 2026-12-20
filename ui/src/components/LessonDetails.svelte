@@ -12,13 +12,21 @@
 
   const t = $derived(i18n.t.untis);
   const full = (list: Named[]) => list.map((n) => n.long_name || n.name).join(", ");
+  /** With what was there before, if it changed. */
+  const people = (list: Named[], key: "name" | "long_name") =>
+    list
+      .map((n) => {
+        if (!n.instead_of) return n[key] || n.name;
+        return n.name === "---" ? t.wasDropped(n.instead_of) : t.insteadOf(n[key] || n.name, n.instead_of);
+      })
+      .join(", ");
   const title = (lesson: Lesson) => full(lesson.subjects) || lesson.activity || t.lesson;
   const rows = (lesson: Lesson) =>
     [
       [t.time, `${when}, ${lesson.start}–${lesson.end}`],
       [t.status, lesson.status === "regular" ? "" : t[lesson.status]],
-      [t.teacher, full(lesson.teachers)],
-      [t.room, lesson.rooms.map((r) => r.name).join(", ")],
+      [t.teacher, people(lesson.teachers, "long_name")],
+      [t.room, people(lesson.rooms, "name")],
       [t.classes, lesson.classes.map((c) => c.name).join(", ")],
       [t.activity, lesson.activity],
       [t.substitution, lesson.substitution],

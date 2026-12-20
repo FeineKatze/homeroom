@@ -4,7 +4,7 @@
   import { SvelteMap } from "svelte/reactivity";
   import { untrack } from "svelte";
 
-  import { api, toAppError, type Lesson, type WeekTable } from "../api";
+  import { api, toAppError, type Lesson, type Named, type WeekTable } from "../api";
   import LessonDetails from "../components/LessonDetails.svelte";
   import { i18n } from "../i18n/index.svelte";
   import { layout } from "../layout.svelte";
@@ -29,29 +29,41 @@
 
   const weeks = new SvelteMap<string, Loaded>();
   let monday = $state(currentMonday());
+  /** All of the class's lessons instead of one's own. */
+  let wholeClass = $state(false);
+  /** Known once a week with a class in it was seen. */
+  let className = $state("");
+  const keyOf = (day: string, whole: boolean) => `${day}/${whole}`;
   let selected = $state<{ lessons: Lesson[]; when: string }>();
 
   async function load(day: string, force = false) {
-    const known = weeks.get(day);
+    const scope = wholeClass;
+    const key = keyOf(day, scope);
+    const known = weeks.get(key);
     if (known?.loading) return;
     const age = known?.table ? Date.now() - known.table.fetched_at : Infinity;
     if (!force && !known?.stale && !known?.problem && age < FRESH) return;
     const asked = login;
-    weeks.set(day, { ...known, loading: true });
+    weeks.set(key, { ...known, loading: true });
     try {
       let table = known?.table;
       if (!table) {
-        table = (await api.commands.untisCachedWeek(day)) ?? undefined;
+        table = (await api.commands.untisCachedWeek(day, scope)) ?? undefined;
         if (asked !== login) return;
-        if (table) weeks.set(day, { table, loading: true });
+        if (table) {
+          weeks.set(key, { table, loading: true });
+          className = table.class_name || className;
+        }
       }
-      const fetched = await api.commands.untisWeek(day);
-      if (asked === login) weeks.set(day, { table: fetched.table, stale: fetched.stale });
+      const fetched = await api.commands.untisWeek(day, scope);
+      if (asked !== login) return;
+      weeks.set(key, { table: fetched.table, stale: fetched.stale });
+      className = fetched.table.class_name || className;
     } catch (error) {
       if (asked !== login) return;
       const { code, message } = toAppError(error);
       const reason = (i18n.t.errors as Partial<Record<string, string>>)[code] ?? message;
-      weeks.set(day, { table: weeks.get(day)?.table, problem: reason });
+      weeks.set(key, { table: weeks.get(key)?.table, problem: reason });
     }
   }
 
@@ -60,6 +72,8 @@
     void login;
     untrack(() => {
       weeks.clear();
+      wholeClass = false;
+      className = "";
       selected = undefined;
     });
   });
@@ -71,16 +85,17 @@
       return;
     }
     const day = monday;
+    const key = keyOf(monday, wholeClass);
     untrack(() => {
       void load(day).then(() => {
-        if (day !== monday || weeks.get(day)?.problem || weeks.get(day)?.stale) return;
+        if (key !== keyOf(monday, wholeClass) || weeks.get(key)?.problem || weeks.get(key)?.stale) return;
         void load(shiftDay(day, 7));
         void load(shiftDay(day, -7));
       });
     });
   });
 
-  const week = $derived(weeks.get(monday));
+  const week = $derived(weeks.get(keyOf(monday, wholeClass)));
   const table = $derived(week?.table);
   const today = new Date().toLocaleDateString("sv");
 
@@ -102,18 +117,37 @@
   const max = $derived(layout.phone ? 1 : 2);
   const longDay = (day: string) => date(day, { weekday: "long", day: "numeric", month: "long" });
 
+  /** A dropped teacher or room is sent as `---`: show who or what it was. */
+  const dropped = (n: Named) => n.name === "---";
+  const spoken = (n: Named, what: string) =>
+    !n.instead_of ? n.name : dropped(n) ? t.dropped(what, n.instead_of) : t.replaced(n.name, n.instead_of);
+
+  function choose(whole: boolean) {
+    wholeClass = whole;
+    selected = undefined;
+  }
+
   const subject = (lesson: Lesson) => lesson.subjects.map((s) => s.name).join(", ") || lesson.activity || lesson.text;
   const label = (lesson: Lesson, day: string) =>
     [
       date(day, { weekday: "long" }),
       `${lesson.start}–${lesson.end}`,
       lesson.subjects.map((s) => s.long_name || s.name).join(", ") || lesson.activity,
-      lesson.rooms.map((r) => r.name).join(", "),
+      lesson.rooms.map((r) => spoken(r, t.room)).join(", "),
+      ...lesson.teachers.filter((x) => x.instead_of).map((x) => spoken(x, t.teacher)),
       lesson.status === "regular" ? "" : t[lesson.status],
     ]
       .filter(Boolean)
       .join(", ");
 </script>
+
+{#snippet names(list: Named[])}
+  {#each list as n, i (i)}
+    {i ? ", " : ""}{#if !n.instead_of}{n.name}{:else if dropped(n)}<s class="changed">{n.instead_of}</s>{:else}<span
+        class="changed">{n.name}</span
+      >{/if}
+  {/each}
+{/snippet}
 
 {#if !app.untis}
   <div class="not-set-up">
@@ -132,6 +166,13 @@
         {i18n.t.calendar.today}
       </button>
     </header>
+
+    {#if className}
+      <div class="scope" role="group" aria-label={t.timetable}>
+        <button aria-pressed={!wholeClass} onclick={() => choose(false)}>{t.mine}</button>
+        <button aria-pressed={wholeClass} onclick={() => choose(true)}>{className}</button>
+      </div>
+    {/if}
 
     {#if week?.stale && table}
       <p class="note" role="status">{t.stale(new Date(table.fetched_at).toLocaleString(i18n.id, { dateStyle: "medium", timeStyle: "short" }))}</p>
@@ -187,9 +228,9 @@
                   aria-label={label(p.lesson, day.date)}
                   onclick={() => (selected = { lessons: [p.lesson], when: longDay(day.date) })}
                 >
-                  <strong>{p.lesson.teachers.map((x) => x.name).join(", ")}</strong>
+                  <strong>{@render names(p.lesson.teachers)}</strong>
                   <span>{subject(p.lesson)}</span>
-                  <span>{p.lesson.rooms.map((r) => r.name).join(", ")}</span>
+                  <span>{@render names(p.lesson.rooms)}</span>
                 </button>
               {/each}
               {#each slots.folded as f, i (i)}
@@ -251,6 +292,26 @@
     font-size: 1rem;
     white-space: nowrap;
     text-align: center;
+  }
+  .scope {
+    display: flex;
+    gap: var(--space-1);
+    margin-bottom: var(--space-2);
+  }
+  .scope button {
+    flex: 1;
+    max-width: 10rem;
+  }
+  .scope [aria-pressed="true"] {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+  .changed {
+    padding-inline: 2px;
+    border-radius: 3px;
+    background: var(--color-success);
+    color: var(--color-on-accent);
   }
   .note {
     margin: 0 0 var(--space-2);

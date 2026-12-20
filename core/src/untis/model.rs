@@ -57,6 +57,10 @@ pub struct Named {
     pub id: u32,
     pub name: String,
     pub long_name: String,
+    /// The short name of the teacher or room this one stands in for; empty if
+    /// nothing was changed. A dropped teacher is named `---`.
+    #[serde(default)]
+    pub instead_of: String,
 }
 
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -134,6 +138,10 @@ pub struct WeekTable {
     pub status_colors: StatusColors,
     /// Unix milliseconds; when WebUntis was asked.
     pub fetched_at: u64,
+    /// The student's class (`11 X`), whose timetable can be asked for too;
+    /// empty if there is none or it is not known.
+    #[serde(default)]
+    pub class_name: String,
 }
 
 /// Who WebUntis says we are, after logging in.
@@ -143,6 +151,9 @@ pub struct Identity {
     /// 5 is a student, 2 a teacher.
     pub person_type: u32,
     pub person_id: u32,
+    /// 0 if there is no class of one's own.
+    #[serde(default)]
+    pub class_id: u32,
 }
 
 /// A subject of the school, with its colors.

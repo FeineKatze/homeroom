@@ -136,7 +136,7 @@ test("WebUntis: set up, a week as Monday to Friday, offline shows the saved week
   controls.reset();
   controls.latency(0);
   expect(await commands.getUntis()).toBeNull();
-  await expect(commands.untisWeek("2026-12-16")).rejects.toMatchObject({
+  await expect(commands.untisWeek("2026-12-16", false)).rejects.toMatchObject({
     code: "untis_not_set_up",
   });
   await expect(
@@ -162,9 +162,9 @@ test("WebUntis: set up, a week as Monday to Friday, offline shows the saved week
     school: "my-school",
     user: "anna",
   });
-  expect(await commands.untisCachedWeek("2026-12-16")).toBeNull();
+  expect(await commands.untisCachedWeek("2026-12-16", false)).toBeNull();
 
-  const fresh = await commands.untisWeek("2026-12-16"); // a Wednesday
+  const fresh = await commands.untisWeek("2026-12-16", false); // a Wednesday
   expect(fresh.stale).toBe(false);
   expect(fresh.table.days.map((d) => d.date)).toEqual([
     "2026-12-14",
@@ -173,19 +173,19 @@ test("WebUntis: set up, a week as Monday to Friday, offline shows the saved week
     "2026-12-17",
     "2026-12-18",
   ]);
-  expect((await commands.untisCachedWeek("2026-12-18"))?.week_start).toBe(
+  expect((await commands.untisCachedWeek("2026-12-18", false))?.week_start).toBe(
     "2026-12-14",
   );
 
   controls.untisOffline(true);
-  expect((await commands.untisWeek("2026-12-14")).stale).toBe(true);
-  await expect(commands.untisWeek("2026-12-21")).rejects.toMatchObject({
+  expect((await commands.untisWeek("2026-12-14", false)).stale).toBe(true);
+  await expect(commands.untisWeek("2026-12-21", false)).rejects.toMatchObject({
     code: "untis_unavailable",
   });
 
   await commands.disconnectUntis();
   expect(await commands.getUntis()).toBeNull();
-  expect(await commands.untisCachedWeek("2026-12-14")).toBeNull();
+  expect(await commands.untisCachedWeek("2026-12-14", false)).toBeNull();
   controls.reset();
   controls.latency(0);
 });

@@ -912,28 +912,28 @@ const handlers = {
     if (password === "wrong") throw appError("untis_login_failed", "WebUntis refused the user name or password");
     state.untis = { config: { server: server.trim(), school: school.trim(), user: user.trim() }, password };
     state.untisCache.clear();
-    return { person_type: 5, person_id: 3514 };
+    return { person_type: 5, person_id: 3514, class_id: 1171 };
   },
   async disconnectUntis() {
     state.untis = null;
     state.untisCache.clear();
     return null;
   },
-  async untisCachedWeek(day: string) {
-    return state.untisCache.get(mondayOf(day)) ?? null;
+  async untisCachedWeek(day: string, wholeClass = false) {
+    return state.untisCache.get(mondayOf(day) + wholeClass) ?? null;
   },
-  async untisWeek(day: string) {
+  async untisWeek(day: string, wholeClass = false) {
     if (!state.untis) throw appError("untis_not_set_up", "WebUntis is not set up");
     const monday = mondayOf(day);
     if (state.untisOffline) {
-      const saved = state.untisCache.get(monday);
+      const saved = state.untisCache.get(monday + wholeClass);
       if (!saved) throw appError("untis_unavailable", "cannot reach WebUntis: connection refused");
       return { table: saved, stale: true };
     }
     await sleep(300);
     if (state.untis.password === "expired") throw appError("untis_login_failed", "WebUntis refused the user name or password");
-    const table = untisWeek(monday);
-    state.untisCache.set(monday, table);
+    const table = untisWeek(monday, wholeClass);
+    state.untisCache.set(monday + wholeClass, table);
     return { table, stale: false };
   },
   async addAddress(peerId: string, address: string) {

@@ -16,6 +16,8 @@ use crate::vault::Vault;
 struct Fake {
     answers: Arc<Mutex<HashMap<String, VecDeque<Answer>>>>,
     calls: Arc<Mutex<Vec<Call>>>,
+    /// Whose timetables were asked for.
+    elements: Arc<Mutex<Vec<Value>>>,
 }
 
 type Answer = Result<String, String>;
@@ -57,6 +59,10 @@ impl Transport for Fake {
     fn post(&self, url: &str, cookie: Option<&str>, body: &str) -> Result<String> {
         let body: Value = serde_json::from_str(body)?;
         let method = body["method"].as_str().unwrap().to_string();
+        if method == "getTimetable" {
+            let element = body["params"]["options"]["element"].clone();
+            self.elements.lock().unwrap().push(element);
+        }
         self.calls.lock().unwrap().push((
             method.clone(),
             url.to_string(),
@@ -181,7 +187,8 @@ fn connecting_logs_in_with_the_school_in_the_address() {
         identity,
         Identity {
             person_type: 5,
-            person_id: 3514
+            person_id: 3514,
+            class_id: 1171
         }
     );
     let calls = fake.calls.lock().unwrap();
@@ -247,7 +254,7 @@ fn a_week_has_five_days_with_colors_and_status() {
             lesson(20261217, 945, 1030, 15, Some("irregular")),
         ],
     );
-    let table = client(&fake).week("2026-12-16").unwrap(); // a Wednesday
+    let table = client(&fake).week("2026-12-16", false).unwrap(); // a Wednesday
     assert_eq!(table.week_start, "2026-12-14");
     let dates: Vec<_> = table.days.iter().map(|d| d.date.as_str()).collect();
     assert_eq!(
@@ -299,7 +306,7 @@ fn a_week_has_five_days_with_colors_and_status() {
 fn the_request_asks_for_the_persons_own_week() {
     let fake = Fake::default();
     school(&fake, vec![]);
-    client(&fake).week("2026-12-14").unwrap();
+    client(&fake).week("2026-12-14", false).unwrap();
     let calls = fake.calls.lock().unwrap();
     let (_, _, cookie) = calls.iter().find(|c| c.0 == "getTimetable").unwrap();
     assert_eq!(cookie.as_deref(), Some("JSESSIONID=ABC123"));
@@ -324,7 +331,7 @@ fn a_double_period_is_one_lesson_but_different_ones_are_not_merged() {
             lesson(20261216, 850, 935, 15, Some("cancelled")),
         ],
     );
-    let table = client(&fake).week("2026-12-14").unwrap();
+    let table = client(&fake).week("2026-12-14", false).unwrap();
     let times = |d: usize| {
         table.days[d]
             .lessons
@@ -381,7 +388,7 @@ fn a_date_the_school_does_not_allow_is_its_own_error() {
     school(&fake, vec![]);
     fake.answers.lock().unwrap().remove("getTimetable");
     fake.error("getTimetable", -7004, "no allowed date");
-    let error = client(&fake).week("2025-01-06").unwrap_err();
+    let error = client(&fake).week("2025-01-06", false).unwrap_err();
     assert_eq!(code_of(&error), ErrorCode::UntisNotAllowed);
 }
 
@@ -390,8 +397,8 @@ fn the_fixed_data_is_fetched_once() {
     let fake = Fake::default();
     school(&fake, vec![]);
     let untis = client(&fake);
-    untis.week("2026-12-14").unwrap();
-    untis.week("2026-12-21").unwrap();
+    untis.week("2026-12-14", false).unwrap();
+    untis.week("2026-12-21", false).unwrap();
     let methods = fake.methods();
     for once in [
         "authenticate",
@@ -468,6 +475,7 @@ fn table(week_start: &str) -> WeekTable {
             irregular: colors,
         },
         fetched_at: 1,
+        class_name: String::new(),
     }
 }
 
@@ -481,13 +489,13 @@ fn the_cache_is_encrypted_and_keeps_the_newest_weeks() {
     assert!(
         cache::Cache::load(&path, &vault)
             .unwrap()
-            .get("2026-12-14")
+            .get("2026-12-14", false)
             .is_none()
     );
 
     let mut cache = cache::Cache::default();
-    for week in 0..20 {
-        cache.put(table(&format!("2026-{:02}-01", week + 1)));
+    for week in 0..40 {
+        cache.put(table(&format!("2026-{:02}-01", week + 1)), false);
     }
     cache.save(&path, &vault).unwrap();
 
@@ -499,10 +507,10 @@ fn the_cache_is_encrypted_and_keeps_the_newest_weeks() {
 
     let loaded = cache::Cache::load(&path, &vault).unwrap();
     assert!(
-        loaded.get("2026-01-01").is_none(),
+        loaded.get("2026-01-01", false).is_none(),
         "the oldest were dropped"
     );
-    assert_eq!(loaded.get("2026-20-01").unwrap().fetched_at, 1);
+    assert_eq!(loaded.get("2026-40-01", false).unwrap().fetched_at, 1);
 
     // Another key cannot read it: the caller deletes the file and fetches again.
     let other_dir = tempfile::tempdir().unwrap();
@@ -518,7 +526,7 @@ fn the_cache_is_encrypted_and_keeps_the_newest_weeks() {
     assert!(
         cache::Cache::load(&path, &vault)
             .unwrap()
-            .get("2026-20-01")
+            .get("2026-20-01", false)
             .is_none()
     );
 }
@@ -582,7 +590,7 @@ fn set_up_once_then_it_works_after_a_restart() {
     let first = device(dir.path(), Some(&keystore), &fake);
     assert_eq!(first.untis_config(), None);
     assert_eq!(
-        code_of(&first.untis_week("2026-12-14").unwrap_err()),
+        code_of(&first.untis_week("2026-12-14", false).unwrap_err()),
         ErrorCode::UntisNotSetUp
     );
     first.untis_connect(config(), "secret").unwrap();
@@ -592,7 +600,7 @@ fn set_up_once_then_it_works_after_a_restart() {
     // A new run: the password comes from the keystore.
     let second = device(dir.path(), Some(&keystore), &fake);
     assert_eq!(second.untis_config().unwrap().school, "my-school");
-    let week = second.untis_week("2026-12-16").unwrap();
+    let week = second.untis_week("2026-12-16", false).unwrap();
     assert!(!week.stale);
     assert_eq!(week.table.days[0].lessons.len(), 1);
 }
@@ -605,7 +613,7 @@ fn the_password_is_nowhere_in_the_files() {
     school(&fake, vec![]);
     let device = device(dir.path(), Some(&keystore), &fake);
     device.untis_connect(config(), "hunter2hunter2").unwrap();
-    device.untis_week("2026-12-14").unwrap();
+    device.untis_week("2026-12-14", false).unwrap();
     for entry in std::fs::read_dir(dir.path()).unwrap() {
         let bytes = std::fs::read(entry.unwrap().path()).unwrap_or_default();
         assert!(!bytes.windows(14).any(|w| w == b"hunter2hunter2"));
@@ -655,23 +663,26 @@ fn offline_the_last_fetch_is_shown_as_stale() {
     device.untis_connect(config(), "secret").unwrap();
 
     assert_eq!(
-        device.untis_cached_week("2026-12-14").unwrap(),
+        device.untis_cached_week("2026-12-14", false).unwrap(),
         None,
         "never fetched"
     );
-    let fresh = device.untis_week("2026-12-14").unwrap();
+    let fresh = device.untis_week("2026-12-14", false).unwrap();
     assert!(!fresh.stale);
     assert_eq!(
-        device.untis_cached_week("2026-12-17").unwrap().unwrap(),
+        device
+            .untis_cached_week("2026-12-17", false)
+            .unwrap()
+            .unwrap(),
         fresh.table
     );
 
     gone(&fake, "getTimetable");
-    let offline = device.untis_week("2026-12-14").unwrap();
+    let offline = device.untis_week("2026-12-14", false).unwrap();
     assert!(offline.stale);
     assert_eq!(offline.table, fresh.table);
     // A week never fetched has nothing to fall back on.
-    let error = device.untis_week("2026-12-21").unwrap_err();
+    let error = device.untis_week("2026-12-21", false).unwrap_err();
     assert_eq!(code_of(&error), ErrorCode::UntisUnavailable);
 }
 
@@ -683,7 +694,7 @@ fn a_login_that_stopped_working_is_not_hidden_by_the_cache() {
     school(&fake, vec![]);
     let first = device(dir.path(), Some(&keystore), &fake);
     first.untis_connect(config(), "secret").unwrap();
-    first.untis_week("2026-12-14").unwrap();
+    first.untis_week("2026-12-14", false).unwrap();
     drop(first);
 
     // The password was changed at school.
@@ -691,10 +702,15 @@ fn a_login_that_stopped_working_is_not_hidden_by_the_cache() {
     fake.answers.lock().unwrap().remove("authenticate");
     fake.error("authenticate", -8504, "bad credentials");
     let second = device(dir.path(), Some(&keystore), &fake);
-    let error = second.untis_week("2026-12-14").unwrap_err();
+    let error = second.untis_week("2026-12-14", false).unwrap_err();
     assert_eq!(code_of(&error), ErrorCode::UntisLoginFailed);
     // The old weeks can still be looked at.
-    assert!(second.untis_cached_week("2026-12-14").unwrap().is_some());
+    assert!(
+        second
+            .untis_cached_week("2026-12-14", false)
+            .unwrap()
+            .is_some()
+    );
 }
 
 #[test]
@@ -705,7 +721,7 @@ fn disconnecting_forgets_everything() {
     school(&fake, vec![]);
     let device = device(dir.path(), Some(&keystore), &fake);
     device.untis_connect(config(), "secret").unwrap();
-    device.untis_week("2026-12-14").unwrap();
+    device.untis_week("2026-12-14", false).unwrap();
     assert!(dir.path().join("untis.cache").exists());
 
     device.untis_disconnect().unwrap();
@@ -716,7 +732,7 @@ fn disconnecting_forgets_everything() {
     );
     assert!(!dir.path().join("untis.cache").exists());
     assert_eq!(
-        code_of(&device.untis_week("2026-12-14").unwrap_err()),
+        code_of(&device.untis_week("2026-12-14", false).unwrap_err()),
         ErrorCode::UntisNotSetUp
     );
     assert!(fake.methods().contains(&"logout".to_string()));
@@ -731,7 +747,7 @@ fn another_account_does_not_inherit_the_old_weeks() {
     school(&fake, vec![]);
     let device = device(dir.path(), Some(&keystore), &fake);
     device.untis_connect(config(), "secret").unwrap();
-    device.untis_week("2026-12-14").unwrap();
+    device.untis_week("2026-12-14", false).unwrap();
     device
         .untis_connect(
             UntisConfig {
@@ -741,5 +757,39 @@ fn another_account_does_not_inherit_the_old_weeks() {
             "other",
         )
         .unwrap();
-    assert_eq!(device.untis_cached_week("2026-12-14").unwrap(), None);
+    assert_eq!(device.untis_cached_week("2026-12-14", false).unwrap(), None);
+}
+
+#[test]
+fn a_swapped_teacher_or_room_is_a_change_and_keeps_the_old_name() {
+    let fake = Fake::default();
+    let mut dropped = lesson(20261215, 800, 845, 15, None);
+    dropped["te"] =
+        json!([{ "id": 0, "name": "---", "longname": "", "orgid": 149, "orgname": "Mi" }]);
+    school(&fake, vec![dropped]);
+
+    let table = client(&fake).week("2026-12-14", false).unwrap();
+    let lesson = &table.days[1].lessons[0];
+    assert_eq!(lesson.status, LessonStatus::Irregular);
+    assert_eq!(lesson.teachers[0].name, "---");
+    assert_eq!(lesson.teachers[0].instead_of, "Mi");
+    assert_eq!(lesson.rooms[0].instead_of, "");
+    assert_eq!(table.class_name, "11 X");
+}
+
+#[test]
+fn the_class_timetable_is_asked_for_by_the_class_and_kept_apart() {
+    let fake = Fake::default();
+    school(&fake, vec![lesson(20261215, 800, 845, 15, None)]);
+    client(&fake).week("2026-12-14", true).unwrap();
+    assert_eq!(
+        fake.elements.lock().unwrap()[0],
+        json!({ "id": 1171, "type": 1 })
+    );
+
+    let mut cache = cache::Cache::default();
+    let mine = client(&fake).week("2026-12-14", false).unwrap();
+    cache.put(mine, true);
+    assert!(cache.get("2026-12-14", true).is_some());
+    assert!(cache.get("2026-12-14", false).is_none());
 }

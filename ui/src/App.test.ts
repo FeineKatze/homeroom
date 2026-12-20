@@ -1220,7 +1220,7 @@ test("without the network the saved week is shown with when it was fetched", asy
     "anna",
     "secret",
   );
-  await api.commands.untisWeek(currentMonday());
+  await api.commands.untisWeek(currentMonday(), false);
   controls.untisOffline(true);
   render(App);
   await fireEvent.click(await screen.findByRole("tab", { name: "WebUntis" }));
@@ -1234,4 +1234,46 @@ test("without the network the saved week is shown with when it was fetched", asy
   expect(
     screen.getByRole("button", { name: /Monday, 08:00.*Physik/ }),
   ).toBeTruthy();
+});
+
+test("swapped names are marked, and the class's timetable can be shown", async () => {
+  await api.commands.connectUntis(
+    "my-school.webuntis.com",
+    "my-school",
+    "anna",
+    "secret",
+  );
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "WebUntis" }));
+  const pane = within(
+    await screen.findByRole("tabpanel", { name: "WebUntis" }),
+  );
+
+  const changed = await pane.findByRole(
+    "button",
+    { name: /Teacher Dn dropped/ },
+    { timeout: 3000 },
+  );
+  expect(changed.querySelector("s")?.textContent).toBe("Dn");
+  expect(
+    pane.getByRole("button", { name: /D103 instead of D101/ }),
+  ).toBeTruthy();
+  await fireEvent.click(changed);
+  expect(
+    within(screen.getByRole("dialog")).getByText("Lr (dropped)"),
+  ).toBeTruthy();
+  await fireEvent.keyDown(window, { key: "Escape" });
+
+  const mine = pane.getAllByRole("button", { name: /Monday/ }).length;
+  await fireEvent.click(pane.getByRole("button", { name: "11 X" }));
+  await waitFor(
+    () =>
+      expect(
+        pane.getAllByRole("button", { name: /Monday|more/ }).length,
+      ).toBeGreaterThan(mine),
+    { timeout: 3000 },
+  );
+  expect(
+    pane.getByRole("button", { name: "11 X" }).getAttribute("aria-pressed"),
+  ).toBe("true");
 });

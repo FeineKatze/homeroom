@@ -171,4 +171,7 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   (phone) or two (PC) side by side, are behind a narrow strip with their number. Tap
   or click opens all details (sheet on the phone). Swiping changes the week. On a
   weekend the coming week is shown first. The saved week appears at once; a week
-  older than five minutes is asked for again, then the weeks next to it.
+  older than five minutes is asked for again, then the weeks next to it. A replaced
+  teacher or room is marked green, a dropped one struck through (such a lesson counts
+  as changed). "Mine" and the class's name switch between one's own lessons and all of
+  the class's; it starts on one's own.

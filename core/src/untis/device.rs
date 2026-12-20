@@ -132,23 +132,23 @@ impl Device {
     }
 
     /// The week as it was fetched last, with no network. `None` if never.
-    pub fn untis_cached_week(&self, day: &str) -> Result<Option<WeekTable>> {
+    pub fn untis_cached_week(&self, day: &str, whole_class: bool) -> Result<Option<WeekTable>> {
         let monday = monday_of(day)?.to_string();
         let _reading = self.untis.cache.lock().unwrap();
-        Ok(self.untis_load_cache().get(&monday).cloned())
+        Ok(self.untis_load_cache().get(&monday, whole_class).cloned())
     }
 
     /// The week from WebUntis (and kept for offline). If WebUntis cannot be
     /// reached, the cached week, marked `stale`, if there is one.
     ///
     /// Blocks while it talks to the network.
-    pub fn untis_week(&self, day: &str) -> Result<UntisWeek> {
+    pub fn untis_week(&self, day: &str, whole_class: bool) -> Result<UntisWeek> {
         let client = self.untis_client()?;
-        match client.week(day) {
+        match client.week(day, whole_class) {
             Ok(table) => {
                 let _writing = self.untis.cache.lock().unwrap();
                 let mut cache = self.untis_load_cache();
-                cache.put(table.clone());
+                cache.put(table.clone(), whole_class);
                 if let Err(e) = cache.save(&self.untis_cache_path(), &self.vault) {
                     tracing::warn!("saving the WebUntis cache: {e:#}");
                 }
@@ -158,7 +158,7 @@ impl Device {
                 })
             }
             Err(e) if code_of(&e) == ErrorCode::UntisUnavailable => {
-                match self.untis_cached_week(day)? {
+                match self.untis_cached_week(day, whole_class)? {
                     Some(table) => Ok(UntisWeek { table, stale: true }),
                     None => Err(e),
                 }

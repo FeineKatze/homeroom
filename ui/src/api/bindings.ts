@@ -73,16 +73,16 @@ export const commands = {
 	 * Log in to check the settings; if that works, keep them and the password.
 	 * Talks to the network, so it can take a while.
 	 */
-	connectUntis: (server: string, school: string, user: string, password: string, options?: InvokeOptions) => __TAURI_INVOKE<Identity>("connect_untis", { server, school, user, password }, options),
+	connectUntis: (server: string, school: string, user: string, password: string, options?: InvokeOptions) => __TAURI_INVOKE<Identity_Serialize>("connect_untis", { server, school, user, password }, options),
 	/** Forget the WebUntis settings, the password and the saved weeks. */
 	disconnectUntis: (options?: InvokeOptions) => __TAURI_INVOKE<null>("disconnect_untis", undefined, options),
 	/** The week with `day` as it was fetched last; no network. `null` if never. */
-	untisCachedWeek: (day: string, options?: InvokeOptions) => __TAURI_INVOKE<WeekTable_Serialize | null>("untis_cached_week", { day }, options),
+	untisCachedWeek: (day: string, wholeClass: boolean, options?: InvokeOptions) => __TAURI_INVOKE<WeekTable_Serialize | null>("untis_cached_week", { day, wholeClass }, options),
 	/**
 	 * The week with `day` (`YYYY-MM-DD`), Monday to Friday. Falls back to the saved
 	 * week, marked `stale`, if WebUntis cannot be reached.
 	 */
-	untisWeek: (day: string, options?: InvokeOptions) => __TAURI_INVOKE<UntisWeek_Serialize>("untis_week", { day }, options),
+	untisWeek: (day: string, wholeClass: boolean, options?: InvokeOptions) => __TAURI_INVOKE<UntisWeek_Serialize>("untis_week", { day, wholeClass }, options),
 	addAddress: (peerId: string, address: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_address", { peerId, address }, options),
 	removeAddress: (peerId: string, address: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_address", { peerId, address }, options),
 	removePeer: (peerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_peer", { peerId }, options),
@@ -227,10 +227,24 @@ this_device: boolean } |
 { type: "peers_changed" } | { type: "info"; message: string } | { type: "error"; code: ErrorCode; message: string };
 
 /**  Who WebUntis says we are, after logging in. */
-export type Identity = {
+export type Identity = Identity_Serialize | Identity_Deserialize;
+
+/**  Who WebUntis says we are, after logging in. */
+export type Identity_Deserialize = {
 	/**  5 is a student, 2 a teacher. */
 	person_type: number,
 	person_id: number,
+	/**  0 if there is no class of one's own. */
+	class_id?: number,
+};
+
+/**  Who WebUntis says we are, after logging in. */
+export type Identity_Serialize = {
+	/**  5 is a student, 2 a teacher. */
+	person_type: number,
+	person_id: number,
+	/**  0 if there is no class of one's own. */
+	class_id: number,
 };
 
 /**  One line of the agenda: a one-off record, or one occurrence of a series. */
@@ -309,10 +323,10 @@ export type Lesson_Deserialize = {
 	/**  `HH:MM`. */
 	start: string,
 	end: string,
-	subjects: Named[],
-	teachers: Named[],
-	rooms: Named[],
-	classes: Named[],
+	subjects: Named_Deserialize[],
+	teachers: Named_Deserialize[],
+	rooms: Named_Deserialize[],
+	classes: Named_Deserialize[],
 	/**  The lesson's own text. */
 	text: string,
 	/**  What a substitution says. */
@@ -328,10 +342,10 @@ export type Lesson_Serialize = {
 	/**  `HH:MM`. */
 	start: string,
 	end: string,
-	subjects: Named[],
-	teachers: Named[],
-	rooms: Named[],
-	classes: Named[],
+	subjects: Named_Serialize[],
+	teachers: Named_Serialize[],
+	rooms: Named_Serialize[],
+	classes: Named_Serialize[],
 	/**  The lesson's own text. */
 	text: string,
 	/**  What a substitution says. */
@@ -351,10 +365,30 @@ export type LogLine = {
 };
 
 /**  A teacher, room, class or subject. */
-export type Named = {
+export type Named = Named_Serialize | Named_Deserialize;
+
+/**  A teacher, room, class or subject. */
+export type Named_Deserialize = {
 	id: number,
 	name: string,
 	long_name: string,
+	/**
+	 *  The short name of the teacher or room this one stands in for; empty if
+	 *  nothing was changed. A dropped teacher is named `---`.
+	 */
+	instead_of?: string,
+};
+
+/**  A teacher, room, class or subject. */
+export type Named_Serialize = {
+	id: number,
+	name: string,
+	long_name: string,
+	/**
+	 *  The short name of the teacher or room this one stands in for; empty if
+	 *  nothing was changed. A dropped teacher is named `---`.
+	 */
+	instead_of: string,
 };
 
 export type Note = Note_Serialize | Note_Deserialize;
@@ -687,6 +721,11 @@ export type WeekTable_Deserialize = {
 	status_colors: StatusColors,
 	/**  Unix milliseconds; when WebUntis was asked. */
 	fetched_at: number,
+	/**
+	 *  The student's class (`11 X`), whose timetable can be asked for too;
+	 *  empty if there is none or it is not known.
+	 */
+	class_name?: string,
 };
 
 /**  Monday to Friday of one week. */
@@ -699,6 +738,11 @@ export type WeekTable_Serialize = {
 	status_colors: StatusColors,
 	/**  Unix milliseconds; when WebUntis was asked. */
 	fetched_at: number,
+	/**
+	 *  The student's class (`11 X`), whose timetable can be asked for too;
+	 *  empty if there is none or it is not known.
+	 */
+	class_name: string,
 };
 
 export type When = When_Serialize | When_Deserialize;

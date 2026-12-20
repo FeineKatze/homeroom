@@ -518,7 +518,7 @@ Logs in to check the settings. Only if that works they are kept (and the passwor
 goes into the keystore, replacing earlier ones, and the saved weeks of any earlier
 account are deleted). `server` may be a host (`my-school.webuntis.com`) or the
 address copied from the browser; `school` is the school name in WebUntis (the
-`?school=` of its links). Returns `{ person_type, person_id }` (5 is a student).
+`?school=` of its links). Returns `{ person_type, person_id, class_id }` (5 is a student; class 0 if there is none).
 
 Errors: `invalid_input` (no password, no school or user, the server does not look
 like a host), `untis_login_failed`, `untis_unavailable`,
@@ -529,15 +529,16 @@ like a host), `untis_login_failed`, `untis_unavailable`,
 Logs out and forgets the settings, the password and the saved weeks. Fine to call
 when nothing is set up.
 
-#### `untis_cached_week({ day }) → WeekTable | null`
+#### `untis_cached_week({ day, wholeClass }) → WeekTable | null`
 
 The week that has `day` (`YYYY-MM-DD`, any day of it) as it was fetched last, with
 no network: for showing something at once. `null` if it never was. Error:
 `invalid_date`.
 
-#### `untis_week({ day }) → { table: WeekTable, stale: boolean }`
+#### `untis_week({ day, wholeClass }) → { table: WeekTable, stale: boolean }`
 
-The week from WebUntis, and saved for offline. If WebUntis cannot be reached and
+The week from WebUntis (one's own lessons, or with `wholeClass` every lesson of
+one's class), and saved for offline. If WebUntis cannot be reached and
 the week was fetched before, that one with `stale: true`.
 
 Errors: `untis_not_set_up` (including a password that is gone from the keystore:
@@ -547,11 +548,13 @@ school; the saved weeks can still be read with `untis_cached_week`),
 nothing saved), `untis_not_allowed` (a date the school does not allow, for example
 before its school years), `invalid_date`.
 
-`WeekTable` is `{ week_start, days, grid, status_colors, fetched_at }`: always
+`WeekTable` is `{ week_start, days, grid, status_colors, fetched_at, class_name }`: always
 five `days` (Monday to Friday, empty ones included), each `{ date, lessons }`;
 lessons are sorted by start time, and a double period is one lesson. A lesson has
 `start` and `end` (`HH:MM`), `subjects`, `teachers`, `rooms`, `classes` (each
-`{ id, name, long_name }`), `text`, `substitution`, `activity`, `status`
+`{ id, name, long_name, instead_of }`; `instead_of` is the short name of the
+teacher or room this one replaces, else empty, and a dropped teacher is named
+`---`), `text`, `substitution`, `activity`, `status`
 (`regular`, `cancelled`, `irregular`) and `colors` (`{ back, fore }`, `RRGGBB`
 without `#`, `null` if the subject has none). `grid` is the school's periods
 (`{ name, start, end }`); `status_colors` has the colors WebUntis uses for

@@ -742,20 +742,25 @@ async fn disconnect_untis(state: State<'_, AppState>) -> Result<(), AppError> {
 fn untis_cached_week(
     state: State<'_, AppState>,
     day: String,
+    whole_class: bool,
 ) -> Result<Option<WeekTable>, AppError> {
     state
         .running()?
         .device
-        .untis_cached_week(&day)
+        .untis_cached_week(&day, whole_class)
         .map_err(text)
 }
 
 /// The week with `day` (`YYYY-MM-DD`), Monday to Friday. Falls back to the saved
 /// week, marked `stale`, if WebUntis cannot be reached.
 #[tauri::command]
-async fn untis_week(state: State<'_, AppState>, day: String) -> Result<UntisWeek, AppError> {
+async fn untis_week(
+    state: State<'_, AppState>,
+    day: String,
+    whole_class: bool,
+) -> Result<UntisWeek, AppError> {
     let device = state.running()?.device.clone();
-    blocking(move || device.untis_week(&day)).await
+    blocking(move || device.untis_week(&day, whole_class)).await
 }
 
 /// Run something that waits for the network off the async threads.

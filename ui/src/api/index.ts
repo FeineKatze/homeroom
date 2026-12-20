@@ -48,7 +48,7 @@ export type {
   Colors,
   Identity,
   LessonStatus,
-  Named,
+  Named_Serialize as Named,
   StatusColors,
   TimeUnit,
   UntisConfig,

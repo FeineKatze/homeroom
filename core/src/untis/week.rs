@@ -14,6 +14,8 @@ pub(crate) struct RawNamed {
     name: String,
     #[serde(default)]
     longname: String,
+    #[serde(default)]
+    orgname: String,
 }
 
 #[derive(Deserialize)]
@@ -65,6 +67,7 @@ fn named(raw: Vec<RawNamed>) -> Vec<Named> {
                 n.longname
             },
             name: n.name,
+            instead_of: n.orgname,
         })
         .collect()
 }
@@ -83,12 +86,20 @@ pub(crate) fn days(
             .first()
             .and_then(|s| subject_colors.get(&s.id))
             .cloned();
+        let teachers = named(l.te);
+        let rooms = named(l.ro);
+        // A swapped teacher or room is a change, also when WebUntis does not
+        // flag the lesson.
+        let swapped = teachers
+            .iter()
+            .chain(&rooms)
+            .any(|n| !n.instead_of.is_empty());
         by_date.entry(show_date(l.date)).or_default().push(Lesson {
             start: show_time(l.start_time),
             end: show_time(l.end_time),
             subjects,
-            teachers: named(l.te),
-            rooms: named(l.ro),
+            teachers,
+            rooms,
             classes: named(l.kl),
             text: l.lstext,
             substitution: l.subst_text,
@@ -96,6 +107,7 @@ pub(crate) fn days(
             status: match l.code.as_str() {
                 "cancelled" => LessonStatus::Cancelled,
                 "irregular" => LessonStatus::Irregular,
+                _ if swapped => LessonStatus::Irregular,
                 _ => LessonStatus::Regular,
             },
             colors,
@@ -130,7 +142,11 @@ fn merge(lessons: Vec<Lesson>, grid: &[TimeUnit]) -> Vec<Lesson> {
 }
 
 fn same(a: &Lesson, b: &Lesson) -> bool {
-    let ids = |v: &[Named]| v.iter().map(|n| n.id).collect::<Vec<_>>();
+    let ids = |v: &[Named]| {
+        v.iter()
+            .map(|n| (n.id, n.instead_of.clone()))
+            .collect::<Vec<_>>()
+    };
     ids(&a.subjects) == ids(&b.subjects)
         && ids(&a.teachers) == ids(&b.teachers)
         && ids(&a.rooms) == ids(&b.rooms)

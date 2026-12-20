@@ -83,6 +83,7 @@ impl<T: Transport> Rpc<T> {
             identity: Identity {
                 person_type: number("personType"),
                 person_id: number("personId"),
+                class_id: number("klasseId"),
             },
         })
     }

@@ -167,13 +167,20 @@ impl<T: Transport> Untis<T> {
         Ok(status)
     }
 
-    /// Monday to Friday of the week with `day` (`YYYY-MM-DD`).
-    pub fn week(&self, day: &str) -> Result<WeekTable> {
+    /// Monday to Friday of the week with `day` (`YYYY-MM-DD`): one's own
+    /// lessons, or all of one's class.
+    pub fn week(&self, day: &str, whole_class: bool) -> Result<WeekTable> {
         let monday = monday_of(day)?;
         let dates: Vec<Date> = (0..5)
             .map(|i| monday.saturating_add(jiff::Span::new().days(i)))
             .collect();
         let identity = self.rpc.identity()?;
+        // 1 is a class.
+        let (id, kind) = match (whole_class, identity.class_id) {
+            (false, _) => (identity.person_id, identity.person_type),
+            (true, 0) => return Err(fail(ErrorCode::UntisNotAllowed, "there is no class")),
+            (true, class) => (class, 1),
+        };
         let grid = self.grid()?;
         let status_colors = self.status_colors()?;
         let colors: HashMap<u32, Colors> = self
@@ -187,7 +194,7 @@ impl<T: Transport> Untis<T> {
         let raw = self.rpc.call(
             "getTimetable",
             json!({ "options": {
-                "element": { "id": identity.person_id, "type": identity.person_type },
+                "element": { "id": id, "type": kind },
                 "startDate": compact(dates[0]),
                 "endDate": compact(dates[4]),
                 "showSubstText": true,
@@ -206,9 +213,18 @@ impl<T: Transport> Untis<T> {
             )
         })?;
         let iso: Vec<String> = dates.iter().map(Date::to_string).collect();
+        let days = week::days(lessons, &iso, &colors, &grid);
+        let class_name = days
+            .iter()
+            .flat_map(|d| &d.lessons)
+            .flat_map(|l| &l.classes)
+            .find(|c| c.id == identity.class_id)
+            .map(|c| c.name.clone())
+            .unwrap_or_default();
         Ok(WeekTable {
             week_start: iso[0].clone(),
-            days: week::days(lessons, &iso, &colors, &grid),
+            days,
+            class_name,
             grid,
             status_colors,
             fetched_at: crate::now_ms(),
