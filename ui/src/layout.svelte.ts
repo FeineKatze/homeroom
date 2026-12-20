@@ -44,14 +44,23 @@ if (typeof document !== "undefined") {
   });
 }
 
-/** The height that is really visible, which the keyboard shortens. */
+/** The part of the page that is really visible: the keyboard shortens it, and
+ * the web view may slide it down to reach the focused field. */
 const visible = globalThis.visualViewport;
 if (visible && typeof document !== "undefined") {
-  const apply = () =>
-    document.documentElement.style.setProperty(
-      "--app-height",
-      `${visible.height}px`,
-    );
+  const root = document.documentElement;
+  // The tallest seen at this width is the height without a keyboard.
+  let width = 0;
+  let full = 0;
+  const apply = () => {
+    if (visible.width !== width) full = 0;
+    width = visible.width;
+    full = Math.max(full, visible.height);
+    root.style.setProperty("--app-height", `${visible.height}px`);
+    root.style.setProperty("--app-top", `${visible.offsetTop}px`);
+    root.classList.toggle("keyboard", full - visible.height > 150);
+  };
   visible.addEventListener("resize", apply);
+  visible.addEventListener("scroll", apply);
   apply();
 }

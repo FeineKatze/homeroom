@@ -10,6 +10,10 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
+/* The keyboard covers the navigation bar: no room to leave for it. */
+html.keyboard {
+  --safe-bottom: 0px;
+}
 body {
   min-height: 100dvh;
   padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);

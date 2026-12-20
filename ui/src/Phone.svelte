@@ -122,7 +122,13 @@
 </div>
 
 <style>
+  /* Fixed to what is visible, so that the page cannot slide under the
+     keyboard or the status bar. */
   .frame {
+    position: fixed;
+    top: calc(var(--app-top, 0px) + var(--safe-top));
+    left: var(--safe-left);
+    right: var(--safe-right);
     display: flex;
     flex-direction: column;
     height: calc(var(--app-height, 100dvh) - var(--safe-top) - var(--safe-bottom));
