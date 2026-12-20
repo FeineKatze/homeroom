@@ -17,9 +17,9 @@ The questions in the plan files were answered on 2026-12-16; each plan file has 
 ### WebUntis
 
 **Built (2026-12-20):** all of the plan below, plus the class timetable, replaced
-and dropped teachers, sending the login to another device. Left: point 5 is only
-partly answered (`node probe.mjs errors` in untis-lab; rate limits and other
-schools untested).
+and dropped teachers, sending the login to another device. Refused logins and ended
+sessions answer as expected (`node probe.mjs errors`). Untested: account
+lockout, how long a session lasts when idle, rate limits, other schools.
 
 Detailed plan, HTTP client check and decisions: [plans/webuntis.md](plans/webuntis.md).
 Decided from [../untis-lab/RESULTS.md](../untis-lab/RESULTS.md): use the JSON-RPC

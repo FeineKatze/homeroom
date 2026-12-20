@@ -46,3 +46,9 @@ For the app:
 - What a wrong password, a locked account and an expired session look like (not tried: repeated wrong logins might lock the account).
 - Whether other schools allow the same; some switch JSON-RPC off or use single sign-on. The app must handle "not available" and keep working without WebUntis.
 - How long a session lives, and whether `authenticate` is rate limited.
+
+## Errors (2026-12-20, `node probe.mjs errors`)
+
+- A login with an unknown user: `-8504 bad credentials`.
+- A call after logout, with the old session: `-8520 not authenticated`. The app
+  logs in again once on this.

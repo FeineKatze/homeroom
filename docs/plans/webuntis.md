@@ -82,7 +82,8 @@ which does not help us.
 5. **(done 2026-12-20)** **Subjects as color presets:** "Add my subjects as presets" under Colors in
    Settings: the ~15 subjects in the student's own timetable, not the school's 1688,
    skipping ones that exist, named by long name.
-6. **(done 2026-12-20 except the owner running `node probe.mjs errors`)**
+6. **(done 2026-12-20; probe run by the owner: a refused login answers -8504, a call
+   after logout -8520, both as the app expects)**
    **Closing:** wrong-password and session-expiry probes in `untis-lab` (the owner
    runs them), docs, and the roadmap.
 
