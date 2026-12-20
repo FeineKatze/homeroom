@@ -42,14 +42,19 @@
   let notificationsRefused = $state(false);
   if (canSyncInBackground()) void backgroundSync(null).then((on) => (inBackground = on));
 
-  // The Stop button of its notification changes it while this is open.
+  // The Stop button of its notification changes it while this is open, and
+  // pulling the notifications down does not leave the app.
   $effect(() => {
     if (!canSyncInBackground()) return;
     const refresh = () => {
       if (document.visibilityState === "visible") void backgroundSync(null).then((on) => (inBackground = on));
     };
     document.addEventListener("visibilitychange", refresh);
-    return () => document.removeEventListener("visibilitychange", refresh);
+    const timer = setInterval(refresh, 2000);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      clearInterval(timer);
+    };
   });
 
   async function switchInBackground() {
