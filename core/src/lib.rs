@@ -24,6 +24,7 @@ mod node;
 pub mod pairing;
 mod query;
 mod recur;
+pub mod reminders;
 mod repeats;
 pub mod revoke;
 pub mod secrets;

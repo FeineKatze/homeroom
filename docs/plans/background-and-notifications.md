@@ -134,7 +134,7 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
      alive after a swipe only while it is on. A restarted service without the core stops
      itself after about a minute (until the headless start exists).
    - **Plan for (c), 2026-12-20, not approved yet:**
-     1. Core (`core/src/reminders.rs`): the rules of `ui/src/reminders.ts` in Rust (when
+     1. **(built 2026-12-20)** Core (`core/src/reminders.rs`): the rules of `ui/src/reminders.ts` in Rust (when
         is a reminder due, key, window), plus a reconcile step that says what to set
         and cancel for an `AlarmSink`; tested here with a fake sink, including the
         cases of `reminders.test.ts` and `alarms.test.ts`.
