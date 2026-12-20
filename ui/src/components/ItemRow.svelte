@@ -4,7 +4,7 @@
   import type { Item } from "../api";
   import { details } from "../format";
   import { layout } from "../layout.svelte";
-  import { act, closeEdit, edit, view } from "../state.svelte";
+  import { act, closeEdit, edit, hideItem, view } from "../state.svelte";
 
   let { item, kind }: { item: Item; kind: "task" | "event" } = $props();
 
@@ -20,6 +20,7 @@
   function remove() {
     const { id } = item;
     if (view.editing?.item.id === id) closeEdit();
+    hideItem(id);
     void act((c) => (kind === "task" ? c.deleteTask(id) : c.deleteEvent(id)));
   }
 

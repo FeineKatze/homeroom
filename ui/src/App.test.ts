@@ -686,6 +686,23 @@ test("deleting from the edit form: one date, then the whole series, then back", 
   );
 });
 
+test("a deleted task is gone from the list before the backend has answered", async () => {
+  const { use } = await manage();
+  const add = use("Add task");
+  await add.set("Title", "Quick");
+  await add.click("Add");
+  await waitFor(() => expect(add.title().value).toBe(""));
+  const lists = within(screen.getByRole("tabpanel", { name: "Tasks/Events" }));
+  const slow = vi.spyOn(api.commands, "deleteTask").mockReturnValue(new Promise(() => {}));
+  try {
+    await fireEvent.click(await lists.findByRole("button", { name: "Trash Quick" }));
+    expect(lists.queryByRole("button", { name: "Trash Quick" })).toBeNull();
+    expect(slow).toHaveBeenCalledOnce();
+  } finally {
+    slow.mockRestore();
+  }
+});
+
 test("a trashed task can be restored, or deleted for good", async () => {
   const { pane, use } = await manage();
   const add = use("Add task");

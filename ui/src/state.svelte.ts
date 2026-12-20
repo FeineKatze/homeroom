@@ -198,6 +198,18 @@ export async function load() {
 
 let forget: ReturnType<typeof setTimeout> | undefined;
 
+/** Take an item out of the lists at once, before the backend has answered: the
+    reload that follows puts it back if the deletion failed. */
+export function hideItem(id: string) {
+  const without = (page: ItemPage): ItemPage => {
+    const items = page.items.filter((i) => i.id !== id);
+    return { items, total: Math.max(0, page.total - (page.items.length - items.length)) };
+  };
+  app.tasks = without(app.tasks);
+  app.events = without(app.events);
+  app.due = app.due.filter((i) => i.id !== id);
+}
+
 /** Do something the user asked for, show why if it fails, and reload. */
 export async function act(action: (commands: Commands) => Promise<unknown>) {
   try {
