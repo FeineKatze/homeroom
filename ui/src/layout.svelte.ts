@@ -21,18 +21,20 @@ const TEXT =
 
 const isText = (node: unknown) => node instanceof Element && node.matches(TEXT);
 
+/** Scrolls the focused field into view, only as far as needed. Only a phone has
+ * a keyboard that covers the page. */
+function reveal() {
+  const field = document.activeElement;
+  if (layout.phone && field && isText(field))
+    field.scrollIntoView?.({ block: "nearest" });
+}
+
 if (typeof document !== "undefined") {
   document.addEventListener("focusin", (event) => {
     if (!isText(event.target)) return;
     layout.typing = true;
-    // Only a phone has a keyboard that covers the page. It takes a moment to
-    // come up; the field must not end up behind it.
-    if (!layout.phone) return;
-    const field = event.target as Element;
-    setTimeout(
-      () => field.isConnected && field.scrollIntoView?.({ block: "center" }),
-      300,
-    );
+    // With the keyboard already up, nothing resizes: show the field now.
+    if (document.documentElement.classList.contains("keyboard")) reveal();
   });
   // A focused field that is taken away (a form that closes) sends no focusout.
   new MutationObserver(() => {
@@ -59,6 +61,8 @@ if (visible && typeof document !== "undefined") {
     root.style.setProperty("--app-height", `${visible.height}px`);
     root.style.setProperty("--app-top", `${visible.offsetTop}px`);
     root.classList.toggle("keyboard", full - visible.height > 150);
+    // Once the new height has been laid out.
+    requestAnimationFrame(reveal);
   };
   visible.addEventListener("resize", apply);
   visible.addEventListener("scroll", apply);

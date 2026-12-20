@@ -28,6 +28,8 @@ input,
 textarea,
 select {
   font-size: max(16px, 1em);
+  /* Room around a field that was scrolled into view above the keyboard. */
+  scroll-margin-block: var(--space-4);
 }
 /* No double-tap zoom on controls. Pinch zoom stays, for accessibility. */
 button,
