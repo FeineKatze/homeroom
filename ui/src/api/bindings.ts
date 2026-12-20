@@ -106,6 +106,11 @@ export const commands = {
 	formatLocale: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("format_locale", undefined, options),
 	/** In days; 0 for never. Shared by all devices. */
 	setKeepRunning: (on: boolean, open: string, quit: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("set_keep_running", { on, open, quit }, options),
+	/**
+	 * A picture for notifications on Linux, which otherwise look for an installed
+	 * icon of the program's name. `None` elsewhere.
+	 */
+	notificationIcon: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("notification_icon", undefined, options),
 	/** Whether the app could open its data, and why not. */
 	startupStatus: (options?: InvokeOptions) => __TAURI_INVOKE<StartupStatus_Serialize>("startup_status", undefined, options),
 	/** Try again what failed at startup: opening the data, or networking. */

@@ -32,5 +32,9 @@ tauri-plugin-notification = "2"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-single-instance = "2"
 
+# The tray over D-Bus: it reports clicks, and needs no appindicator library.
+[target.'cfg(target_os = "linux")'.dependencies]
+tauri = { version = "2", features = ["linux-ksni"] }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Globalization"] }

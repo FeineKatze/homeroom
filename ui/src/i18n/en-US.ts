@@ -119,7 +119,7 @@ export const enUS = {
   tray: {
     setting: "Keep running when closed",
     explained: "Closing the window leaves the app in the tray, still syncing and reminding.",
-    unavailable: "No tray icon could be made. On Linux this needs libayatana-appindicator.",
+    unavailable: "No tray icon could be made.",
     open: "Open Homeroom",
     quit: "Quit",
   },

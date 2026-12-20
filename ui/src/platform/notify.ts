@@ -12,6 +12,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 
 import type { AlarmSystem } from "../alarms";
+import { api } from "../api";
 
 export type NotifyState = "granted" | "denied" | "unavailable";
 
@@ -33,7 +34,9 @@ export async function allowNotifications(): Promise<NotifyState> {
 export async function notify(title: string, body: string): Promise<void> {
   if (!supported()) return;
   try {
-    if (await isPermissionGranted()) sendNotification({ title, body });
+    if (!(await isPermissionGranted())) return;
+    const icon = (await api.commands.notificationIcon()) ?? undefined;
+    sendNotification({ title, body, icon });
   } catch (error) {
     console.error("notifications:", error);
   }

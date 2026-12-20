@@ -768,6 +768,9 @@ const handlers = {
     void [on, open, quit];
     return true;
   },
+  async notificationIcon() {
+    return null;
+  },
   async getTrashDays() {
     return state.trashDays;
   },

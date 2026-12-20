@@ -84,6 +84,7 @@ macro_rules! commands {
             refresh,
             format_locale,
             set_keep_running,
+            notification_icon,
             startup_status,
             retry_startup,
         ]
@@ -399,6 +400,20 @@ fn set_keep_running(app: AppHandle, on: bool, open: String, quit: String) -> boo
         let _ = (app, on, open, quit);
         false
     }
+}
+
+/// A picture for notifications on Linux, which otherwise look for an installed
+/// icon of the program's name. `None` elsewhere.
+#[tauri::command]
+fn notification_icon(app: AppHandle) -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let dir = app.path().app_cache_dir().ok()?;
+    let file = dir.join("notification.png");
+    std::fs::create_dir_all(&dir).ok()?;
+    std::fs::write(&file, include_bytes!("../icons/128x128.png")).ok()?;
+    file.into_os_string().into_string().ok()
 }
 
 #[tauri::command]

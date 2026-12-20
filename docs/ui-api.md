@@ -186,6 +186,10 @@ name its menu entries. The UI stores the choice and sends it after every start.
 `false` if no tray icon could be made (and always on Android); closing then quits.
 No errors, and it works even when startup failed.
 
+#### `notification_icon() → string | null`
+
+A file to show in notifications, on Linux only; `null` elsewhere. No errors.
+
 ### Notes
 
 Plain text, synced, merged character by character. Changes send `tasks_changed`.

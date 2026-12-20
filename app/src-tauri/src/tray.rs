@@ -1,10 +1,7 @@
 //! Keeping the app running in the tray when its window is closed, so that it
 //! goes on syncing and reminding. Desktop only.
 
-use std::{
-    panic::{self, AssertUnwindSafe},
-    sync::atomic::{AtomicBool, Ordering},
-};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::{
     AppHandle, Manager, Window, WindowEvent,
@@ -44,9 +41,7 @@ pub fn keep_running(app: &AppHandle, on: bool, open: &str, quit: &str) -> bool {
     if !on {
         return true;
     }
-    // On Linux a missing appindicator library is a panic, not an error.
-    let made = panic::catch_unwind(AssertUnwindSafe(|| icon(app, open, quit)));
-    let ok = matches!(made, Ok(Ok(())));
+    let ok = icon(app, open, quit).is_ok();
     KEEP.store(ok, Ordering::Relaxed);
     ok
 }
@@ -62,7 +57,7 @@ fn icon(app: &AppHandle, open: &str, quit: &str) -> tauri::Result<()> {
     let mut tray = TrayIconBuilder::with_id(ID)
         .tooltip("Homeroom")
         .menu(&menu)
-        // A click opens the window where clicks are reported (not on Linux).
+        // A click opens the window, the other button the menu.
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show(app),
