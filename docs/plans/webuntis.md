@@ -60,6 +60,23 @@ which does not help us.
    details on tap or click; compact on the phone with swipe between weeks; loads the
    shown week first, then its neighbors; `getLatestImportTime` as the cheap "did it
    change" check; "last updated" when offline.
+4b. **Send the login to another device** (added 2026-12-20), right after the pane.
+   Works in every direction: any paired device that is set up can send to any other
+   paired device (PC to phone, phone to PC, PC to PC, phone to phone).
+   - In Settings, WebUntis, when connected: "Send to a device", then pick one that is
+     online.
+   - The receiver asks "Take over the WebUntis login for <user> from <device>?",
+     also naming the server. Nothing is stored without that confirmation. If it
+     already has a login, the question says that it will be replaced.
+   - On accept the receiver logs in with it, and only then keeps the settings and puts
+     the password in its own keystore. The sender is told whether it worked.
+   - Sent only over the paired, encrypted connection, to the one chosen device, only
+     when asked. Never in the synced document, never shown as text or QR code, never
+     logged, never written to a file.
+   - Removing a device later does not take the password back; only changing it at the
+     school does. The settings text says so.
+   - Needs one new message kind between devices (and its answer), and must behave
+     sensibly with a device on an older version (say that it needs an update).
 5. **Subjects as color presets:** "Add my subjects as presets" under Colors in
    Settings: the ~15 subjects in the student's own timetable, not the school's 1688,
    skipping ones that exist, named by long name.
