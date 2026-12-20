@@ -138,7 +138,7 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
         is a reminder due, key, window), plus a reconcile step that says what to set
         and cancel for an `AlarmSink`; tested here with a fake sink, including the
         cases of `reminders.test.ts` and `alarms.test.ts`.
-     2. Kotlin: own alarms (`AlarmManager`, exact) with a receiver that shows the
+     2. **(built 2026-12-20, not compiled or tried; nothing calls it until step 3)** Kotlin: own alarms (`AlarmManager`, exact) with a receiver that shows the
         notification, a restore after a restart of the phone, and the list kept in
         SharedPreferences. Replaces the plugin's scheduling and its `sourceJson` workaround.
      3. Glue: Rust plans at start, after every change of the data (own or synced,

@@ -164,6 +164,8 @@ pub struct Alarm {
     pub body: String,
     /// Unix milliseconds.
     pub at: i64,
+    /// After this there is nothing left to say, so a late one is dropped.
+    pub until: i64,
 }
 
 /// The same number for one date of an item every time.
@@ -190,8 +192,6 @@ struct Kept {
     #[serde(flatten)]
     alarm: Alarm,
     key: String,
-    /// After this there is nothing left to say, so it can be forgotten.
-    until: i64,
 }
 
 /// What a [`Planner`] remembers, to be kept on the device.
@@ -252,9 +252,9 @@ impl Planner {
                     title: r.item.title.clone(),
                     body: body(r.item),
                     at: r.at,
+                    until: r.until,
                 },
                 key: reminder_key(r.item),
-                until: r.until,
             })
             .collect();
         let ids: HashSet<i32> = wanted.iter().map(|k| k.alarm.id).collect();
@@ -300,6 +300,7 @@ impl Planner {
                 title: item.title.clone(),
                 body: body(item),
                 at: at.unwrap_or(now),
+                until: item.when.as_ref().map_or(now, say_until),
             };
             // Best effort: it is tried again at the next change if it fails.
             if sink.show(&alarm).is_ok() {
@@ -313,7 +314,7 @@ impl Planner {
             .state
             .kept
             .iter()
-            .filter(|k| k.alarm.at <= now && k.until > now && !ids.contains(&k.alarm.id))
+            .filter(|k| k.alarm.at <= now && k.alarm.until > now && !ids.contains(&k.alarm.id))
             .cloned()
             .collect();
         kept.extend(wanted);
