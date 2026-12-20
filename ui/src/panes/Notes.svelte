@@ -8,7 +8,7 @@
   import NoteTrash from "../components/NoteTrash.svelte";
   import { layout } from "../layout.svelte";
   import { onBack } from "../platform/back";
-  import { act, app, view } from "../state.svelte";
+  import { act, app, hideNote, view } from "../state.svelte";
 
   let selected = $state<string>();
   /** The note just made, so that typing can start at once. */
@@ -39,6 +39,7 @@
   }
 
   function trash(id: string) {
+    hideNote(id);
     void act((c) => c.deleteNote(id));
   }
 

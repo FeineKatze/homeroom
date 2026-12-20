@@ -4,7 +4,7 @@
   import type { Item } from "../api";
   import { details } from "../format";
   import { layout } from "../layout.svelte";
-  import { act, closeEdit, edit, hideItem, view } from "../state.svelte";
+  import { act, closeEdit, edit, hideDate, hideItem, markDone, view } from "../state.svelte";
 
   let { item, kind }: { item: Item; kind: "task" | "event" } = $props();
 
@@ -13,6 +13,7 @@
 
   function tick(done: boolean) {
     const { id, date } = item;
+    markDone(id, date ?? null, done);
     void act((c) => (date ? c.setOccurrenceDone(id, date, done) : c.setTaskDone(id, done)));
   }
 
@@ -26,7 +27,9 @@
 
   function skip() {
     const { id, date } = item;
-    if (date) void act((c) => c.skipOccurrence(id, date));
+    if (!date) return;
+    hideDate(id, date);
+    void act((c) => c.skipOccurrence(id, date));
   }
 </script>
 

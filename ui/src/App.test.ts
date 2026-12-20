@@ -111,6 +111,30 @@ test("a date can be skipped, and a whole series trashed, with one click", async 
   await waitFor(() => expect(rows()).toBe(0));
 });
 
+test("ticking, and skipping a date, show at once, before the backend has answered", async () => {
+  render(App);
+  await screen.findByRole("region", { name: "Events" });
+  const never = () => new Promise<null>(() => {});
+  const spies = [
+    vi.spyOn(api.commands, "setTaskDone").mockImplementation(never),
+    vi.spyOn(api.commands, "skipOccurrence").mockImplementation(never),
+  ];
+  try {
+    const box = await list("Tasks").findByRole("checkbox", { name: "Done: Sign the excursion form" });
+    await fireEvent.click(box);
+    expect(box.closest("li")!.classList.contains("done")).toBe(true);
+
+    const rows = () => list("Events").queryAllByText("Maths · room 204").length;
+    await waitFor(() => expect(rows()).toBeGreaterThan(1));
+    const before = rows();
+    const row = within(list("Events").getAllByText("Maths · room 204")[0]!.closest("li")!);
+    await fireEvent.click(row.getByRole("button", { name: "skip" }));
+    expect(rows()).toBe(before - 1);
+  } finally {
+    spies.forEach((spy) => spy.mockRestore());
+  }
+});
+
 async function devices() {
   controls.latency(0);
   render(App);
@@ -217,6 +241,18 @@ test("what arrives while typing is merged, not overwritten", async () => {
   controls.remoteNote("Pack", "umbrella");
   await waitFor(() => expect(area.value).toContain("umbrella"), later);
   expect(area.value.startsWith("Today\n")).toBe(true);
+});
+
+test("a trashed note leaves the list before the backend has answered", async () => {
+  const { pane, open } = await notes();
+  await open("Pack for Friday");
+  const slow = vi.spyOn(api.commands, "deleteNote").mockImplementation(() => new Promise(() => {}));
+  try {
+    await fireEvent.click(pane.getByRole("button", { name: "Trash" }));
+    expect(pane.queryByRole("button", { name: /Pack for Friday/ })).toBeNull();
+  } finally {
+    slow.mockRestore();
+  }
 });
 
 test("switching notes keeps what was typed; a deleted note can be restored", async () => {

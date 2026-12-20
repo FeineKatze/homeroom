@@ -201,13 +201,35 @@ let forget: ReturnType<typeof setTimeout> | undefined;
 /** Take an item out of the lists at once, before the backend has answered: the
     reload that follows puts it back if the deletion failed. */
 export function hideItem(id: string) {
+  hideWhere((i) => i.id === id);
+}
+
+/** Like [`hideItem`], for one date of a series. */
+export function hideDate(id: string, date: string) {
+  hideWhere((i) => i.id === id && i.date === date);
+}
+
+function hideWhere(gone: (item: Item) => boolean) {
   const without = (page: ItemPage): ItemPage => {
-    const items = page.items.filter((i) => i.id !== id);
+    const items = page.items.filter((i) => !gone(i));
     return { items, total: Math.max(0, page.total - (page.items.length - items.length)) };
   };
   app.tasks = without(app.tasks);
   app.events = without(app.events);
-  app.due = app.due.filter((i) => i.id !== id);
+  app.due = app.due.filter((i) => !gone(i));
+}
+
+/** Show a task as done or open at once, as [`hideItem`] does for deleting. With
+    a `date`, that date of a series. */
+export function markDone(id: string, date: string | null, done: boolean) {
+  const mark = (i: Item) => (i.id === id && (!date || i.date === date) ? { ...i, done } : i);
+  app.tasks = { ...app.tasks, items: app.tasks.items.map(mark) };
+  // Open tasks only: one that is done leaves this list.
+  app.due = done ? app.due.filter((i) => i.id !== id || (date !== null && i.date !== date)) : app.due.map(mark);
+}
+
+export function hideNote(id: string) {
+  app.notes = app.notes.filter((n) => n.id !== id);
 }
 
 /** Take a line out of "Recently deleted" at once, as [`hideItem`] does. Without a
