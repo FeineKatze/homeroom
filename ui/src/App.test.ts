@@ -20,6 +20,8 @@ import { currentMonday } from "./untisWeek";
 import { chooseTapAdds } from "./calendarSettings.svelte";
 import { layout } from "./layout.svelte";
 import * as back from "./platform/back";
+import { chooseStartTab } from "./startTab.svelte";
+import { view } from "./state.svelte";
 import { chooseSelector } from "./timeSelector.svelte";
 import { chooseDateFormat } from "./i18n/index.svelte";
 
@@ -1343,4 +1345,25 @@ test("a week the school does not show says so inside the grid, with Try again", 
   expect(await pane.findByText("View restricted", {}, { timeout: 3000 })).toBeTruthy();
   expect(pane.getByRole("button", { name: "Try again" })).toBeTruthy();
   expect(pane.getByText("08:00")).toBeTruthy(); // the grid stays
+});
+
+test("the app opens on the tab chosen as startup tab, on PC and phone", async () => {
+  try {
+    render(App);
+    await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+    await fireEvent.change(await screen.findByLabelText("Startup tab"), { target: { value: "calendar" } });
+    for (const phone of [false, true]) {
+      cleanup();
+      layout.phone = phone;
+      view.left = undefined;
+      render(App);
+      const tab = await screen.findByRole("tab", { name: "Calendar" });
+      await waitFor(() => expect(tab.getAttribute("aria-selected")).toBe("true"));
+    }
+  } finally {
+    layout.phone = false;
+    view.left = undefined;
+    chooseStartTab("manage");
+    localStorage.removeItem("startTab");
+  }
 });

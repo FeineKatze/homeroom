@@ -251,6 +251,7 @@ export const enUS = {
     language: "Language",
     followSystem: "Follow system",
     dateFormat: "Date format",
+    startTab: "Startup tab",
     groups: { general: "General", calendar: "Calendar", reminders: "Reminders", webuntis: "WebUntis", deleted: "Deleted items", presets: "Colors" },
     tapAdds: "A tap on an empty calendar day opens Add",
     theme: "Theme",

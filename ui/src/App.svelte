@@ -17,6 +17,7 @@
   import TasksEvents from "./panes/TasksEvents.svelte";
   import WebUntis from "./panes/WebUntis.svelte";
   import { layout } from "./layout.svelte";
+  import { startingTab } from "./startTab.svelte";
   import { limitWindowSize } from "./platform/window";
   import { app, retry, start, view } from "./state.svelte";
 
@@ -46,6 +47,7 @@
   });
 
   onMount(() => {
+    view.left = startingTab(layout.phone) ?? view.left;
     void limitWindowSize();
     return start();
   });

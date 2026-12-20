@@ -8,12 +8,17 @@
   import UntisSetup from "../components/UntisSetup.svelte";
   import { layout } from "../layout.svelte";
   import { storeReminders } from "../reminders";
+  import { chooseStartTab, PC_START_TABS, PHONE_START_TABS, startingTab } from "../startTab.svelte";
   import { chooseSelector, SELECTORS, timeSelector, type Selector } from "../timeSelector.svelte";
   import { act, app } from "../state.svelte";
   import { chooseDateFormat, chooseLanguage, DATE_FORMATS, LANGUAGES, type DateFormat, type LanguageChoice } from "../i18n/index.svelte";
   import { chooseTheme, THEMES, themeChoice, type ThemeChoice } from "../theme";
 
   let choice = $state(themeChoice());
+
+  const startTabs = $derived(layout.phone ? PHONE_START_TABS : PC_START_TABS);
+  const tabName = (tab: (typeof PC_START_TABS | typeof PHONE_START_TABS)[number]) =>
+    tab === "lists" ? i18n.t.phone.tasks : i18n.t.tabs[tab].title;
 </script>
 
 <!-- The sections and their titles are the same on phone and PC. Only settings that
@@ -74,6 +79,14 @@
       <option value="system">{i18n.t.settings.followSystem}</option>
       {#each THEMES as theme (theme.id)}
         <option value={theme.id}>{i18n.t.settings.themes[theme.id]}</option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    {i18n.t.settings.startTab}
+    <select value={startingTab(layout.phone) ?? startTabs[0]} onchange={(e) => chooseStartTab(e.currentTarget.value)}>
+      {#each startTabs as tab (tab)}
+        <option value={tab}>{tabName(tab)}</option>
       {/each}
     </select>
   </label>

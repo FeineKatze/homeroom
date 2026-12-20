@@ -183,3 +183,6 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
 - Sending the WebUntis login: in Settings, when connected, one "Send to <device>"
   button for every paired device that is online (`UntisSend.svelte`). The other device
   shows a bar at the top of the app with Accept and Decline (`UntisOffer.svelte`).
+- "Startup tab" (Settings, General; kept per device, `startTab.svelte.ts`): the tab the
+  app opens on. PC: Manage (default), Calendar, WebUntis or Notes on the left panel.
+  Phone: Tasks (default), Calendar, WebUntis or Notes.
