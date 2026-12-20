@@ -24,6 +24,7 @@ class SyncService : Service() {
   private external fun coreSeconds(): Long
   private external fun devicesOnline(): Long
   private external fun lastSync(): Long
+  private external fun lastChange(): Long
 
   // Not the main thread: the notification goes on if that one hangs.
   private val thread = HandlerThread("sync-status").apply { start() }
@@ -85,10 +86,12 @@ class SyncService : Service() {
   private fun status(): android.app.Notification {
     val seconds = coreSeconds()
     val last = lastSync()
+    val changed = lastChange()
     val core = if (seconds < 0) {
       "Core NOT running"
     } else {
-      "Core ran ${seconds}s, ${devicesOnline()} online, last sync " + (if (last > 0) time(last) else "never")
+      "Core ran ${seconds}s, ${devicesOnline()} online, last sync " + (if (last > 0) time(last) else "never") +
+        ", data changed " + (if (changed > 0) time(changed) else "never")
     }
     val text = "$core\nProcess ${Process.myPid()}, service since ${time(since)}, shown ${time(System.currentTimeMillis())}"
     val stop = PendingIntent.getService(

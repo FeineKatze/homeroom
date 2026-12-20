@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use schoolsync_core::{Node, PeerStatus};
+use schoolsync_core::{Event, Node, PeerStatus};
 use tauri::async_runtime;
 
 use crate::Running;
@@ -19,17 +19,40 @@ use crate::Running;
 static CORE: OnceLock<Arc<Running>> = OnceLock::new();
 /// Counted by the core's own runtime, so it stands still when that does.
 static SECONDS: AtomicI64 = AtomicI64::new(0);
+/// When the document last changed here, by this device or by a sync.
+static CHANGED: AtomicI64 = AtomicI64::new(0);
 
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) fn watch(running: Arc<Running>) {
-    if CORE.set(running).is_ok() {
-        async_runtime::spawn(async {
-            loop {
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                SECONDS.fetch_add(1, Ordering::Relaxed);
-            }
-        });
+    if CORE.set(running.clone()).is_err() {
+        return;
     }
+    let mut events = running.device.subscribe();
+    async_runtime::spawn(async move {
+        use tokio::sync::broadcast::error::RecvError;
+        loop {
+            match events.recv().await {
+                Ok(Event::TasksChanged) => CHANGED.store(now_ms(), Ordering::Relaxed),
+                // Missed some, so the document may have changed.
+                Err(RecvError::Lagged(_)) => CHANGED.store(now_ms(), Ordering::Relaxed),
+                Err(RecvError::Closed) => break,
+                Ok(_) => {}
+            }
+        }
+    });
+    async_runtime::spawn(async {
+        loop {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            SECONDS.fetch_add(1, Ordering::Relaxed);
+        }
+    });
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 fn peers() -> Vec<PeerStatus> {
@@ -72,4 +95,13 @@ pub extern "system" fn Java_io_github_feinekatze_schoolapp_SyncService_lastSync(
         .filter_map(|p| p.last_sync)
         .max()
         .unwrap_or(0) as i64
+}
+
+/// Unix milliseconds of the last change of the document here, or 0.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_feinekatze_schoolapp_SyncService_lastChange(
+    _env: *mut c_void,
+    _this: *mut c_void,
+) -> i64 {
+    CHANGED.load(Ordering::Relaxed)
 }
