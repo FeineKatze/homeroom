@@ -83,6 +83,15 @@ export const commands = {
 	 * week, marked `stale`, if WebUntis cannot be reached.
 	 */
 	untisWeek: (day: string, wholeClass: boolean, options?: InvokeOptions) => __TAURI_INVOKE<UntisWeek_Serialize>("untis_week", { day, wholeClass }, options),
+	/**
+	 * Offer this device's WebUntis login to a connected device. Returns once it was
+	 * accepted there and that device logged in; can take a couple of minutes.
+	 */
+	sendUntis: (peerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_untis", { peerId }, options),
+	/** The login another device offers, waiting for an answer, or `null`. */
+	untisOffer: (options?: InvokeOptions) => __TAURI_INVOKE<UntisOffer | null>("untis_offer", undefined, options),
+	/** Take over an offered login (logs in, so it can take a while), or decline it. */
+	answerUntisOffer: (id: number, accept: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("answer_untis_offer", { id, accept }, options),
 	addAddress: (peerId: string, address: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_address", { peerId, address }, options),
 	removeAddress: (peerId: string, address: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_address", { peerId, address }, options),
 	removePeer: (peerId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_peer", { peerId }, options),
@@ -203,7 +212,15 @@ export type DiscoveryMode =
 "known";
 
 /**  What went wrong. Codes are part of the UI API: add, never rename. */
-export type ErrorCode = "empty_title" | "empty_name" | "invalid_date" | "unknown_time_zone" | "invalid_rrule" | "date_required" | "end_before_start" | "invalid_input" | "invalid_range" | "invalid_color" | "invalid_address" | "not_found" | "not_repeating" | "not_an_occurrence" | "repeating_task" | "newer_data" | "unknown_peer" | "peer_revoked" | "network_unavailable" | "peer_unreachable" | "connection_rejected" | "invalid_pairing_code" | "own_pairing_code" | "pairing_timeout" | "pairing_rejected" | "pairing_cancelled" | "untis_not_set_up" | "untis_login_failed" | "untis_unavailable" | "untis_not_allowed" | "keystore_unavailable" | "key_missing" | "data_damaged" | "storage" | 
+export type ErrorCode = "empty_title" | "empty_name" | "invalid_date" | "unknown_time_zone" | "invalid_rrule" | "date_required" | "end_before_start" | "invalid_input" | "invalid_range" | "invalid_color" | "invalid_address" | "not_found" | "not_repeating" | "not_an_occurrence" | "repeating_task" | "newer_data" | "unknown_peer" | "peer_revoked" | "network_unavailable" | "peer_unreachable" | "connection_rejected" | "invalid_pairing_code" | "own_pairing_code" | "pairing_timeout" | "pairing_rejected" | "pairing_cancelled" | "untis_not_set_up" | "untis_login_failed" | "untis_unavailable" | "untis_not_allowed" | 
+/**  The other device's user said no to the login. */
+"untis_declined" | 
+/**  The other device did not answer, or is busy with another offer. */
+"untis_no_answer" | 
+/**  The other device's app is too old to take a login. */
+"untis_peer_outdated" | 
+/**  The other device accepted, but could not log in or keep the password. */
+"untis_peer_failed" | "keystore_unavailable" | "key_missing" | "data_damaged" | "storage" | 
 /**  Anything not expected to happen. */
 "internal";
 
@@ -221,6 +238,10 @@ this_device: boolean } |
 { type: "peer_renamed"; peer_id: string; name: string; old_name: string } | 
 /**  This device's name changed. */
 { type: "name_changed"; name: string } | { type: "discovery_changed"; mode: DiscoveryMode } | 
+/**  A paired device offers its WebUntis login: ask the user. */
+{ type: "untis_offered"; peer_id: string; name: string } | 
+/**  The offer was answered or withdrawn. */
+{ type: "untis_offer_ended" } | 
 /**  The task list changed (locally or by sync). */
 { type: "tasks_changed" } | 
 /**  The set of paired peers or their addresses changed. */
@@ -682,6 +703,17 @@ export type UntisConfig = {
 	/**  The school's name in WebUntis, as in `?school=` (often the first part of the server). */
 	school: string,
 	user: string,
+};
+
+/**  A login another device offers, waiting for this device's user. */
+export type UntisOffer = {
+	id: number,
+	/**  The sending device's name, as this device knows it. */
+	from: string,
+	server: string,
+	user: string,
+	/**  This device has a login now, which accepting replaces. */
+	replaces: boolean,
 };
 
 /**

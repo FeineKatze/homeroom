@@ -560,6 +560,26 @@ without `#`, `null` if the subject has none). `grid` is the school's periods
 (`{ name, start, end }`); `status_colors` has the colors WebUntis uses for
 cancelled and irregular lessons. Nothing from WebUntis is HTML: show it as text.
 
+#### `send_untis({ peerId }) → void`
+
+Offers this device's WebUntis login to a paired device that is connected. Returns
+once it was accepted there and that device logged in with it, which can take a
+couple of minutes. Errors: `untis_not_set_up`, `unknown_peer`, `peer_unreachable`
+(not connected), `untis_peer_outdated` (its app is too old), `untis_declined`,
+`untis_no_answer` (nobody answered within two minutes, or it is busy with another
+offer), `untis_peer_failed` (accepted, but it could not log in or has no keystore).
+
+#### `untis_offer() → UntisOffer | null`
+
+The login another device offers: `{ id, from, server, user, replaces }`, never the
+password. Ask the user when the event `untis_offered` arrives, and close the
+question on `untis_offer_ended`.
+
+#### `answer_untis_offer({ id, accept }) → void`
+
+Declines, or logs in with the offered login and keeps it. Errors as for
+`connect_untis`, and `not_found` if the offer was withdrawn meanwhile.
+
 ## Error codes
 
 Codes are stable: new ones may appear, existing ones keep their meaning. Treat an
@@ -567,6 +587,7 @@ unknown code like `internal`.
 
 | Code | Meaning |
 |---|---|
+| `untis_declined`, `untis_no_answer`, `untis_peer_outdated`, `untis_peer_failed` | sending the WebUntis login to another device did not work, see `send_untis` |
 | `empty_title`, `empty_name` | required text is blank |
 | `invalid_date`, `unknown_time_zone` | |
 | `invalid_rrule` | recurrence rule not understood or not allowed |

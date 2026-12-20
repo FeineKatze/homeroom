@@ -52,6 +52,7 @@ export type {
   StatusColors,
   TimeUnit,
   UntisConfig,
+  UntisOffer,
   TaskStatus,
   StoredAddr,
   When_Serialize as When,

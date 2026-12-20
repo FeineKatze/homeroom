@@ -13,7 +13,7 @@ use schoolsync_core::{
     AppError, Change, ColorPreset, Device, DiscoveryMode, ErrorCode, Event, Item, ItemPage,
     NewEvent, NewTask, Node, NodeOptions, Note, NoteInfo, PageRequest, PeerStatus, RevokedDevice,
     SavedNote, StoredItem, TaskStatus, Trashed, When, secrets,
-    untis::{Identity, UntisConfig, UntisWeek, WeekTable},
+    untis::{Identity, UntisConfig, UntisOffer, UntisWeek, WeekTable},
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
@@ -70,6 +70,9 @@ macro_rules! commands {
             disconnect_untis,
             untis_cached_week,
             untis_week,
+            send_untis,
+            untis_offer,
+            answer_untis_offer,
             add_address,
             remove_address,
             remove_peer,
@@ -761,6 +764,33 @@ async fn untis_week(
 ) -> Result<UntisWeek, AppError> {
     let device = state.running()?.device.clone();
     blocking(move || device.untis_week(&day, whole_class)).await
+}
+
+/// Offer this device's WebUntis login to a connected device. Returns once it was
+/// accepted there and that device logged in; can take a couple of minutes.
+#[tauri::command]
+async fn send_untis(state: State<'_, AppState>, peer_id: String) -> Result<(), AppError> {
+    let running = state.running()?;
+    running.node()?.send_untis(&peer_id).await.map_err(text)
+}
+
+/// The login another device offers, waiting for an answer, or `null`.
+#[tauri::command]
+fn untis_offer(state: State<'_, AppState>) -> Result<Option<UntisOffer>, AppError> {
+    let running = state.running()?;
+    Ok(running.device.untis_offer())
+}
+
+/// Take over an offered login (logs in, so it can take a while), or decline it.
+#[tauri::command]
+async fn answer_untis_offer(
+    state: State<'_, AppState>,
+    id: u32,
+    accept: bool,
+) -> Result<(), AppError> {
+    let running = state.running()?;
+    let device = running.device.clone();
+    blocking(move || device.untis_answer(id, accept)).await
 }
 
 /// Run something that waits for the network off the async threads.

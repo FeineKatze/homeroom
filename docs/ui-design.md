@@ -176,3 +176,6 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   as changed; its details give the full name if a loaded week has it, as WebUntis sends
   only the short one). "Mine" and the class's name switch between one's own lessons and all of
   the class's; it starts on one's own.
+- Sending the WebUntis login: in Settings, when connected, one "Send to <device>"
+  button for every paired device that is online (`UntisSend.svelte`). The other device
+  shows a bar at the top of the app with Accept and Decline (`UntisOffer.svelte`).

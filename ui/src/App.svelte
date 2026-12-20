@@ -6,6 +6,7 @@
   import GearIcon from "./components/GearIcon.svelte";
   import Reminders from "./components/Reminders.svelte";
   import Tabs from "./components/Tabs.svelte";
+  import UntisOffer from "./components/UntisOffer.svelte";
   import Warnings from "./components/Warnings.svelte";
   import Phone from "./Phone.svelte";
   import Calendar from "./panes/Calendar.svelte";
@@ -56,6 +57,7 @@
   <div class="frame">
     <Warnings />
     <Reminders />
+    <UntisOffer />
     <main>
       <Tabs label={i18n.t.app.planning} tabs={left} bind:chosen={view.left} />
       <Tabs label={i18n.t.app.overview} tabs={right} />

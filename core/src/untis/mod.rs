@@ -13,6 +13,7 @@ pub mod credentials;
 mod device;
 mod model;
 mod rpc;
+pub(crate) mod share;
 pub mod transport;
 mod week;
 
@@ -32,6 +33,7 @@ pub use model::{
     UntisConfig, WeekTable,
 };
 use rpc::Rpc;
+pub use share::UntisOffer;
 use transport::Transport;
 
 use crate::error::{ErrorCode, fail};

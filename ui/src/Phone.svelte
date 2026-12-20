@@ -8,6 +8,7 @@
   import GearIcon from "./components/GearIcon.svelte";
   import Icon from "./components/Icon.svelte";
   import Reminders from "./components/Reminders.svelte";
+  import UntisOffer from "./components/UntisOffer.svelte";
   import Warnings from "./components/Warnings.svelte";
   import Calendar from "./panes/Calendar.svelte";
   import Devices from "./panes/Devices.svelte";
@@ -70,6 +71,7 @@
 <div class="frame">
   <Warnings />
   <Reminders />
+  <UntisOffer />
   <header>
     {#if isCovering}
       <button class="icon" aria-label={t.phone.back} onclick={back}><Icon name="back" /></button>

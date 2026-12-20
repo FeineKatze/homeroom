@@ -12,6 +12,8 @@ const MAX_FRAME: usize = 16 * 1024 * 1024;
 const KIND_HELLO: u8 = 0;
 const KIND_SYNC: u8 = 1;
 const KIND_PAIRING: u8 = 2;
+/// The WebUntis login and the answer to it, on a connection of their own.
+const KIND_UNTIS: u8 = 3;
 
 /// What a device tells a peer about itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,6 +79,20 @@ impl Message {
             (KIND_SYNC, p) => Ok(Self::Sync(p)),
             (kind, _) => bail!("unexpected frame kind {kind}"),
         }
+    }
+}
+
+pub(crate) async fn write_untis<T: Serialize>(
+    w: &mut (impl AsyncWrite + Unpin),
+    value: &T,
+) -> Result<()> {
+    write_frame(w, KIND_UNTIS, &serde_json::to_vec(value)?).await
+}
+
+pub(crate) async fn read_untis<T: DeserializeOwned>(r: &mut (impl AsyncRead + Unpin)) -> Result<T> {
+    match read_frame(r).await? {
+        (KIND_UNTIS, p) => Ok(serde_json::from_slice(&p)?),
+        (kind, _) => bail!("unexpected frame kind {kind}"),
     }
 }
 

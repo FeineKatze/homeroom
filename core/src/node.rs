@@ -33,6 +33,8 @@ use crate::{
     repeats::Repeats,
     store::{StoredAddr, TrustedPeer},
     tls,
+    untis::share::{Login, Reply},
+    wire::{self},
     wire::{DeviceInfo, Message},
 };
 
@@ -44,6 +46,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// How often a session checks whether our name or addresses changed.
 const INFO_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long the receiving user has to answer an offered login.
+const UNTIS_ANSWER_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_PAIRING_FAILURES: u32 = 5;
 const CLOSE_NORMAL: u32 = 0;
 const CLOSE_DUPLICATE: u32 = 1;
@@ -315,6 +319,12 @@ impl Node {
     }
 
     /// Pair with the device that showed `code`.
+    /// Offer this device's WebUntis login to a connected device. Returns once
+    /// its user accepted and it logged in; that can take a while.
+    pub async fn send_untis(&self, peer_id: &str) -> Result<()> {
+        self.inner.send_untis(peer_id).await
+    }
+
     pub async fn pair(&self, code: &str) -> Result<PeerStatus> {
         self.inner.clone().pair(code).await
     }
@@ -516,6 +526,14 @@ impl Inner {
                 let path = incoming_path(remote, &peer);
                 self.run_session(conn, send, recv, peer.id, hello, path, remote, false)
                     .await
+            }
+            Some(tls::ALPN_UNTIS) => {
+                // A stranger can get through TLS while a pairing code is shown.
+                let Some(peer) = self.device.peer_by_fingerprint(fingerprint) else {
+                    conn.close(CLOSE_REMOVED.into(), b"not paired");
+                    bail!("device is not paired");
+                };
+                self.handle_untis(conn, peer).await
             }
             _ => bail!("unknown protocol"),
         }
@@ -922,6 +940,110 @@ impl Inner {
         };
         self.run_session(conn, send, recv, peer.id.clone(), hello, path, remote, true)
             .await
+    }
+
+    // --- the WebUntis login -----------------------------------------------
+
+    async fn handle_untis(&self, conn: quinn::Connection, peer: TrustedPeer) -> Result<()> {
+        // A dialer racing several addresses drops all but one connection.
+        let Ok(Ok((mut send, mut recv))) = timeout(HELLO_TIMEOUT, conn.accept_bi()).await else {
+            return Ok(());
+        };
+        let login: Login = timeout(HELLO_TIMEOUT, wire::read_untis(&mut recv))
+            .await
+            .context("no login arrived")??;
+        let reply = match self.device.untis_put_offer(&peer.name, login) {
+            None => Reply::Busy,
+            Some((id, answer)) => {
+                self.device.emit(Event::UntisOffered {
+                    peer_id: peer.id,
+                    name: peer.name,
+                });
+                tokio::select! {
+                    answer = timeout(UNTIS_ANSWER_TIMEOUT, answer) => match answer {
+                        Ok(Ok(reply)) => reply,
+                        _ => {
+                            self.device.untis_drop_offer(id);
+                            return Ok(());
+                        }
+                    },
+                    _ = conn.closed() => {
+                        self.device.untis_drop_offer(id);
+                        return Ok(());
+                    }
+                }
+            }
+        };
+        wire::write_untis(&mut send, &reply).await?;
+        let _ = send.finish();
+        let _ = timeout(Duration::from_secs(5), conn.closed()).await;
+        Ok(())
+    }
+
+    async fn send_untis(&self, peer_id: &str) -> Result<()> {
+        let peer = self
+            .device
+            .peer(peer_id)
+            .ok_or_else(|| fail(ErrorCode::UnknownPeer, "not a paired device"))?;
+        let login = self.device.untis_login_to_send()?;
+        let unreachable = || {
+            fail(
+                ErrorCode::PeerUnreachable,
+                format!("{} is not connected", peer.name),
+            )
+        };
+        let (path, remote) = lock(&self.sessions)
+            .get(peer_id)
+            .map(|s| (s.path, s.remote))
+            .ok_or_else(unreachable)?;
+        let fingerprint = Fingerprint::from_hex(&peer.fingerprint)?;
+        let to = Candidate {
+            host: remote.ip().to_string(),
+            port: remote.port(),
+            path,
+        };
+        let conn = match self.connect(vec![to], fingerprint, tls::ALPN_UNTIS).await {
+            Ok((conn, ..)) => conn,
+            // TLS alert 120, "no application protocol".
+            Err(e) if format!("{e:#}").contains("error 120") => {
+                return Err(fail(
+                    ErrorCode::UntisPeerOutdated,
+                    format!("{} needs an update", peer.name),
+                ));
+            }
+            Err(e) => {
+                tracing::debug!("cannot reach {}: {e:#}", peer.name);
+                return Err(unreachable());
+            }
+        };
+        let no_answer = || {
+            fail(
+                ErrorCode::UntisNoAnswer,
+                format!("{} did not answer", peer.name),
+            )
+        };
+        let (mut send, mut recv) = conn.open_bi().await?;
+        wire::write_untis(&mut send, &login).await?;
+        let reply: Reply = timeout(
+            UNTIS_ANSWER_TIMEOUT + HELLO_TIMEOUT,
+            wire::read_untis(&mut recv),
+        )
+        .await
+        .map_err(|_| no_answer())?
+        .map_err(|_| no_answer())?;
+        conn.close(CLOSE_NORMAL.into(), b"done");
+        match reply {
+            Reply::Taken => Ok(()),
+            Reply::Declined => Err(fail(
+                ErrorCode::UntisDeclined,
+                format!("{} declined", peer.name),
+            )),
+            Reply::Failed => Err(fail(
+                ErrorCode::UntisPeerFailed,
+                format!("{} could not log in", peer.name),
+            )),
+            Reply::Busy => Err(no_answer()),
+        }
     }
 
     // --- session ----------------------------------------------------------

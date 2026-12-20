@@ -1,6 +1,7 @@
 //! WebUntis as a part of the device: the settings, the password in the keystore,
 //! the cache next to the data, and one logged in client for the session.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::Result;
@@ -9,6 +10,7 @@ use serde::Serialize;
 use super::cache::Cache;
 use super::credentials;
 use super::model::{Identity, UntisConfig, WeekTable};
+use super::share::Pending;
 use super::transport::{Https, Transport};
 use super::{Untis, monday_of};
 use crate::Device;
@@ -25,6 +27,15 @@ pub struct DeviceUntis {
     /// One writer of the cache file at a time.
     cache: Mutex<()>,
     transport: OnceLock<Arc<dyn Transport>>,
+    /// A login another device offers.
+    pub(super) offer: Mutex<Option<Pending>>,
+    offers: AtomicU32,
+}
+
+impl DeviceUntis {
+    pub(super) fn next_offer(&self) -> u32 {
+        self.offers.fetch_add(1, Ordering::Relaxed) + 1
+    }
 }
 
 /// A week, and whether it is old: WebUntis could not be reached and this is
@@ -100,16 +111,19 @@ impl Device {
         }
         let not_set_up = || fail(ErrorCode::UntisNotSetUp, "WebUntis is not set up");
         let config = self.settings().untis.ok_or_else(not_set_up)?;
-        let password =
-            credentials::load_password(self.secrets.as_deref(), self.id())?.ok_or_else(|| {
-                fail(
-                    ErrorCode::UntisNotSetUp,
-                    "the WebUntis password is gone: set it up again",
-                )
-            })?;
+        let password = self.untis_password()?;
         let client = Arc::new(Untis::new(self.untis_transport(), config, password)?);
         *slot = Some(client.clone());
         Ok(client)
+    }
+
+    pub(super) fn untis_password(&self) -> Result<String> {
+        credentials::load_password(self.secrets.as_deref(), self.id())?.ok_or_else(|| {
+            fail(
+                ErrorCode::UntisNotSetUp,
+                "the WebUntis password is gone: set it up again",
+            )
+        })
     }
 
     fn untis_cache_path(&self) -> std::path::PathBuf {

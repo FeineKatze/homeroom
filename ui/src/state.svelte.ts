@@ -11,6 +11,7 @@ import {
   type NoteInfo,
   type Snapshot,
   type UntisConfig,
+  type UntisOffer,
   type Trashed,
 } from "./api";
 import { useLocale } from "./format";
@@ -41,6 +42,8 @@ export const app = $state<{
   trashDays: number;
   /** The WebUntis login, if set up. The password is not here, only in the keystore. */
   untis: UntisConfig | null;
+  /** Another device's WebUntis login, waiting to be accepted or declined. */
+  untisOffer: UntisOffer | null;
   /** Why the data could not be opened or read. */
   error?: AppError;
   /** A problem the backend reported that stays until the app restarts. */
@@ -59,6 +62,7 @@ export const app = $state<{
   trash: [],
   trashDays: 30,
   untis: null,
+  untisOffer: null,
 });
 
 /** `YYYY-MM-DD`, in local time. */
@@ -142,6 +146,7 @@ export async function load() {
       trash,
       trashDays,
       untis,
+      untisOffer,
     ] = await Promise.all([
       api.commands.snapshot(),
       api.commands.listTasks(day(0), null, null, "all", 0, PAGE),
@@ -160,6 +165,7 @@ export async function load() {
       api.commands.listTrash(),
       api.commands.getTrashDays(),
       api.commands.getUntis(),
+      api.commands.untisOffer(),
     ]);
     // A newer load has started; its answer is the one that counts.
     if (mine !== latest) return;
@@ -175,6 +181,7 @@ export async function load() {
       trash,
       trashDays,
       untis,
+      untisOffer,
       error: undefined,
     });
   } catch (e) {

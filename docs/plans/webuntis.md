@@ -62,7 +62,7 @@ which does not help us.
    details on tap or click; compact on the phone with swipe between weeks; loads the
    shown week first, then its neighbors; `getLatestImportTime` as the cheap "did it
    change" check; "last updated" when offline.
-4b. **Send the login to another device** (added 2026-12-20), right after the pane.
+4b. **(done 2026-12-20)** **Send the login to another device** (added 2026-12-20), right after the pane.
    Works in every direction: any paired device that is set up can send to any other
    paired device (PC to phone, phone to PC, PC to PC, phone to phone).
    - In Settings, WebUntis, when connected: "Send to a device", then pick one that is

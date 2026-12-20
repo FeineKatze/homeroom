@@ -793,3 +793,116 @@ fn the_class_timetable_is_asked_for_by_the_class_and_kept_apart() {
     assert!(cache.get("2026-12-14", true).is_some());
     assert!(cache.get("2026-12-14", false).is_none());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_login_goes_to_a_connected_device_only_when_its_user_takes_it() {
+    use crate::{Node, NodeOptions};
+    use std::time::Duration;
+
+    async fn device(dir: &std::path::Path, name: &str) -> (Arc<Device>, Node, Fake) {
+        let secrets: Option<Arc<dyn crate::secrets::SecretStore>> =
+            Some(Arc::new(MemoryStore::default()));
+        let device = Arc::new(Device::open_with(dir, name, secrets).unwrap());
+        let fake = Fake::default();
+        login(&fake);
+        device.use_untis_transport(Arc::new(fake.clone()));
+        let port = std::net::UdpSocket::bind("[::]:0")
+            .or_else(|_| std::net::UdpSocket::bind("0.0.0.0:0"))
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        device
+            .update_settings(|s| {
+                s.port = port;
+                s.discovery = crate::DiscoveryMode::Known;
+            })
+            .unwrap();
+        let options = NodeOptions {
+            mdns: false,
+            tailscale_cli: None,
+            include_loopback: true,
+            // Without LAN discovery, only the known addresses are left.
+            fallback_delay: Duration::from_millis(100),
+            ..NodeOptions::default()
+        };
+        let node = Node::start(device.clone(), options).await.unwrap();
+        (device, node, fake)
+    }
+
+    async fn offered(device: &Device) -> share::UntisOffer {
+        for _ in 0..500 {
+            if let Some(offer) = device.untis_offer() {
+                return offer;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("no offer arrived");
+    }
+
+    let (pc_dir, phone_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (pc, pc_node, _) = device(pc_dir.path(), "PC").await;
+    let (phone, phone_node, _) = device(phone_dir.path(), "Phone").await;
+    let code = pc_node.pairing_code().unwrap();
+    phone_node.pair(&code).await.unwrap();
+    // Without LAN discovery the phone needs to be told where the PC is.
+    let at = format!("127.0.0.1:{}", pc.settings().port);
+    phone.add_manual_address(pc.id(), &at).unwrap();
+    for _ in 0..2000 {
+        if pc_node.peers().iter().any(|p| p.online) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    // An app too old for this refuses the protocol: `send_untis` tells that
+    // apart from an unreachable device by the TLS alert.
+    let old = crate::tls::client_config(
+        &pc.identity,
+        phone.identity.fingerprint,
+        b"schoolsync-unknown/1",
+    )
+    .unwrap();
+    let mut client = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
+    client.set_default_client_config(old);
+    let to = format!("127.0.0.1:{}", phone.settings().port)
+        .parse()
+        .unwrap();
+    let error = client
+        .connect(to, "schoolsync.local")
+        .unwrap()
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("error 120"), "{error}");
+
+    // Nothing to send yet.
+    let error = pc_node.send_untis(phone.id()).await.unwrap_err();
+    assert_eq!(code_of(&error), ErrorCode::UntisNotSetUp);
+    pc.untis_connect(config(), "secret").unwrap();
+
+    // Declined: nothing is kept.
+    let id = phone.id().to_string();
+    let send = pc_node.send_untis(&id);
+    let answer = async {
+        let offer = offered(&phone).await;
+        assert_eq!((offer.from.as_str(), offer.user.as_str()), ("PC", "anna"));
+        assert!(!offer.replaces);
+        phone.untis_answer(offer.id, false).unwrap();
+    };
+    let (sent, ()) = tokio::join!(send, answer);
+    assert_eq!(code_of(&sent.unwrap_err()), ErrorCode::UntisDeclined);
+    assert_eq!(phone.untis_config(), None);
+    assert_eq!(phone.untis_offer(), None);
+
+    // Accepted: logged in, and kept in the phone's own keystore.
+    let send = pc_node.send_untis(&id);
+    let answer = async {
+        let offer = offered(&phone).await;
+        phone.untis_answer(offer.id, true).unwrap();
+    };
+    let (sent, ()) = tokio::join!(send, answer);
+    sent.unwrap();
+    assert_eq!(phone.untis_config().unwrap().user, "anna");
+    assert_eq!(phone.untis_login_to_send().unwrap().password, "secret");
+    drop((pc_node, phone_node));
+}

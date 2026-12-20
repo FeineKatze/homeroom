@@ -78,6 +78,13 @@ pub enum Event {
     DiscoveryChanged {
         mode: DiscoveryMode,
     },
+    /// A paired device offers its WebUntis login: ask the user.
+    UntisOffered {
+        peer_id: String,
+        name: String,
+    },
+    /// The offer was answered or withdrawn.
+    UntisOfferEnded,
     /// The task list changed (locally or by sync).
     TasksChanged,
     /// The set of paired peers or their addresses changed.
@@ -126,6 +133,8 @@ impl fmt::Display for Event {
             }
             Self::NameChanged { name } => write!(f, "this device is now called {name}"),
             Self::DiscoveryChanged { mode } => write!(f, "discovery set to {mode:?}"),
+            Self::UntisOffered { name, .. } => write!(f, "{name} offers its WebUntis login"),
+            Self::UntisOfferEnded => f.write_str("the WebUntis offer is over"),
             Self::TasksChanged => f.write_str("tasks changed"),
             Self::PeersChanged => f.write_str("peers changed"),
             Self::Info { message } => f.write_str(message),

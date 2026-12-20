@@ -1277,3 +1277,27 @@ test("swapped names are marked, and the class's timetable can be shown", async (
     pane.getByRole("button", { name: "11 X" }).getAttribute("aria-pressed"),
   ).toBe("true");
 });
+
+test("the WebUntis login can be sent to a device that is online", async () => {
+  await api.commands.connectUntis("my-school.webuntis.com", "my-school", "anna", "secret");
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+  await fireEvent.click(await screen.findByRole("button", { name: /Send to Pixel/ }));
+  expect(await screen.findByText(/took over the login/, {}, { timeout: 3000 })).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: /Send to .*laptop/i }));
+  expect(await screen.findByText("The other device declined.", {}, { timeout: 3000 })).toBeTruthy();
+});
+
+test("an offered WebUntis login is taken over only on Accept", async () => {
+  render(App);
+  await screen.findByRole("tab", { name: "Settings" });
+  controls.offerUntis();
+  const offer = await screen.findByRole("alertdialog", { name: "WebUntis login offered" });
+  await fireEvent.click(within(offer).getByRole("button", { name: "Decline" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(await api.commands.getUntis()).toBeNull();
+
+  controls.offerUntis();
+  await fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+  await waitFor(async () => expect((await api.commands.getUntis())?.user).toBe("anna"), { timeout: 3000 });
+});

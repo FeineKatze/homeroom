@@ -22,6 +22,9 @@ use crate::identity::{Fingerprint, Identity};
 pub const ALPN_SYNC: &[u8] = b"schoolsync/1";
 /// The one-time pairing handshake.
 pub const ALPN_PAIR: &[u8] = b"schoolsync-pair/1";
+/// Handing over the WebUntis login. A protocol of its own, so that an app too
+/// old for it refuses the connection before anything is sent.
+pub const ALPN_UNTIS: &[u8] = b"schoolsync-untis/1";
 
 /// Decides whether to let a client with this certificate through TLS.
 pub type AllowClient = Arc<dyn Fn(Fingerprint) -> bool + Send + Sync>;
@@ -59,7 +62,7 @@ pub fn server_config(identity: &Identity, allow: AllowClient) -> Result<quinn::S
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_client_cert_verifier(verifier)
         .with_single_cert(vec![identity.cert()], identity.key())?;
-    tls.alpn_protocols = vec![ALPN_SYNC.to_vec(), ALPN_PAIR.to_vec()];
+    tls.alpn_protocols = vec![ALPN_SYNC.to_vec(), ALPN_PAIR.to_vec(), ALPN_UNTIS.to_vec()];
 
     let quic = QuicServerConfig::try_from(tls).map_err(|e| anyhow!("server TLS: {e}"))?;
     let mut config = quinn::ServerConfig::with_crypto(Arc::new(quic));

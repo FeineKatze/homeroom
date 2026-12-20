@@ -46,6 +46,14 @@ pub enum ErrorCode {
     UntisLoginFailed,
     UntisUnavailable,
     UntisNotAllowed,
+    /// The other device's user said no to the login.
+    UntisDeclined,
+    /// The other device did not answer, or is busy with another offer.
+    UntisNoAnswer,
+    /// The other device's app is too old to take a login.
+    UntisPeerOutdated,
+    /// The other device accepted, but could not log in or keep the password.
+    UntisPeerFailed,
     // Opening and saving the data.
     KeystoreUnavailable,
     KeyMissing,

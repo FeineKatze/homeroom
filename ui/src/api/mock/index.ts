@@ -6,7 +6,7 @@ import { createEvents, type Backend, type CoreEvent, type Commands } from "../ba
 import type { ColorPreset,
   Note,
   NoteInfo,
-  Trashed, AppError, ErrorCode, DiscoveryMode, Item, ItemPage, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, TaskStatus, UntisConfig, WeekTable, When } from "..";
+  Trashed, AppError, UntisOffer, ErrorCode, DiscoveryMode, Item, ItemPage, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, TaskStatus, UntisConfig, WeekTable, When } from "..";
 import * as data from "./data";
 import { mondayOf, week as untisWeek } from "./untis";
 import { addDays, appError, dateKey, occurrenceDays, parseWhen, when } from "./time";
@@ -34,6 +34,7 @@ interface State {
   untis: { config: UntisConfig; password: string } | null;
   untisCache: Map<string, WeekTable>;
   untisOffline: boolean;
+  untisOffer: (UntisOffer & { password: string; school: string }) | null;
 }
 let state: State;
 let latency = 80;
@@ -133,6 +134,7 @@ function reset() {
     untis: null,
     untisCache: new Map(),
     untisOffline: false,
+    untisOffer: null,
   };
   const ago = (ms: number, message: string, error = false) => ({ time: Date.now() - ms, message, error });
   log = [
@@ -914,6 +916,30 @@ const handlers = {
     state.untisCache.clear();
     return { person_type: 5, person_id: 3514, class_id: 1171 };
   },
+  /** The laptop declines; any other device that is online accepts. */
+  async sendUntis(peerId: string) {
+    const peer = state.peers.find((p) => p.id === peerId && !p.revoked);
+    if (!peer) throw appError("unknown_peer", `no paired peer with id ${peerId}`);
+    if (!state.untis) throw appError("untis_not_set_up", "WebUntis is not set up");
+    if (!peer.online) throw appError("peer_unreachable", `${peer.name} is not connected`);
+    await sleep(300);
+    if (/laptop/i.test(peer.name)) throw appError("untis_declined", `${peer.name} declined`);
+    return null;
+  },
+  async untisOffer() {
+    const offer = state.untisOffer;
+    if (!offer) return null;
+    const { id, from, server, user, replaces } = offer;
+    return { id, from, server, user, replaces };
+  },
+  async answerUntisOffer(id: number, accept: boolean) {
+    const offer = state.untisOffer;
+    if (offer?.id !== id) throw appError("not_found", "that offer is gone");
+    state.untisOffer = null;
+    emit({ type: "untis_offer_ended" });
+    if (accept) await handlers.connectUntis(offer.server, offer.school, offer.user, offer.password);
+    return null;
+  },
   async disconnectUntis() {
     state.untis = null;
     state.untisCache.clear();
@@ -1022,12 +1048,26 @@ export const controls = {
         'mock.error("text")               mock.networkError("text" | null)    mock.keyWarning(true)',
         'mock.failNext("addTask", "storage") mock.latency(2000)',
         'mock.remoteNote("Pack", "a line")   // another device adds to a note',
+        "mock.offerUntis()                 // a paired device offers its WebUntis login",
         "mock.untisOffline(true)          // WebUntis cannot be reached; saved weeks are shown as stale",
         "WebUntis passwords: \"wrong\" is refused, \"down\" cannot connect, \"expired\" works once set up, then is refused.",
         "mock.empty()                     mock.reset()",
         "Pairing codes to paste: SS1 plus OFFLINE, EXPIRED, REVOKED, SELF, SLOW, or anything else to succeed.",
       ].join("\n"),
     );
+  },
+  /** A paired device offers its WebUntis login. */
+  offerUntis(from = "Pixel phone", password = "secret") {
+    state.untisOffer = {
+      id: 1,
+      from,
+      server: "my-school.webuntis.com",
+      school: "my-school",
+      user: "anna",
+      replaces: state.untis !== null,
+      password,
+    };
+    emit({ type: "untis_offered", peer_id: "phone0000000000a", name: from });
   },
   /** Another device adds a line to the note whose name or first line has `part`. */
   remoteNote(part: string, line: string) {

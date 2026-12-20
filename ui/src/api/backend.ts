@@ -36,6 +36,8 @@ const EVENT_FUNCTIONS = {
   onRevoked: "revoked",
   onPairingEnded: "pairing_ended",
   onPeerRenamed: "peer_renamed",
+  onUntisOffered: "untis_offered",
+  onUntisOfferEnded: "untis_offer_ended",
   onNameChanged: "name_changed",
   onDiscoveryChanged: "discovery_changed",
   onTasksChanged: "tasks_changed",

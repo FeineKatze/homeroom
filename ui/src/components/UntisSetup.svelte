@@ -5,6 +5,7 @@
 
   import { layout } from "../layout.svelte";
   import { act, app, attempt } from "../state.svelte";
+  import UntisSend from "./UntisSend.svelte";
 
   let server = $state("");
   let school = $state("");
@@ -53,6 +54,7 @@
     <button title={i18n.t.untis.disconnectHint} onclick={disconnect} onblur={() => (armed = false)}>
       {armed ? i18n.t.untis.confirmDisconnect : i18n.t.untis.disconnect}
     </button>
+    <UntisSend />
   {:else}
     <form onsubmit={connect}>
       <label>
