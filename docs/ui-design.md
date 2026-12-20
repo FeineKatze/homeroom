@@ -64,10 +64,8 @@ name stays at the top, above pairing.
   08:00 on the day without a time), none, 1 day before, or custom: up to 60 days
   before, at a time of day or some hours or minutes before.
 - A setting of each device, **off** until turned on.
-- For now they show inside the app while it is open. Later: Android
-  notifications and the desktop tray, also with the app closed. Adding the
-  notification plugin needs asking first; `ui/src/platform/notify.ts` is the
-  place for it.
+- They show as a bar in the app and as system notifications (see below). Later: the
+  desktop tray, so the PC reminds with the window closed.
 
 ## Forms
 
