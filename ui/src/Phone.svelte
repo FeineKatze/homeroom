@@ -25,7 +25,7 @@
   const bottom = $derived([
     { id: "lists", title: t.phone.tasks, icon: "list" as const, pane: Start, flush: true },
     { id: "calendar", title: t.tabs.calendar.title, icon: "calendar" as const, pane: Calendar, flush: true },
-    { id: "webuntis", title: t.tabs.webuntis.title, icon: "grid" as const, pane: WebUntis },
+    { id: "webuntis", title: t.tabs.webuntis.title, icon: "grid" as const, pane: WebUntis, flush: true },
     { id: "notes", title: t.tabs.notes.title, icon: "note" as const, pane: Notes, flush: true },
   ]);
   /** Opened from elsewhere, and left with the back arrow. */

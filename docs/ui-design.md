@@ -161,3 +161,14 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   filled in by default. Until it is set up, the WebUntis tab says so and has a button
   to Settings; the timetable itself is the next step of
   [plans/webuntis.md](plans/webuntis.md).
+- WebUntis week (`panes/WebUntis.svelte`, layout in `untisWeek.ts`), after `Layout.png`
+  and the look of WebUntis itself: user name, week with `<` `>` and Today; Monday to
+  Friday with the school's periods down the side and a small gap at longer breaks. A
+  lesson is a neutral card with the subject's color as a bar at the left: teacher,
+  subject, room. Changed lessons have a green tint and outline, cancelled ones red and
+  struck through (theme colors, not the school's status colors). In a shared slot
+  cancelled lessons make way for those that take place; they, and lessons beyond one
+  (phone) or two (PC) side by side, are behind a narrow strip with their number. Tap
+  or click opens all details (sheet on the phone). Swiping changes the week. On a
+  weekend the coming week is shown first. The saved week appears at once; a week
+  older than five minutes is asked for again, then the weeks next to it.

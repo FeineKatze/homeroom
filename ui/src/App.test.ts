@@ -16,6 +16,7 @@ import { api } from "./api";
 import { controls } from "./api/mock";
 import App from "./App.svelte";
 import { showDate } from "./format";
+import { currentMonday } from "./untisWeek";
 import { chooseTapAdds } from "./calendarSettings.svelte";
 import { layout } from "./layout.svelte";
 import * as back from "./platform/back";
@@ -1125,7 +1126,9 @@ test("WebUntis is optional: the tab asks to set it up, Settings logs in and out"
   ).toHaveProperty("textContent", expect.stringContaining("refused"));
   expect(screen.queryByText(/Connected as/)).toBeNull();
   // The password is not kept in the field.
-  expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("");
+  expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe(
+    "",
+  );
 
   await fillUntis("my-school.webuntis.com", "anna", "secret");
   await fireEvent.click(screen.getByRole("button", { name: "Connect" }));
@@ -1163,4 +1166,72 @@ test("on a phone Settings has the same WebUntis section, and the tab leads to it
   } finally {
     layout.phone = false;
   }
+});
+
+test("the timetable shows the week, its lessons' details and the weeks beside it", async () => {
+  await api.commands.connectUntis(
+    "my-school.webuntis.com",
+    "my-school",
+    "anna",
+    "secret",
+  );
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "WebUntis" }));
+  const pane = within(
+    await screen.findByRole("tabpanel", { name: "WebUntis" }),
+  );
+  const heading = () => pane.getByRole("heading", { level: 2 }).textContent;
+
+  const physics = await pane.findByRole(
+    "button",
+    { name: /Monday, 08:00.*Physik Q11, D103/ },
+    { timeout: 3000 },
+  );
+  expect(
+    pane.getByRole("button", { name: /Tuesday.*Mathematik Q11.*Cancelled/ }),
+  ).toBeTruthy();
+  await fireEvent.click(physics);
+  expect(within(screen.getByRole("dialog")).getByText("Albers")).toBeTruthy();
+  await fireEvent.keyDown(window, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  // The cancelled lesson in a slot with another is behind the strip.
+  await fireEvent.click(
+    pane.getByRole("button", { name: /^1 more:.*Französisch/ }),
+  );
+  expect(
+    within(screen.getByRole("dialog")).getByText("Französisch Q11"),
+  ).toBeTruthy();
+  await fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }),
+  );
+
+  const first = heading();
+  await fireEvent.click(pane.getByRole("button", { name: "Next week" }));
+  expect(heading()).not.toBe(first);
+  await fireEvent.click(pane.getByRole("button", { name: "Today" }));
+  expect(heading()).toBe(first);
+});
+
+test("without the network the saved week is shown with when it was fetched", async () => {
+  await api.commands.connectUntis(
+    "my-school.webuntis.com",
+    "my-school",
+    "anna",
+    "secret",
+  );
+  await api.commands.untisWeek(currentMonday());
+  controls.untisOffline(true);
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "WebUntis" }));
+  expect(
+    await screen.findByText(
+      /cannot be reached\. Last updated/,
+      {},
+      { timeout: 3000 },
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: /Monday, 08:00.*Physik/ }),
+  ).toBeTruthy();
 });

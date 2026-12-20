@@ -54,7 +54,9 @@ which does not help us.
    a WebUntis section with server, school, user name, password, Test connection and
    Disconnect. The password is never shown again. Without a connection the WebUntis
    tab says "Set up WebUntis in Settings" with a button.
-4. **The pane.** Check `Layout.png` and the owner's WebUntis screenshot first. Week
+4. **(done 2026-12-20)** **The pane** (see [../ui-design.md](../ui-design.md); left out: the
+   `getLatestImportTime` check, weeks are simply asked for again after five minutes).
+   Original plan: check `Layout.png` and the owner's WebUntis screenshot first. Week
    Mon–Fri, `<` `>`, Today, periods down the side from the school's time grid; subject
    colors; cancelled lessons grayed and struck through, irregular ones marked;
    details on tap or click; compact on the phone with swipe between weeks; loads the

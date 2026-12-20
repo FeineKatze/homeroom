@@ -78,6 +78,7 @@ const PLAN: Plan[][] = [
   ],
   [
     [2, 3, "math", "C204"],
+    [2, 3, "french", "C110", "cancelled"],
     [4, 4, "physics", "D103", "irregular", "Room changed"],
     [5, 6, "english", "C105"],
   ],

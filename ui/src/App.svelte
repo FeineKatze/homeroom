@@ -22,7 +22,7 @@
   const left = $derived([
     { id: "manage", ...i18n.t.tabs.manage, pane: Manage, flush: true },
     { id: "calendar", ...i18n.t.tabs.calendar, pane: Calendar, flush: true },
-    { id: "webuntis", ...i18n.t.tabs.webuntis, pane: WebUntis },
+    { id: "webuntis", ...i18n.t.tabs.webuntis, pane: WebUntis, flush: true },
     { id: "notes", ...i18n.t.tabs.notes, pane: Notes, flush: true },
     { id: "settings", ...i18n.t.tabs.settings, pane: Settings, icon: GearIcon },
   ]);
