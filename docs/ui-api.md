@@ -190,6 +190,17 @@ No errors, and it works even when startup failed.
 
 A file to show in notifications, on Linux only; `null` elsewhere. No errors.
 
+#### `autostart(set: boolean | null) → boolean`
+
+Whether the app starts at login (with `--hidden`), after changing that if `set` is not
+`null`. The system holds the setting; a result unlike `set` means it could not be
+changed. Always `false` on Android.
+
+#### `show_window() → null`
+
+Shows the window. A start with `--hidden` has none until the UI calls this or keeps
+the app in the tray. No errors.
+
 ### Notes
 
 Plain text, synced, merged character by character. Changes send `tasks_changed`.

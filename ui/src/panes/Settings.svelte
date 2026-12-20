@@ -1,6 +1,6 @@
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
-  import type { DiscoveryMode } from "../api";
+  import { api, type DiscoveryMode } from "../api";
   import type { WeekStart } from "../calendar";
   import { calendar, chooseTapAdds, chooseWeekStart, WEEK_STARTS } from "../calendarSettings.svelte";
   import DebugLog from "../components/DebugLog.svelte";
@@ -32,6 +32,16 @@
   }
 
   let noTray = $state(false);
+  /** As the system has it. */
+  let atLogin = $state(false);
+  let loginFailed = $state(false);
+  if (canKeepRunning()) void api.commands.autostart(null).then((on) => (atLogin = on));
+
+  async function switchAtLogin() {
+    const wanted = atLogin;
+    atLogin = await api.commands.autostart(wanted);
+    loginFailed = atLogin !== wanted;
+  }
 
   async function switchKeepRunning() {
     const on = app.keepRunning;
@@ -123,6 +133,12 @@
     </label>
     <p class="muted">{i18n.t.tray.explained}</p>
     {#if noTray}<p class="problem" role="alert">{i18n.t.tray.unavailable}</p>{/if}
+    <label>
+      <input type="checkbox" bind:checked={atLogin} onchange={switchAtLogin} />
+      {i18n.t.tray.atLogin}
+    </label>
+    <p class="muted">{i18n.t.tray.atLoginExplained}</p>
+    {#if loginFailed}<p class="problem" role="alert">{i18n.t.tray.atLoginFailed}</p>{/if}
   {/if}
 
   {@render group(i18n.t.settings.groups.calendar)}

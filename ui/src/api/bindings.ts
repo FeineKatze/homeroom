@@ -111,6 +111,13 @@ export const commands = {
 	 * icon of the program's name. `None` elsewhere.
 	 */
 	notificationIcon: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("notification_icon", undefined, options),
+	/**
+	 * Whether the app starts when the user logs in, after changing that if asked
+	 * to. It then starts with `--hidden`. Always `false` on Android.
+	 */
+	autostart: (set: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("autostart", { set }, options),
+	/** For a start with `--hidden` that is not going to stay in the tray. */
+	showWindow: (options?: InvokeOptions) => __TAURI_INVOKE<void>("show_window", undefined, options),
 	/** Whether the app could open its data, and why not. */
 	startupStatus: (options?: InvokeOptions) => __TAURI_INVOKE<StartupStatus_Serialize>("startup_status", undefined, options),
 	/** Try again what failed at startup: opening the data, or networking. */

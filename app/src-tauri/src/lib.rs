@@ -85,6 +85,8 @@ macro_rules! commands {
             format_locale,
             set_keep_running,
             notification_icon,
+            autostart,
+            show_window,
             startup_status,
             retry_startup,
         ]
@@ -400,6 +402,38 @@ fn set_keep_running(app: AppHandle, on: bool, open: String, quit: String) -> boo
         let _ = (app, on, open, quit);
         false
     }
+}
+
+/// Whether the app starts when the user logs in, after changing that if asked
+/// to. It then starts with `--hidden`. Always `false` on Android.
+#[tauri::command]
+fn autostart(app: AppHandle, set: Option<bool>) -> bool {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        let manager = app.autolaunch();
+        // What is true afterwards says whether it worked.
+        match set {
+            Some(true) => drop(manager.enable()),
+            Some(false) => drop(manager.disable()),
+            None => {}
+        }
+        manager.is_enabled().unwrap_or(false)
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, set);
+        false
+    }
+}
+
+/// For a start with `--hidden` that is not going to stay in the tray.
+#[tauri::command]
+fn show_window(app: AppHandle) {
+    #[cfg(desktop)]
+    tray::show(&app);
+    #[cfg(mobile)]
+    let _ = app;
 }
 
 /// A picture for notifications on Linux, which otherwise look for an installed
@@ -1078,8 +1112,22 @@ pub fn run() {
         } else {
             builder
         };
-        builder.on_window_event(tray::on_window_event)
+        builder
+            .on_window_event(tray::on_window_event)
+            .plugin(tauri_plugin_autostart::init(
+                tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+                Some(vec!["--hidden"]),
+            ))
     };
+    #[cfg_attr(mobile, allow(unused_mut))]
+    let mut context = tauri::generate_context!();
+    // Started at login: no window until the UI knows whether it stays in the tray.
+    #[cfg(desktop)]
+    if std::env::args().any(|a| a == "--hidden") {
+        for window in &mut context.config_mut().app.windows {
+            window.visible = false;
+        }
+    }
     builder
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
@@ -1087,6 +1135,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(commands!(tauri::generate_handler))
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running the app");
 }

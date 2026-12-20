@@ -1428,3 +1428,33 @@ test("keeping it running can be switched on, unless there is no tray", async () 
     spy.mockRestore();
   }
 });
+
+test("start at login shows what the system has, and says when it cannot be changed", async () => {
+  const spy = vi.spyOn(api.commands, "autostart");
+  try {
+    render(App);
+    await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+    const box = screen.getByRole("checkbox", { name: "Start at login" }) as HTMLInputElement;
+    await fireEvent.click(box);
+    await waitFor(() => expect(spy).toHaveBeenCalledWith(true));
+    expect(box.checked).toBe(true);
+
+    spy.mockResolvedValue(true);
+    await fireEvent.click(box);
+    expect(await screen.findByText("Start at login could not be changed.")).toBeTruthy();
+    expect(box.checked).toBe(true);
+  } finally {
+    spy.mockRestore();
+    await api.commands.autostart(false);
+  }
+});
+
+test("without the tray, a start at login shows the window", async () => {
+  const show = vi.spyOn(api.commands, "showWindow");
+  try {
+    render(App);
+    await waitFor(() => expect(show).toHaveBeenCalled());
+  } finally {
+    show.mockRestore();
+  }
+});

@@ -109,7 +109,9 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
      with `SCHOOLAPP_DATA_DIR` set.
      Owner: tray, menu, second start and on-time reminders with the window hidden work.
      Linux uses Tauri's `linux-ksni` backend (left click opens; no appindicator).
-   - **Next:** "Start at login" (autostart plugin, approved), starting hidden if "Keep running" is on.
+   - **(built 2026-12-20, not yet tried)** "Start at login" (autostart plugin). The
+     owner still has to check it, on Linux with their window manager: tiling ones
+     often ignore `~/.config/autostart`, and then need a line of their own.
 5. Android background sync: foreground service as a setting, with the notification
    and battery-optimization advice shown in Settings.
 6. Tests that can run here (scheduling logic with a mocked notifier); everything

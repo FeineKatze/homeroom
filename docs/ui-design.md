@@ -69,6 +69,8 @@ name stays at the top, above pairing.
 
 - "Keep running when closed" (PC only, off by default): closing hides the window and a
   tray icon (Open Homeroom, Quit) stays.
+- "Start at login" (PC only, off by default): the system starts it with `--hidden`;
+  it stays hidden if "Keep running" is on and shows its window otherwise.
 
 ## Forms
 

@@ -8,7 +8,9 @@ const PHONE = "(max-width: 700px), (pointer: coarse) and (max-height: 520px)";
 const query = globalThis.matchMedia?.(PHONE);
 
 export const layout = $state({
-  phone: query?.matches ?? false,
+  // A window that was never shown (a start at login) has no width, which says
+  // nothing; showing it sends a change.
+  phone: (query?.matches ?? false) && globalThis.innerWidth > 1,
   /** A field that takes text is focused, so the on-screen keyboard is probably up. */
   typing: false,
 });

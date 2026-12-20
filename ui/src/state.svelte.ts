@@ -266,7 +266,11 @@ export function start(): () => void {
     .finally(() => {
       void load();
       // Without a tray this time the choice is kept for the next start.
-      if (app.keepRunning) void applyKeepRunning(true).then((ok) => (app.keepRunning = ok));
+      void (async () => {
+        if (app.keepRunning) app.keepRunning = await applyKeepRunning(true);
+        // A start at login is hidden; without the tray it must not stay so.
+        if (!app.keepRunning) await api.commands.showWindow();
+      })();
     });
   return () => {
     clearInterval(timer);
