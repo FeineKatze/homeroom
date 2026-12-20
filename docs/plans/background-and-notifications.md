@@ -93,11 +93,10 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
    Windows and Android builds run)** Notifications on desktop and Android with the app running (`notify.ts`): permission
    prompt, a test button in Settings, the existing reminder logic
    (`ui/src/reminders.ts`) calling it instead of only showing in-app.
-3. **(built 2026-12-20, not yet tried on the phone)** Scheduled reminders on Android
+3. **(built 2026-12-20)** Scheduled reminders on Android
    (`ui/src/alarms.ts`), so they ring with the app closed.
-   - **Next:** check punctuality on the phone (called "step 4" in chat). The app does not
-     declare an exact-alarm permission, so Android may be minutes late. If it is, tell
-     the owner the options before adding anything.
+   - Owner's A54: rings with the app closed, done ones stay quiet. It was 77 s late
+     without an exact-alarm permission. Exact alarms are not decided yet.
    - Known limit: a change from another device reaches the schedule only once the app
      has run and synced (step 5 fixes that).
 4. Desktop tray: icon, menu (open, quit), close-to-tray setting, autostart setting.
