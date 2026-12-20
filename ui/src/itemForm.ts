@@ -12,9 +12,11 @@ export interface Reminder {
   choice: "" | "off" | "day" | "custom";
   /** The rest is only for a custom one. */
   days: string;
-  mode: "at" | "hours";
+  mode: "at" | "before";
   time: string;
-  hours: string;
+  /** How long before, in `unit`s. */
+  amount: string;
+  unit: "hours" | "minutes";
 }
 
 /** How far ahead a reminder may be, so that every one due can be looked up. */
@@ -24,7 +26,7 @@ const DAY_MINUTES = 24 * 60;
 const dayBefore = (allDay: boolean) => (allDay ? "960" : String(DAY_MINUTES));
 
 export function toReminder(stored: string | null, allDay = false): Reminder {
-  const custom: Reminder = { choice: "custom", days: "0", mode: "hours", time: "18:00", hours: "1" };
+  const custom: Reminder = { choice: "custom", days: "0", mode: "before", time: "18:00", amount: "1", unit: "hours" };
   if (!stored) return { ...custom, choice: "" };
   if (stored === "off") return { ...custom, choice: "off" };
   if (stored === dayBefore(allDay)) return { ...custom, choice: "day" };
@@ -32,8 +34,10 @@ export function toReminder(stored: string | null, allDay = false): Reminder {
   if (at) return { ...custom, mode: "at", days: at[1]!, time: at[2]! };
   const minutes = Math.max(0, Number(stored) || 0);
   const days = Math.floor(minutes / DAY_MINUTES);
-  const hours = Math.round(((minutes - days * DAY_MINUTES) / 60) * 100) / 100;
-  return { ...custom, days: String(days), hours: String(hours) };
+  const rest = minutes - days * DAY_MINUTES;
+  // Whole and half hours read as hours, except half of one.
+  if (rest % 30 === 0 && rest !== 30) return { ...custom, days: String(days), amount: String(rest / 60) };
+  return { ...custom, days: String(days), amount: String(rest), unit: "minutes" };
 }
 
 /** As the backend stores it; `null` if the custom values make no sense. */
@@ -43,14 +47,15 @@ export function fromReminder(reminder: Reminder, allDay: boolean): string | null
   if (reminder.choice === "day") return dayBefore(allDay);
   const days = Number(reminder.days || 0);
   if (!Number.isInteger(days) || days < 0 || days > MAX_REMIND_DAYS) return null;
-  // Hours before mean nothing where there is no time to count back from.
+  // Hours or minutes before mean nothing where there is no time to count back from.
   if (reminder.mode === "at" || allDay) {
     const time = parseTime(reminder.time);
     return time ? `d${days}@${time}` : null;
   }
-  const hours = Number(reminder.hours.replace(",", "."));
-  if (!reminder.hours.trim() || !(hours >= 0) || hours > 48) return null;
-  return String(days * DAY_MINUTES + Math.round(hours * 60));
+  const amount = Number(reminder.amount.replace(",", "."));
+  const minutes = Math.round(reminder.unit === "hours" ? amount * 60 : amount);
+  if (!reminder.amount.trim() || !(amount >= 0) || minutes > 48 * 60) return null;
+  return String(days * DAY_MINUTES + minutes);
 }
 
 /** A colon put in while typing, once the hour is certain. */

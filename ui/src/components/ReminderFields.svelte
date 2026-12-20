@@ -1,4 +1,5 @@
-<!-- When exactly to remind: so many days before, at a time or hours before. -->
+<!-- When exactly to remind: so many days before, and at a time or
+     so many hours or minutes before. -->
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
   import { MAX_REMIND_DAYS, type Reminder } from "../itemForm";
@@ -19,7 +20,7 @@
   <span>{i18n.t.remind.daysBefore}</span>
   {#if !allDay}
     <select bind:value={reminder.mode} aria-label={i18n.t.remind.mode}>
-      <option value="hours">{i18n.t.remind.and}</option>
+      <option value="before">{i18n.t.remind.and}</option>
       <option value="at">{i18n.t.remind.at}</option>
     </select>
   {:else}
@@ -28,8 +29,11 @@
   {#if reminder.mode === "at" || allDay}
     <TimeField bind:value={reminder.time} label={i18n.t.remind.time} />
   {:else}
-    <input class="number" inputmode="decimal" bind:value={reminder.hours} aria-label={i18n.t.remind.hours} />
-    <span>{i18n.t.remind.hoursBefore}</span>
+    <input class="number" inputmode="decimal" bind:value={reminder.amount} aria-label={i18n.t.remind.amount} />
+    <select bind:value={reminder.unit} aria-label={i18n.t.remind.unit}>
+      <option value="hours">{i18n.t.remind.hoursBefore}</option>
+      <option value="minutes">{i18n.t.remind.minutesBefore}</option>
+    </select>
   {/if}
 </div>
 

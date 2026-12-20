@@ -20,16 +20,19 @@ test("a colon appears once the hour is certain", () => {
 });
 
 test("reminders come back as they were stored", () => {
-  for (const [stored, allDay] of [["", false], ["off", true], ["1440", false], ["960", true], ["d2@18:00", true], ["120", false], ["1500", false], ["5", false]] as const) {
+  for (const [stored, allDay] of [["", false], ["off", true], ["1440", false], ["960", true], ["d2@18:00", true], ["120", false], ["90", false], ["30", false], ["1500", false], ["1445", false], ["5", false]] as const) {
     expect(fromReminder(toReminder(stored, allDay), allDay)).toBe(stored);
   }
-  expect(toReminder("1500")).toMatchObject({ choice: "custom", mode: "hours", days: "1", hours: "1" });
+  expect(toReminder("1500")).toMatchObject({ choice: "custom", mode: "before", days: "1", amount: "1", unit: "hours" });
+  expect(toReminder("90")).toMatchObject({ amount: "1.5", unit: "hours" });
+  expect(toReminder("1445")).toMatchObject({ days: "1", amount: "5", unit: "minutes" });
+  expect(fromReminder({ ...toReminder("5"), amount: "3000" }, false)).toBeNull();
   expect(fromReminder({ ...toReminder("d1@18:00"), time: "" }, false)).toBeNull();
   expect(fromReminder({ ...toReminder("d1@18:00"), days: "99" }, false)).toBeNull();
 });
 
 test("a new custom reminder counts hours before", () => {
-  expect(toReminder(null).mode).toBe("hours");
+  expect(toReminder(null)).toMatchObject({ mode: "before", unit: "hours" });
 });
 
 test("a new item starts without a reminder", () => {

@@ -111,8 +111,10 @@ export const enUS = {
     at: "at",
     and: "and",
     time: "Reminder time",
-    hours: "Hours before",
+    amount: "Time before",
+    unit: "Hours or minutes",
     hoursBefore: "hours before",
+    minutesBefore: "minutes before",
   },
   reminders: {
     setting: "Reminders",
