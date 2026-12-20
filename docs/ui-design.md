@@ -173,5 +173,6 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   weekend the coming week is shown first. The saved week appears at once; a week
   older than five minutes is asked for again, then the weeks next to it. A replaced
   teacher or room is marked green, a dropped one struck through (such a lesson counts
-  as changed). "Mine" and the class's name switch between one's own lessons and all of
+  as changed; its details give the full name if a loaded week has it, as WebUntis sends
+  only the short one). "Mine" and the class's name switch between one's own lessons and all of
   the class's; it starts on one's own.

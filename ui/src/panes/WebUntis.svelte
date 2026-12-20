@@ -95,6 +95,18 @@
     });
   });
 
+  /** WebUntis names a dropped teacher by the short name only: the full one comes
+      from that teacher's other lessons, in any week that was loaded. */
+  const fullNames = $derived(
+    Object.fromEntries(
+      [...weeks.values()]
+        .flatMap((w) => w.table?.days ?? [])
+        .flatMap((d) => d.lessons)
+        .flatMap((l) => l.teachers)
+        .filter((n) => n.id && n.long_name !== n.name)
+        .map((n) => [n.name, n.long_name]),
+    ),
+  );
   const week = $derived(weeks.get(keyOf(monday, wholeClass)));
   const table = $derived(week?.table);
   const today = new Date().toLocaleDateString("sv");
@@ -254,7 +266,7 @@
     {/if}
   </div>
   {#if selected}
-    <LessonDetails lessons={selected.lessons} when={selected.when} onclose={() => (selected = undefined)} />
+    <LessonDetails {fullNames} lessons={selected.lessons} when={selected.when} onclose={() => (selected = undefined)} />
   {/if}
 {/if}
 

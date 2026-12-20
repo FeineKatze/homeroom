@@ -8,16 +8,28 @@
   import { layout } from "../layout.svelte";
   import { onBack } from "../platform/back";
 
-  let { lessons, when, onclose }: { lessons: Lesson[]; when: string; onclose: () => void } = $props();
+  let {
+    lessons,
+    when,
+    onclose,
+    fullNames,
+  }: {
+    lessons: Lesson[];
+    when: string;
+    onclose: () => void;
+    /** Teachers' full names by their short ones, as far as they are known. */
+    fullNames: Record<string, string>;
+  } = $props();
 
   const t = $derived(i18n.t.untis);
   const full = (list: Named[]) => list.map((n) => n.long_name || n.name).join(", ");
   /** With what was there before, if it changed. */
-  const people = (list: Named[], key: "name" | "long_name") =>
+  const people = (list: Named[], key: "name" | "long_name", known: Record<string, string> = {}) =>
     list
       .map((n) => {
         if (!n.instead_of) return n[key] || n.name;
-        return n.name === "---" ? t.wasDropped(n.instead_of) : t.insteadOf(n[key] || n.name, n.instead_of);
+        const was = known[n.instead_of] ?? n.instead_of;
+        return n.name === "---" ? t.wasDropped(was) : t.insteadOf(n[key] || n.name, was);
       })
       .join(", ");
   const title = (lesson: Lesson) => full(lesson.subjects) || lesson.activity || t.lesson;
@@ -25,7 +37,7 @@
     [
       [t.time, `${when}, ${lesson.start}–${lesson.end}`],
       [t.status, lesson.status === "regular" ? "" : t[lesson.status]],
-      [t.teacher, people(lesson.teachers, "long_name")],
+      [t.teacher, people(lesson.teachers, "long_name", fullNames)],
       [t.room, people(lesson.rooms, "name")],
       [t.classes, lesson.classes.map((c) => c.name).join(", ")],
       [t.activity, lesson.activity],

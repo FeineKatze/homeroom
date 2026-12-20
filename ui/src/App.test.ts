@@ -1260,7 +1260,7 @@ test("swapped names are marked, and the class's timetable can be shown", async (
   ).toBeTruthy();
   await fireEvent.click(changed);
   expect(
-    within(screen.getByRole("dialog")).getByText("Lr (dropped)"),
+    within(screen.getByRole("dialog")).getByText("Dorn (dropped)"),
   ).toBeTruthy();
   await fireEvent.keyDown(window, { key: "Escape" });
 

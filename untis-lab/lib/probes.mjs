@@ -176,7 +176,7 @@ export async function teachers(week) {
   for (const { who, lesson, te } of odd) {
     notes.push(
       `${who} ${lesson.date} ${lesson.startTime} code=${lesson.code ?? "-"} id=${te.id} name=${te.name} ` +
-        `longname=${te.longname ? "yes" : "no"} org=${te.orgname ?? "-"} full name elsewhere=${full.has(te.name) ? "yes" : "no"}`,
+        `longname=${te.longname ? "yes" : "no"} org=${te.orgname ?? "-"} full name elsewhere=${full.has(te.orgname ?? te.name) ? "yes" : "no"}`,
     );
   }
   return { ok: true, note: notes.join("\n      ") };
