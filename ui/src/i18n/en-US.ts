@@ -116,7 +116,7 @@ export const enUS = {
   },
   reminders: {
     setting: "Reminders",
-    explained: "Shown at the top of the app while it is open. Notifications from the system come later.",
+    explained: "Shown at the top of the app while it is open.\nNotifications from the system come later.",
     due: (title: string, when: string) => `Reminder: ${title}, ${when}`,
     dismiss: "Dismiss",
   },

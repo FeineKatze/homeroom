@@ -112,7 +112,7 @@
     <input type="checkbox" bind:checked={app.reminders} onchange={() => storeReminders(app.reminders)} />
     {i18n.t.reminders.setting}
   </label>
-  <p class="muted">{i18n.t.reminders.explained}</p>
+  <p class="muted lines">{i18n.t.reminders.explained}</p>
 
   {@render group(i18n.t.settings.groups.webuntis)}
   <UntisSetup />
@@ -171,6 +171,10 @@
   p {
     max-width: 32rem;
     margin: calc(var(--space-1) * -1) 0 var(--space-3);
+  }
+
+  .lines {
+    white-space: pre-line;
   }
 
   /* Small headings over the groups, on phone and PC. */
