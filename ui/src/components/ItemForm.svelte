@@ -259,7 +259,11 @@
     <!-- Ends where the reminder menu below it ends. -->
     <div class="custom" class:editing={target}>
       {#if showStart}{@render atStart()}{/if}
-      {#if customReminder}<ReminderFields bind:reminder={fields.remind} {allDay} />{/if}
+      <!-- Kept (unseen) beside the checkbox, so that the line does not change height
+           when the custom reminder is chosen. -->
+      <div class="fields" class:unseen={!customReminder} inert={!customReminder}>
+        <ReminderFields bind:reminder={fields.remind} {allDay} />
+      </div>
     </div>
   {/if}
   {#if layout.phone && showStart}{@render atStart()}{/if}
@@ -355,6 +359,12 @@
     align-items: center;
     gap: var(--space-2);
   }
+  .fields {
+    flex: 1;
+  }
+  .unseen {
+    visibility: hidden;
+  }
   .start input {
     flex: none;
     margin: 0;
@@ -389,7 +399,7 @@
   .phone {
     gap: var(--space-2);
   }
-  .phone :global(input),
+  .phone :global(input:not([type="checkbox"])),
   .phone :global(select),
   .phone :global(textarea) {
     min-height: 2.75rem;
@@ -437,6 +447,9 @@
   .phone .row > button {
     flex: 1;
     width: auto;
+  }
+  .phone .start {
+    min-height: 2.75rem;
   }
   .phone .custom {
     flex: 1 1 100%;
