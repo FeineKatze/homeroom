@@ -181,6 +181,11 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
+  /* A line between the groups, like the one under the tabs. */
+  .group:not(:first-child) {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border);
+  }
   .group:first-child {
     margin-top: 0;
   }
