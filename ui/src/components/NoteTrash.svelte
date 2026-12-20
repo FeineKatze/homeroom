@@ -13,7 +13,7 @@
     if (armed !== id) armed = id;
     else {
       hideDeletedNote(id);
-      void act((c) => c.purgeNote(id));
+      void act((c) => c.purgeNote(id), "notes");
     }
   }
 </script>
@@ -31,7 +31,7 @@
         <div class="actions">
           <button aria-label={i18n.t.trash.restoreLabel(title(n))} onclick={() => {
               hideDeletedNote(n.id);
-              void act((c) => c.restoreNote(n.id));
+              void act((c) => c.restoreNote(n.id), "notes");
             }}>
             {i18n.t.notes.restore}
           </button>

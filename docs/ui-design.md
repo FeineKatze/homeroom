@@ -208,3 +208,20 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   (`core/src/reminders.rs`, `ReminderAlarms.kt`). It plans again after every change of
   the data, also a synced one, and the app only shows the bar then. The text of the
   notification is the date and time. Done, deleted and switched off are cancelled.
+
+## Keeping the lists current
+
+All lists come from the backend (`state.svelte.ts`); nothing is edited in place.
+
+- An action (`act`, `attempt`) is followed by a reload of what it can have changed: its
+  `scope` is `"items"` (tasks, events, due, recently deleted), `"notes"` or `"all"`.
+  Events from the core and a one minute timer reload everything.
+- Deleting, ticking, skipping a date, trashing a note and the buttons of "Recently
+  deleted" change the lists at once (`hideItem`, `markDone`, …), before the backend has
+  answered, so that quick repeated taps work on a slow phone. If it fails, the reload
+  puts things back and the error shows.
+- A reload is not shown if an action was started or finished since it was asked for: it
+  would show the old state. The reload after that action brings the newest. Events of the
+  data changes that an action itself causes are skipped meanwhile.
+- A test that holds back a backend answer must release it in the end (`held()` in
+  `App.test.ts`), or no later reload is shown.

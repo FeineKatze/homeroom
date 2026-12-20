@@ -30,7 +30,7 @@
     await act(async (c) => {
       fresh = await c.addNote(null, null, null);
       selected = fresh;
-    });
+    }, "notes");
   }
 
   function choose(id: string) {
@@ -40,7 +40,7 @@
 
   function trash(id: string) {
     hideNote(id);
-    void act((c) => c.deleteNote(id));
+    void act((c) => c.deleteNote(id), "notes");
   }
 
   /** A new note that nothing was written in is not kept, not even in the trash. */
@@ -50,7 +50,7 @@
     void act(async (c) => {
       await c.deleteNote(id);
       await c.purgeNote(id);
-    });
+    }, "notes");
   }
 
   $effect(() => {
@@ -67,7 +67,7 @@
         value={note.name ?? ""}
         onchange={(e) => {
           const [id, name] = [note.id, e.currentTarget.value];
-          void act((c) => c.updateNote(id, name, null, null));
+          void act((c) => c.updateNote(id, name, null, null), "notes");
         }}
       />
       <ColorPicker
@@ -75,7 +75,7 @@
         preset={note.preset}
         onpick={(color, preset) => {
           const id = note.id;
-          void act((c) => c.updateNote(id, null, color, preset));
+          void act((c) => c.updateNote(id, null, color, preset), "notes");
         }}
       />
       <button class="danger" title={i18n.t.notes.trashHint} onclick={() => trash(note.id)}>{i18n.t.notes.trash}</button>

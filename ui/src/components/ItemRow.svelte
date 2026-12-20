@@ -14,7 +14,7 @@
   function tick(done: boolean) {
     const { id, date } = item;
     markDone(id, date ?? null, done);
-    void act((c) => (date ? c.setOccurrenceDone(id, date, done) : c.setTaskDone(id, done)));
+    void act((c) => (date ? c.setOccurrenceDone(id, date, done) : c.setTaskDone(id, done)), "items");
   }
 
   // Both can be undone from "Recently deleted", so one click is enough.
@@ -22,14 +22,14 @@
     const { id } = item;
     if (view.editing?.item.id === id) closeEdit();
     hideItem(id);
-    void act((c) => (kind === "task" ? c.deleteTask(id) : c.deleteEvent(id)));
+    void act((c) => (kind === "task" ? c.deleteTask(id) : c.deleteEvent(id)), "items");
   }
 
   function skip() {
     const { id, date } = item;
     if (!date) return;
     hideDate(id, date);
-    void act((c) => c.skipOccurrence(id, date));
+    void act((c) => c.skipOccurrence(id, date), "items");
   }
 </script>
 

@@ -147,6 +147,23 @@ test("a reload that began before a deletion does not bring the item back", async
   }
 });
 
+test("what is done to a task only asks for tasks and events again", async () => {
+  render(App);
+  const cross = () => list("Tasks").queryByRole("button", { name: "Trash Sign the excursion form" });
+  const button = await waitFor(() => cross()!);
+  const notes = vi.spyOn(api.commands, "listNotes");
+  const tasks = vi.spyOn(api.commands, "listTasks");
+  try {
+    await fireEvent.click(button);
+    await waitFor(() => expect(tasks).toHaveBeenCalled());
+    await new Promise((done) => setTimeout(done, 100));
+    expect(notes).not.toHaveBeenCalled();
+  } finally {
+    notes.mockRestore();
+    tasks.mockRestore();
+  }
+});
+
 test("ticking, and skipping a date, show at once, before the backend has answered", async () => {
   render(App);
   await screen.findByRole("region", { name: "Events" });

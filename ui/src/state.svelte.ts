@@ -135,70 +135,84 @@ let latest = 0;
 let pending = 0;
 /** Counts every action that has finished, to tell a reload that began before it. */
 let finished = 0;
+/** An event (other than a change of the data) came while an action was waiting. */
+let missed = false;
 
-/** Reload everything. The answer is only used if nothing the user did has
-    happened since it was asked for: it may still show what they just changed the
-    other way. The reload after that action then brings the newest. */
-export async function load() {
-  const mine = ++latest;
-  const seen = finished;
-  try {
-    const status = await api.commands.startupStatus();
-    if (status.error) {
-      app.status = "failed";
-      app.error = status.error;
-      return;
-    }
-    const [
-      snapshot,
-      tasks,
-      events,
-      notes,
-      deletedNotes,
-      presets,
-      due,
-      trash,
-      trashDays,
-      untis,
-      untisOffer,
-    ] = await Promise.all([
-      api.commands.snapshot(),
+/** A core event: reload, unless an action of the user is under way. Its own
+    changes are announced too, and its reload follows anyway, with less to ask for. */
+function onEvent(type: string) {
+  if (pending === 0) return void load();
+  if (type !== "tasks_changed") missed = true;
+}
+
+/** After an action: what came meanwhile and was not asked for. */
+function catchUp() {
+  if (!missed || pending > 0) return;
+  missed = false;
+  void load();
+}
+
+/** What a reload brings: after something is done to tasks and events only those
+    need asking for, which is a good deal faster on a phone. */
+export type Scope = "items" | "notes" | "all";
+
+const FETCH = {
+  items: async () => {
+    const [tasks, events, due, trash] = await Promise.all([
       api.commands.listTasks(day(0), null, null, "all", 0, PAGE),
       api.commands.listEvents(day(0), day(EVENT_DAYS), 0, PAGE),
-      api.commands.listNotes(false),
-      api.commands.listNotes(true),
-      api.commands.listPresets(),
-      api.commands.listTasks(
-        day(0),
-        day(-1),
-        day(MAX_REMIND_DAYS),
-        "open",
-        0,
-        PAGE,
-      ),
+      api.commands.listTasks(day(0), day(-1), day(MAX_REMIND_DAYS), "open", 0, PAGE),
       api.commands.listTrash(),
+    ]);
+    return { tasks, events, due: due.items, trash };
+  },
+  notes: async () => {
+    const [notes, deletedNotes] = await Promise.all([api.commands.listNotes(false), api.commands.listNotes(true)]);
+    return { notes, deletedNotes };
+  },
+  rest: async () => {
+    const [snapshot, presets, trashDays, untis, untisOffer] = await Promise.all([
+      api.commands.snapshot(),
+      api.commands.listPresets(),
       api.commands.getTrashDays(),
       api.commands.getUntis(),
       api.commands.untisOffer(),
     ]);
-    // A newer load has started; its answer is the one that counts. So is none
-    // while the user's own changes are on their way, or were made meanwhile.
-    if (mine !== latest || pending > 0 || finished !== seen) return;
-    Object.assign(app, {
-      status: "ready",
-      snapshot,
-      tasks,
-      events,
-      notes,
-      deletedNotes,
-      presets,
-      due: due.items,
-      trash,
-      trashDays,
-      untis,
-      untisOffer,
-      error: undefined,
+    return { snapshot, presets, trashDays, untis, untisOffer };
+  },
+};
+type Group = keyof typeof FETCH;
+/** The newest reload that asked for each group; an older answer is dropped. */
+const newest: Record<Group, number> = { items: 0, notes: 0, rest: 0 };
+
+/** Reload what `scope` covers. An answer is only used if nothing the user did
+    has happened since it was asked for: it may still show what they just changed
+    the other way. The reload after that action then brings the newest. */
+export async function load(scope: Scope = "all") {
+  const mine = ++latest;
+  const seen = finished;
+  const groups: Group[] = scope === "all" ? ["items", "notes", "rest"] : [scope];
+  for (const group of groups) newest[group] = mine;
+  try {
+    if (scope === "all") {
+      const status = await api.commands.startupStatus();
+      if (status.error) {
+        app.status = "failed";
+        app.error = status.error;
+        return;
+      }
+    }
+    const answers = await Promise.all(groups.map((group) => FETCH[group]()));
+    // Not while the user's own changes are on their way, or were made meanwhile.
+    if (pending > 0 || finished !== seen) return;
+    let used = false;
+    groups.forEach((group, i) => {
+      // A newer reload of the same part has started; its answer counts.
+      if (newest[group] !== mine) return;
+      Object.assign(app, answers[i]);
+      used = true;
     });
+    if (used && scope === "all") Object.assign(app, { status: "ready", error: undefined });
   } catch (e) {
     app.status = "failed";
     app.error = toAppError(e);
@@ -251,8 +265,9 @@ export function hideDeletedNote(id: string) {
   app.deletedNotes = app.deletedNotes.filter((n) => n.id !== id);
 }
 
-/** Do something the user asked for, show why if it fails, and reload. */
-export async function act(action: (commands: Commands) => Promise<unknown>) {
+/** Do something the user asked for, show why if it fails, and reload what it
+    can have changed (`scope`). */
+export async function act(action: (commands: Commands) => Promise<unknown>, scope: Scope = "all") {
   pending++;
   try {
     await action(api.commands);
@@ -265,13 +280,15 @@ export async function act(action: (commands: Commands) => Promise<unknown>) {
     pending--;
     finished++;
   }
-  await load();
+  await load(scope);
+  catchUp();
 }
 
 /** Like [`act`], for a form that says itself why it did not work: returns the
     reason instead of showing it across the top. */
 export async function attempt(
   action: (commands: Commands) => Promise<unknown>,
+  scope: Scope = "all",
 ): Promise<string | undefined> {
   let failed: AppError | undefined;
   pending++;
@@ -283,7 +300,8 @@ export async function attempt(
     pending--;
     finished++;
   }
-  await load();
+  await load(scope);
+  catchUp();
   if (!failed) return;
   return (
     (i18n.t.errors as Partial<Record<string, string>>)[failed.code] ??
@@ -310,7 +328,7 @@ export function start(): () => void {
     adding: undefined,
   });
   const stops = [
-    api.events.onCoreEvent(() => void load()),
+    api.events.onCoreEvent((event) => onEvent(event.type)),
     api.events.onError((e) => {
       // Other errors, such as an unreachable device, only belong in the log.
       if (e.code === "newer_data")

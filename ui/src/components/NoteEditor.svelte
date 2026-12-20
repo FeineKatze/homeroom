@@ -65,7 +65,7 @@
           saved = sent;
           version = answer.base;
         }
-        await load();
+        await load("notes");
       } else {
         const note = await api.commands.getNote(id);
         // Text typed during the call still belongs to the old version.

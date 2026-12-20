@@ -131,8 +131,9 @@
 
   async function remove() {
     const { id, date } = target!.item;
-    const failed = await attempt((c) =>
-      oneDate ? c.skipOccurrence(id, date!) : kind === "task" ? c.deleteTask(id) : c.deleteEvent(id),
+    const failed = await attempt(
+      (c) => (oneDate ? c.skipOccurrence(id, date!) : kind === "task" ? c.deleteTask(id) : c.deleteEvent(id)),
+      "items",
     );
     problem = failed ?? "";
     if (!failed) closeEdit();
@@ -191,7 +192,7 @@
         if (rrule !== initial.rrule) await c.setRepeat(id, date, rrule);
       }
       done = true;
-    });
+    }, "items");
 
     problem = failed ?? "";
     if (!done) return;

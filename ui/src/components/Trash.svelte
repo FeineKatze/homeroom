@@ -12,14 +12,14 @@
 
   function restore({ item: { id, date } }: Trashed) {
     hideTrashed(id, date);
-    void act((c) => (date ? c.restoreOccurrence(id, date) : c.restoreItem(id)));
+    void act((c) => (date ? c.restoreOccurrence(id, date) : c.restoreItem(id)), "items");
   }
 
   function purge(id: string) {
     if (armed !== id) armed = id;
     else {
       hideTrashed(id);
-      void act((c) => c.purgeItem(id));
+      void act((c) => c.purgeItem(id), "items");
     }
   }
 </script>
