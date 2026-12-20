@@ -186,3 +186,5 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
 - "Startup tab" (Settings, General; kept per device, `startTab.svelte.ts`): the tab the
   app opens on. PC: Manage (default), Calendar, WebUntis or Notes on the left panel.
   Phone: Tasks (default), Calendar, WebUntis or Notes.
+- Settings rows look the same on PC and phone: name left, control right, all controls
+  the same width; on a PC a row is at most 32rem wide.

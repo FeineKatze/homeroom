@@ -145,12 +145,32 @@
 </div>
 
 <style>
+  /* A row for each setting: its name on the left, the control in a column of
+     its own on the right, the same width for all. */
   label {
     display: flex;
-    flex-wrap: wrap;
+    justify-content: space-between;
     align-items: center;
     gap: var(--space-2);
-    margin-bottom: var(--space-4);
+    max-width: 32rem;
+    min-height: 2.25rem;
+    margin-bottom: var(--space-2);
+  }
+  label select {
+    flex: 0 0 55%;
+    min-width: 0;
+  }
+  /* The box at the end of its row. */
+  label:has(> input[type="checkbox"]) {
+    flex-direction: row-reverse;
+  }
+  input[type="checkbox"] {
+    flex: none;
+    margin: 0;
+  }
+  p {
+    max-width: 32rem;
+    margin: calc(var(--space-1) * -1) 0 var(--space-3);
   }
 
   /* Small headings over the groups, on phone and PC. */
@@ -164,30 +184,16 @@
   .group:first-child {
     margin-top: 0;
   }
-  /* On a phone: a row for each setting. */
+  /* Bigger, for a finger. */
   .phone label {
-    flex-wrap: nowrap;
-    justify-content: space-between;
     min-height: 2.75rem;
-    margin-bottom: var(--space-2);
   }
   .phone label select {
-    flex: 0 0 55%;
-    min-width: 0;
     min-height: 2.75rem;
   }
-  /* The box at the end of its row. */
-  .phone label:has(> input[type="checkbox"]) {
-    flex-direction: row-reverse;
-  }
   .phone input[type="checkbox"] {
-    flex: none;
     width: 1.5rem;
     height: 1.5rem;
-    margin: 0;
-  }
-  .phone p {
-    margin: calc(var(--space-1) * -1) 0 var(--space-3);
   }
   .phone :global(input:not([type="checkbox"])),
   .phone :global(button) {
