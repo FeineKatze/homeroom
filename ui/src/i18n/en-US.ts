@@ -105,6 +105,7 @@ export const enUS = {
     customChoice: "Custom…",
     custom: "Custom reminder",
     needsDate: "A reminder needs a date",
+    atStart: "Also notify when it starts",
     days: "Days before",
     daysBefore: "days before,",
     mode: "Time of the reminder",

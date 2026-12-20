@@ -197,6 +197,9 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
 - "Add my subjects from WebUntis", with the color presets (Manage on a PC, Settings on a
   phone), shown when WebUntis is set up: adds a preset per own subject, by its full
   name and in the school's color, skipping names that exist.
+- A form for something with a time has "Also notify when it starts": a second reminder
+  at the start time, stored as `+start` after the reminder setting (`"30+start"`). Not
+  shown for a whole day or when editing one date of a series.
 - Reminders also go out as system notifications (`platform/notify.ts`, the Tauri
   notification plugin). Switching them on asks for permission; Settings says when it
   was refused, and has "Send test notification".

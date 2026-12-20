@@ -341,7 +341,9 @@ that has `date` afterwards. Errors: `not_found`, `invalid_rrule`,
 Tasks and events. `""`: the standard time (15 minutes before, or 08:00 on the
 day for one without a time). `"off"`: none. Minutes before it is due or starts,
 negative for after it (`"-480"`). `"d2@18:00"`: at 18:00, 2 days before. Items
-carry it as `remind`, `null` for standard. `add_task` returns the new task's id.
+carry it as `remind`, `null` for standard. Any of these may end in `+start` (`"30+start"`,
+`"off+start"`, `"+start"` for standard): it also rings at the start, for something with a
+time; a whole day has no start. `add_task` returns the new task's id.
 Errors: `not_found`, `invalid_input`.
 
 #### Recently deleted

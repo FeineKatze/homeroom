@@ -8,23 +8,22 @@
   import { details } from "../format";
   import { i18n } from "../i18n/index.svelte";
   import { notify } from "../platform/notify";
-  import { dueReminders, nextReminderAt, reminderKey, storeTold, toldStored } from "../reminders";
+  import { dueReminders, nextReminderAt, storeTold, toldStored } from "../reminders";
   import { app } from "../state.svelte";
 
   let now = $state(Date.now());
   const dismissed = new SvelteSet<string>();
   const told = toldStored();
   const due = $derived(
-    app.reminders ? dueReminders([...app.due, ...app.events.items], now).filter((e) => !dismissed.has(reminderKey(e))) : [],
+    app.reminders ? dueReminders([...app.due, ...app.events.items], now).filter((r) => !dismissed.has(r.key)) : [],
   );
 
   $effect(() => {
-    for (const event of due) {
-      const key = reminderKey(event);
+    for (const { item, key } of due) {
       if (told.includes(key)) continue;
       told.push(key);
       storeTold(told);
-      if (!android()) void notify(event.title, details(event));
+      if (!android()) void notify(item.title, details(item));
     }
   });
 
@@ -52,10 +51,10 @@
 
 {#if due.length}
   <ul role="status">
-    {#each due as event (reminderKey(event))}
+    {#each due as { item, key } (key)}
       <li>
-        <span>{i18n.t.reminders.due(event.title, details(event))}</span>
-        <button aria-label={i18n.t.reminders.dismiss} onclick={() => dismissed.add(reminderKey(event))}>✕</button>
+        <span>{i18n.t.reminders.due(item.title, details(item))}</span>
+        <button aria-label={i18n.t.reminders.dismiss} onclick={() => dismissed.add(key)}>✕</button>
       </li>
     {/each}
   </ul>

@@ -223,13 +223,16 @@ impl TaskDoc {
     /// When to remind of a task or event: empty for the standard time, `off`,
     /// minutes before it is due or starts (negative: after the start of an
     /// all-day one), or `d<days>@HH:MM` for a time of day so many days before.
+    /// Any of these may end in `+start`, to also ring at the start.
     pub fn set_reminder(&mut self, id: &str, remind: &str) -> Result<()> {
         let obj = self
             .record(TASK_PREFIX, id)
             .or_else(|_| self.record(EVENT_PREFIX, id))?;
         let remind = remind.trim();
-        let minutes = remind.parse::<i64>().is_ok_and(|m| m.abs() <= MAX_MINUTES);
-        if !(remind.is_empty() || remind == "off" || minutes || at_a_time(remind)) {
+        let (base, _) = crate::reminders::split_remind(Some(remind));
+        let base = base.unwrap_or_default();
+        let minutes = base.parse::<i64>().is_ok_and(|m| m.abs() <= MAX_MINUTES);
+        if !(base.is_empty() || base == "off" || minutes || at_a_time(base)) {
             return Err(fail(ErrorCode::InvalidInput, "not a reminder time"));
         }
         if self.string(&obj, "remind").unwrap_or_default() == remind {
@@ -392,6 +395,12 @@ mod tests {
             assert!(doc.set_reminder(&id, bad).is_err(), "{bad}");
         }
         doc.set_reminder(&id, "d2@18:00").unwrap();
+        for good in ["+start", "off+start", "30+start", "d2@18:00+start"] {
+            doc.set_reminder(&id, good).unwrap();
+        }
+        for bad in ["+start+start", "x+start", "start"] {
+            assert!(doc.set_reminder(&id, bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

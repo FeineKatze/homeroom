@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { Item } from "./api";
-import { dueReminders, nextReminderAt } from "./reminders";
+import { dueReminders, nextReminderAt, upcomingReminders } from "./reminders";
 
 const at = (local: string) => new Date(local).getTime();
 
@@ -34,4 +34,20 @@ test("the next reminder is the earliest one still to come", () => {
   expect(nextReminderAt(items, at("2027-03-01T07:00"))).toBe(at("2027-03-01T08:45"));
   expect(nextReminderAt(items, at("2027-03-01T08:45"))).toBe(at("2027-03-01T09:45"));
   expect(nextReminderAt(items, at("2027-03-01T09:45"))).toBeUndefined();
+});
+
+test("a reminder can also ring at the start, once", () => {
+  const keys = (item: Item, now: string) => dueReminders([item], at(now)).map((r) => r.key);
+  const both = event("2026-12-21T17:00", "30+start");
+  expect(keys(both, "2026-12-21T16:29")).toHaveLength(0);
+  expect(keys(both, "2026-12-21T16:30")).toHaveLength(1);
+  expect(keys(both, "2026-12-21T16:59")).toHaveLength(1);
+  expect(keys(both, "2026-12-21T17:00")).toHaveLength(2);
+  expect(new Set(keys(both, "2026-12-21T17:00")).size).toBe(2);
+  expect(upcomingReminders([both], at("2026-12-21T16:40")).map((r) => r.at)).toEqual([at("2026-12-21T17:00")]);
+  // Only the start, or the same time as the reminder: one.
+  expect(keys(event("2026-12-21T17:00", "off+start"), "2026-12-21T17:00")).toHaveLength(1);
+  expect(keys(event("2026-12-21T17:00", "0+start"), "2026-12-21T17:00")).toHaveLength(1);
+  // A whole day has no start.
+  expect(keys(event("2026-12-21", "off+start"), "2026-12-21T09:00")).toHaveLength(0);
 });

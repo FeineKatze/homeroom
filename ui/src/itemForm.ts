@@ -17,7 +17,12 @@ export interface Reminder {
   /** How long before, in `unit`s. */
   amount: string;
   unit: "hours" | "minutes";
+  /** Also at the start of something with a time. */
+  atStart: boolean;
 }
+
+/** What a stored reminder ends in when it also rings at the start. */
+const AND_AT_START = "+start";
 
 /** How far ahead a reminder may be, so that every one due can be looked up. */
 export const MAX_REMIND_DAYS = 60;
@@ -25,8 +30,22 @@ const DAY_MINUTES = 24 * 60;
 /** "1 day before": the same clock time, or 08:00 for something without one. */
 const dayBefore = (allDay: boolean) => (allDay ? "960" : String(DAY_MINUTES));
 
-export function toReminder(stored: string | null, allDay = false): Reminder {
-  const custom: Reminder = { choice: "custom", days: "0", mode: "before", time: "18:00", amount: "1", unit: "hours" };
+export function toReminder(setting: string | null, allDay = false): Reminder {
+  const atStart = !!setting?.endsWith(AND_AT_START) && !allDay;
+  const stored = setting?.endsWith(AND_AT_START) ? setting.slice(0, -AND_AT_START.length) : setting;
+  return { ...toBase(stored, allDay), atStart };
+}
+
+function toBase(stored: string | null, allDay: boolean): Reminder {
+  const custom: Reminder = {
+    choice: "custom",
+    days: "0",
+    mode: "before",
+    time: "18:00",
+    amount: "1",
+    unit: "hours",
+    atStart: false,
+  };
   if (!stored) return { ...custom, choice: "" };
   if (stored === "off") return { ...custom, choice: "off" };
   if (stored === dayBefore(allDay)) return { ...custom, choice: "day" };
@@ -42,6 +61,11 @@ export function toReminder(stored: string | null, allDay = false): Reminder {
 
 /** As the backend stores it; `null` if the custom values make no sense. */
 export function fromReminder(reminder: Reminder, allDay: boolean): string | null {
+  const base = fromBase(reminder, allDay);
+  return base !== null && reminder.atStart && !allDay ? base + AND_AT_START : base;
+}
+
+function fromBase(reminder: Reminder, allDay: boolean): string | null {
   if (reminder.choice === "") return "";
   if (reminder.choice === "off") return "off";
   if (reminder.choice === "day") return dayBefore(allDay);

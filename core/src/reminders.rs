@@ -26,9 +26,21 @@ const MOST: usize = 100;
 /// More than can be due at once; older ones are forgotten.
 const TOLD_KEPT: usize = 200;
 
+/// What follows the time of a reminder when it is also to ring at the start.
+pub const AND_AT_START: &str = "+start";
+
+/// The reminder time of a setting, and whether it is also to ring at the start.
+pub fn split_remind(remind: Option<&str>) -> (Option<&str>, bool) {
+    match remind.and_then(|r| r.strip_suffix(AND_AT_START)) {
+        Some(base) => (Some(base), true),
+        None => (remind, false),
+    }
+}
+
 /// When to remind of something, or `None` for never. `tz` is this device's zone.
+/// The setting may end in [`AND_AT_START`], which does not change this time.
 pub fn remind_at(start: &When, remind: Option<&str>, tz: &TimeZone) -> Option<i64> {
-    let remind = remind.filter(|r| !r.is_empty());
+    let remind = split_remind(remind).0.filter(|r| !r.is_empty());
     if remind == Some("off") {
         return None;
     }
@@ -93,17 +105,61 @@ struct Reminder<'a> {
     item: &'a Item,
     at: i64,
     until: i64,
+    /// The one at the start time, which an item can have besides its reminder.
+    at_start: bool,
+}
+
+impl Reminder<'_> {
+    fn key(&self) -> String {
+        let key = reminder_key(self.item);
+        if self.at_start {
+            format!("{key}/start")
+        } else {
+            key
+        }
+    }
+
+    fn alarm_id(&self) -> i32 {
+        hashed(&self.name())
+    }
+
+    fn name(&self) -> String {
+        let item = self.item;
+        let name = format!("{}/{}", item.id, item.date.as_deref().unwrap_or_default());
+        if self.at_start {
+            format!("{name}/start")
+        } else {
+            name
+        }
+    }
 }
 
 fn reminders<'a>(items: &'a [Item], tz: &TimeZone) -> impl Iterator<Item = Reminder<'a>> {
-    items.iter().filter_map(move |item| {
-        let start = item.when.as_ref().filter(|_| !item.done)?;
-        let at = remind_at(start, item.remind.as_deref(), tz)?;
-        Some(Reminder {
-            item,
-            at,
-            until: say_until(start),
-        })
+    items.iter().flat_map(move |item| {
+        let mut found = Vec::new();
+        if let Some(start) = item.when.as_ref().filter(|_| !item.done) {
+            let until = say_until(start);
+            let before = remind_at(start, item.remind.as_deref(), tz);
+            if let Some(at) = before {
+                found.push(Reminder {
+                    item,
+                    at,
+                    until,
+                    at_start: false,
+                });
+            }
+            // Only something with a time has a start to ring at.
+            let also = split_remind(item.remind.as_deref()).1 && !start.all_day;
+            if also && before != Some(start.utc_ms) {
+                found.push(Reminder {
+                    item,
+                    at: start.utc_ms,
+                    until,
+                    at_start: true,
+                });
+            }
+        }
+        found
     })
 }
 
@@ -218,7 +274,14 @@ pub struct Alarm {
 
 /// The same number for one date of an item every time.
 pub fn alarm_id(item: &Item) -> i32 {
-    let name = format!("{}/{}", item.id, item.date.as_deref().unwrap_or_default());
+    hashed(&format!(
+        "{}/{}",
+        item.id,
+        item.date.as_deref().unwrap_or_default()
+    ))
+}
+
+fn hashed(name: &str) -> i32 {
     let mut hash: u32 = 0x811c_9dc5;
     for byte in name.bytes() {
         hash = (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193);
@@ -326,13 +389,13 @@ impl Planner {
             .take(MOST)
             .map(|r| Kept {
                 alarm: Alarm {
-                    id: alarm_id(r.item),
+                    id: r.alarm_id(),
                     title: r.item.title.clone(),
                     body: body(r.item),
                     at: r.at,
                     until: r.until,
                 },
-                key: reminder_key(r.item),
+                key: r.key(),
             })
             .collect();
         let ids: HashSet<i32> = wanted.iter().map(|k| k.alarm.id).collect();
@@ -364,21 +427,17 @@ impl Planner {
         self.current.extend(fresh.iter().map(|a| a.id));
 
         // What is due now and was neither handed over nor said.
-        for item in due_reminders(items, now, tz) {
-            let key = reminder_key(item);
-            let at = item
-                .when
-                .as_ref()
-                .and_then(|w| remind_at(w, item.remind.as_deref(), tz));
-            if self.state.told.contains(&key) || at.is_some_and(|at| self.handed(&key, at)) {
+        for r in reminders(items, tz).filter(|r| now >= r.at && now < r.until) {
+            let (item, key) = (r.item, r.key());
+            if self.state.told.contains(&key) || self.handed(&key, r.at) {
                 continue;
             }
             let alarm = Alarm {
-                id: alarm_id(item),
+                id: r.alarm_id(),
                 title: item.title.clone(),
                 body: body(item),
-                at: at.unwrap_or(now),
-                until: item.when.as_ref().map_or(now, say_until),
+                at: r.at,
+                until: r.until,
             };
             // Best effort: it is tried again at the next change if it fails.
             if sink.show(&alarm).is_ok() {
@@ -693,6 +752,61 @@ mod tests {
             serde_json::from_str::<PlannerState>(&json).unwrap(),
             *planner.state()
         );
+    }
+
+    #[test]
+    fn also_at_the_start() {
+        let tz = vienna();
+        let start = at("2027-05-10T10:00");
+        let timed = item("t", "2027-05-10T10:00", Some("30+start"));
+        let list = [timed.clone()];
+        let times: Vec<i64> = reminders(&list, &tz).map(|r| r.at).collect();
+        assert_eq!(times, vec![start - 30 * MINUTE, start]);
+        // The standard time, and only the start.
+        let plain = [item("t", "2027-05-10T10:00", Some("+start"))];
+        let times: Vec<i64> = reminders(&plain, &tz).map(|r| r.at).collect();
+        assert_eq!(times, vec![start - 15 * MINUTE, start]);
+        let only = [item("t", "2027-05-10T10:00", Some("off+start"))];
+        let times: Vec<i64> = reminders(&only, &tz).map(|r| r.at).collect();
+        assert_eq!(times, vec![start]);
+        // Both at one time are one.
+        let same = [item("t", "2027-05-10T10:00", Some("0+start"))];
+        assert_eq!(reminders(&same, &tz).count(), 1);
+        // Nothing at the start of a day.
+        let all_day = [item("a", "2027-05-10", Some("off+start"))];
+        assert_eq!(reminders(&all_day, &tz).count(), 0);
+        // The two have their own alarm and key.
+        let both: Vec<_> = reminders(&list, &tz).collect();
+        assert_ne!(both[0].alarm_id(), both[1].alarm_id());
+        assert_ne!(both[0].key(), both[1].key());
+        assert_eq!(both[0].alarm_id(), alarm_id(&timed));
+        assert_eq!(both[0].key(), reminder_key(&timed));
+    }
+
+    #[test]
+    fn both_reminders_are_planned_and_said() {
+        let tz = vienna();
+        let list = [item("t", "2027-05-10T10:00", Some("30+start"))];
+        let mut sink = Fake::default();
+        let mut planner = Planner::new(PlannerState::default());
+        let body = |_: &Item| String::new();
+        planner
+            .sync(&list, at("2027-05-10T09:00"), &tz, &body, &mut sink)
+            .unwrap();
+        assert_eq!(sink.set[0].len(), 2);
+        // The system rings what was handed to it.
+        planner
+            .sync(&list, at("2027-05-10T10:00"), &tz, &body, &mut sink)
+            .unwrap();
+        assert!(sink.shown.is_empty());
+        // Without that, both are said once.
+        let mut late = Planner::new(PlannerState::default());
+        late.sync(&list, at("2027-05-10T10:00"), &tz, &body, &mut sink)
+            .unwrap();
+        assert_eq!(sink.shown.len(), 2);
+        late.sync(&list, at("2027-05-10T10:01"), &tz, &body, &mut sink)
+            .unwrap();
+        assert_eq!(sink.shown.len(), 2);
     }
 
     #[test]

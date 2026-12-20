@@ -246,6 +246,13 @@
     <p class="muted">{i18n.t.form.ruleFrom(showDate(target.item.date))}</p>
   {/if}
 
+  {#if dated && !allDay && !oneDate}
+    <label class="start">
+      <input type="checkbox" bind:checked={fields.remind.atStart} disabled={!ready} />
+      {i18n.t.remind.atStart}
+    </label>
+  {/if}
+
   {#if !layout.phone && customReminder}
     <!-- Ends where the reminder menu below it ends. -->
     <div class="custom" class:editing={target}>
@@ -338,6 +345,11 @@
   /* A known width, which the custom reminder above leaves free. */
   .row > button {
     width: 5rem;
+  }
+  .start {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
   }
   .custom {
     padding-right: calc(5rem + var(--space-2));
