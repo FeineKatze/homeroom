@@ -109,10 +109,22 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
      with `SCHOOLAPP_DATA_DIR` set.
      Owner: tray, menu, second start and on-time reminders with the window hidden work.
      Linux uses Tauri's `linux-ksni` backend (left click opens; no appindicator).
-   - **(built 2026-12-20, not yet tried)** "Start at login" (autostart plugin). The
+   - **(built 2026-12-20; owner: `--hidden` starts work with and without "Keep running")**
+     "Start at login" (autostart plugin). The
      owner still has to check it, on Linux with their window manager: tiling ones
      often ignore `~/.config/autostart`, and then need a line of their own.
 5. Android background sync: foreground service as a setting, with the notification
    and battery-optimization advice shown in Settings.
+   - **Plan (2026-12-20, not approved yet):** (a) a trial: does the Rust side survive a
+     foreground service with the app swiped away; (b) start the core without the web
+     view (keystore included), run by a `connectedDevice` service (Android 15 limits
+     `dataSync` to 6 h a day), with multicast lock and a permanent notification;
+     (c) plan reminders in Rust and set the alarms natively, so synced changes reach
+     them; (d) Android setting, off by default, battery advice, start after a restart.
 6. Tests that can run here (scheduling logic with a mocked notifier); everything
    else needs the real devices ([../testing-homeroom.md](../testing-homeroom.md)).
+
+## Restart test session (to do, on a day of its own)
+
+- Phone restart: a scheduled reminder still rings afterwards.
+- PC: log out and in with "Start at login" and "Keep running" on.
