@@ -1112,7 +1112,7 @@ fn setup(app: &mut tauri::App) {
     #[cfg(target_os = "android")]
     if let Ok(running) = &running {
         background::watch(running.clone());
-        reminders::start(app.handle().clone(), running.device.clone(), log.clone());
+        reminders::start(running.device.clone(), log.clone());
     }
     app.manage(AppState {
         running: RwLock::new(running),

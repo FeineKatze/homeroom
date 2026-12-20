@@ -37,5 +37,9 @@ tauri-plugin-autostart = "2"
 [target.'cfg(target_os = "linux")'.dependencies]
 tauri = { version = "2", features = ["linux-ksni"] }
 
+# Hands the planned reminders to Kotlin (already built for Tauri itself).
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Globalization"] }

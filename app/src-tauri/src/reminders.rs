@@ -18,10 +18,10 @@ use schoolsync_core::{
     reminders::{Alarm, AlarmSink, Planner},
 };
 use serde_json::json;
-use tauri::{AppHandle, async_runtime};
+use tauri::async_runtime;
 use tokio::sync::Notify;
 
-use crate::{LogLine, add_log, background};
+use crate::{LogLine, add_log};
 
 /// Asked for when the settings of reminders changed.
 pub(crate) static WAKE: Notify = Notify::const_new();
@@ -31,40 +31,68 @@ const SETTLE: Duration = Duration::from_secs(1);
 /// Planned again at least this often, which also moves the days it looks at.
 const EVERY: Duration = Duration::from_secs(30 * 60);
 
-struct PhoneAlarms(AppHandle, Arc<Mutex<VecDeque<LogLine>>>);
+/// What the phone is to do, in order. The Kotlin side takes it (`ReminderAlarms.drain`):
+/// the web view's plugin calls do not work once the window is gone, and these
+/// have to work then.
+static OPS: Mutex<Vec<serde_json::Value>> = Mutex::new(Vec::new());
+
+fn push(op: serde_json::Value) {
+    OPS.lock().unwrap_or_else(|e| e.into_inner()).push(op);
+}
+
+/// Called from Kotlin: everything queued since the last call, as JSON.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_feinekatze_schoolapp_ReminderAlarms_takeOps<'a>(
+    mut env: jni::JNIEnv<'a>,
+    _class: jni::objects::JClass<'a>,
+) -> jni::sys::jstring {
+    let ops = std::mem::take(&mut *OPS.lock().unwrap_or_else(|e| e.into_inner()));
+    let text = serde_json::Value::Array(ops).to_string();
+    env.new_string(text)
+        .map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+
+struct PhoneAlarms(Arc<Mutex<VecDeque<LogLine>>>);
 
 impl AlarmSink for PhoneAlarms {
     fn set(&mut self, alarms: &[Alarm]) -> Result<()> {
-        let ids: Vec<_> = alarms
+        let names: Vec<_> = alarms
             .iter()
             .map(|a| format!("{} at {}", a.title, a.at))
             .collect();
-        add_log(&self.1, format!("reminders: set {}", ids.join("; ")), false);
-        background::plugin_call(&self.0, "setAlarms", json!({ "alarms": alarms }))
+        add_log(
+            &self.0,
+            format!("reminders: set {}", names.join("; ")),
+            false,
+        );
+        push(json!({ "op": "set", "alarms": alarms }));
+        Ok(())
     }
 
     fn cancel(&mut self, ids: &[i32]) -> Result<()> {
-        add_log(&self.1, format!("reminders: cancel {}", ids.len()), false);
-        background::plugin_call(&self.0, "cancelAlarms", json!({ "ids": ids }))
+        add_log(&self.0, format!("reminders: cancel {}", ids.len()), false);
+        push(json!({ "op": "cancel", "ids": ids }));
+        Ok(())
     }
 
     fn show(&mut self, alarm: &Alarm) -> Result<()> {
-        add_log(&self.1, format!("reminders: show {}", alarm.title), false);
-        background::plugin_call(&self.0, "showReminder", alarm)
+        add_log(&self.0, format!("reminders: show {}", alarm.title), false);
+        push(json!({ "op": "show", "alarm": alarm }));
+        Ok(())
     }
 }
 
 /// Plan for as long as the core runs.
-pub(crate) fn start(app: AppHandle, device: Arc<Device>, log: Arc<Mutex<VecDeque<LogLine>>>) {
+pub(crate) fn start(device: Arc<Device>, log: Arc<Mutex<VecDeque<LogLine>>>) {
     async_runtime::spawn(async move {
         let planner = Arc::new(Mutex::new(Planner::for_device(&device)));
         let mut events = device.subscribe();
         loop {
-            let (app, device, planner, sink_log) =
-                (app.clone(), device.clone(), planner.clone(), log.clone());
+            let (device, planner, sink_log) = (device.clone(), planner.clone(), log.clone());
             let planned = async_runtime::spawn_blocking(move || {
                 let mut planner = planner.lock().unwrap_or_else(|e| e.into_inner());
-                planner.sync_device(&device, &mut PhoneAlarms(app, sink_log))
+                planner.sync_device(&device, &mut PhoneAlarms(sink_log))
             })
             .await;
             match planned {

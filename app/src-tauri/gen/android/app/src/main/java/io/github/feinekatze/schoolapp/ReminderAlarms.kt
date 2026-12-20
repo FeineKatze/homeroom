@@ -92,6 +92,57 @@ object ReminderAlarms {
     }
   }
 
+  @JvmStatic
+  private external fun takeOps(): String?
+
+  private val timer = android.os.Handler(android.os.Looper.getMainLooper())
+  private var poller: Runnable? = null
+
+  /** Do what the core queued. It cannot call us once the window is gone, so we ask. */
+  fun drain(context: Context) {
+    val text = try {
+      takeOps()
+    } catch (e: UnsatisfiedLinkError) {
+      null // The core is not loaded in this process.
+    } ?: return
+    try {
+      val ops = JSONArray(text)
+      for (i in 0 until ops.length()) {
+        val op = ops.getJSONObject(i)
+        when (op.getString("op")) {
+          "set" -> {
+            val list = op.getJSONArray("alarms")
+            set(context, (0 until list.length()).map { alarm(list.getJSONObject(it)) })
+          }
+          "cancel" -> {
+            val ids = op.getJSONArray("ids")
+            cancel(context, (0 until ids.length()).map { ids.getInt(it) })
+          }
+          "show" -> show(context, alarm(op.getJSONObject("alarm")))
+        }
+      }
+    } catch (e: Exception) {
+      android.util.Log.w("Reminders", "cannot apply what the core planned", e)
+    }
+  }
+
+  private fun alarm(o: JSONObject) =
+    Alarm(o.getInt("id"), o.getString("title"), o.getString("body"), o.getLong("at"), o.getLong("until"))
+
+  /** Ask now and then, for as long as the process lives. */
+  fun startPolling(context: Context, every: Long) {
+    if (poller != null) return
+    val app = context.applicationContext
+    val run = object : Runnable {
+      override fun run() {
+        drain(app)
+        timer.postDelayed(this, every)
+      }
+    }
+    poller = run
+    timer.post(run)
+  }
+
   /** Ring these when their time comes. One with the id of another replaces it. */
   fun set(context: Context, alarms: List<Alarm>) {
     synchronized(lock) {

@@ -69,6 +69,8 @@ class SyncService : Service() {
     }
     handler.removeCallbacks(check)
     handler.postDelayed(check, 30_000)
+    // The core plans reminders even with the app closed; this is what hands them over.
+    ReminderAlarms.startPolling(this, 2_000)
     return START_STICKY
   }
 

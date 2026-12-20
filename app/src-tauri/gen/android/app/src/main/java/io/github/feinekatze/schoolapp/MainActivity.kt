@@ -28,6 +28,7 @@ class MainActivity : TauriActivity() {
     lock.acquire()
     // Here starting it is always allowed.
     SyncSettings.start(this)
+    ReminderAlarms.startPolling(this, 2_000)
   }
 
   override fun onPause() {
