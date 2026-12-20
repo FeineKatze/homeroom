@@ -47,9 +47,11 @@
   });
 
   onMount(() => {
-    view.left = startingTab(layout.phone) ?? view.left;
     void limitWindowSize();
-    return start();
+    const stop = start();
+    // After `start`, which forgets what an earlier run had open.
+    view.left = startingTab(layout.phone);
+    return stop;
   });
 </script>
 
