@@ -3,7 +3,7 @@
   import type { Trashed } from "../api";
   import { details } from "../format";
   import { i18n } from "../i18n/index.svelte";
-  import { act, app } from "../state.svelte";
+  import { act, app, hideTrashed } from "../state.svelte";
 
   /** Clicked once, and waiting for the second. */
   let armed = $state<string>();
@@ -11,12 +11,16 @@
   const key = (t: Trashed) => `${t.item.id}/${t.item.date}`;
 
   function restore({ item: { id, date } }: Trashed) {
+    hideTrashed(id, date);
     void act((c) => (date ? c.restoreOccurrence(id, date) : c.restoreItem(id)));
   }
 
   function purge(id: string) {
     if (armed !== id) armed = id;
-    else void act((c) => c.purgeItem(id));
+    else {
+      hideTrashed(id);
+      void act((c) => c.purgeItem(id));
+    }
   }
 </script>
 

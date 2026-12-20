@@ -2,7 +2,7 @@
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
   import type { NoteInfo } from "../api";
-  import { act, app } from "../state.svelte";
+  import { act, app, hideDeletedNote } from "../state.svelte";
 
   /** Clicked once, and waiting for the second. */
   let armed = $state<string>();
@@ -11,7 +11,10 @@
 
   function purge(id: string) {
     if (armed !== id) armed = id;
-    else void act((c) => c.purgeNote(id));
+    else {
+      hideDeletedNote(id);
+      void act((c) => c.purgeNote(id));
+    }
   }
 </script>
 
@@ -26,7 +29,10 @@
           {#if n.name && n.preview}<span class="muted small">{n.preview}</span>{/if}
         </div>
         <div class="actions">
-          <button aria-label={i18n.t.trash.restoreLabel(title(n))} onclick={() => act((c) => c.restoreNote(n.id))}>
+          <button aria-label={i18n.t.trash.restoreLabel(title(n))} onclick={() => {
+              hideDeletedNote(n.id);
+              void act((c) => c.restoreNote(n.id));
+            }}>
             {i18n.t.notes.restore}
           </button>
           <button

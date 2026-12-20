@@ -210,6 +210,16 @@ export function hideItem(id: string) {
   app.due = app.due.filter((i) => i.id !== id);
 }
 
+/** Take a line out of "Recently deleted" at once, as [`hideItem`] does. Without a
+    `date` every line of the item goes. */
+export function hideTrashed(id: string, date?: string | null) {
+  app.trash = app.trash.filter((t) => t.item.id !== id || (date != null && t.item.date !== date));
+}
+
+export function hideDeletedNote(id: string) {
+  app.deletedNotes = app.deletedNotes.filter((n) => n.id !== id);
+}
+
 /** Do something the user asked for, show why if it fails, and reload. */
 export async function act(action: (commands: Commands) => Promise<unknown>) {
   try {

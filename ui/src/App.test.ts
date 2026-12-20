@@ -703,6 +703,28 @@ test("a deleted task is gone from the list before the backend has answered", asy
   }
 });
 
+test("deleting for good twice in a row asks the backend once", async () => {
+  const { pane, use } = await manage();
+  const add = use("Add task");
+  await add.set("Title", "Twice");
+  await add.click("Add");
+  await waitFor(() => expect(add.title().value).toBe(""));
+  const lists = within(screen.getByRole("tabpanel", { name: "Tasks/Events" }));
+  await fireEvent.click(await lists.findByRole("button", { name: "Trash Twice" }));
+  await fireEvent.click(pane.getByText(/Recently deleted/));
+  const slow = vi.spyOn(api.commands, "purgeItem").mockReturnValue(new Promise(() => {}));
+  try {
+    const purge = await pane.findByRole("button", { name: /Delete .*Twice.* for good/ });
+    await fireEvent.click(purge);
+    await fireEvent.click(purge);
+    expect(pane.queryByRole("button", { name: /Delete .*Twice.* for good/ })).toBeNull();
+    await fireEvent.click(purge);
+    expect(slow).toHaveBeenCalledOnce();
+  } finally {
+    slow.mockRestore();
+  }
+});
+
 test("a trashed task can be restored, or deleted for good", async () => {
   const { pane, use } = await manage();
   const add = use("Add task");
