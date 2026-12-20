@@ -7,6 +7,7 @@
   import Presets from "../components/Presets.svelte";
   import UntisSetup from "../components/UntisSetup.svelte";
   import { layout } from "../layout.svelte";
+  import { allowNotifications, notify, type NotifyState } from "../platform/notify";
   import { storeReminders } from "../reminders";
   import { chooseStartTab, PC_START_TABS, PHONE_START_TABS, startingTab } from "../startTab.svelte";
   import { chooseSelector, SELECTORS, timeSelector, type Selector } from "../timeSelector.svelte";
@@ -15,6 +16,19 @@
   import { chooseTheme, THEMES, themeChoice, type ThemeChoice } from "../theme";
 
   let choice = $state(themeChoice());
+
+  /** Known once reminders were switched on or a test was asked for. */
+  let notifications = $state<NotifyState>();
+
+  async function switchReminders() {
+    storeReminders(app.reminders);
+    notifications = app.reminders ? await allowNotifications() : undefined;
+  }
+
+  async function testNotification() {
+    notifications = await allowNotifications();
+    if (notifications === "granted") await notify(i18n.t.reminders.testTitle, i18n.t.reminders.testBody);
+  }
 
   const startTabs = $derived(layout.phone ? PHONE_START_TABS : PC_START_TABS);
   const tabName = (tab: (typeof PC_START_TABS | typeof PHONE_START_TABS)[number]) =>
@@ -109,10 +123,18 @@
 
   {@render group(i18n.t.settings.groups.reminders)}
   <label>
-    <input type="checkbox" bind:checked={app.reminders} onchange={() => storeReminders(app.reminders)} />
+    <input type="checkbox" bind:checked={app.reminders} onchange={switchReminders} />
     {i18n.t.reminders.setting}
   </label>
   <p class="muted lines">{i18n.t.reminders.explained}</p>
+  {#if app.reminders}
+    <button class="test" onclick={testNotification}>{i18n.t.reminders.test}</button>
+    {#if notifications === "denied"}
+      <p class="problem" role="alert">{i18n.t.reminders.denied}</p>
+    {:else if notifications === "unavailable"}
+      <p class="muted" role="status">{i18n.t.reminders.unavailable}</p>
+    {/if}
+  {/if}
 
   {@render group(i18n.t.settings.groups.webuntis)}
   <UntisSetup />
@@ -173,6 +195,9 @@
     margin: calc(var(--space-1) * -1) 0 var(--space-3);
   }
 
+  .test {
+    margin-bottom: var(--space-2);
+  }
   .lines {
     white-space: pre-line;
   }

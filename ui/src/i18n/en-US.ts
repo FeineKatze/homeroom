@@ -116,7 +116,12 @@ export const enUS = {
   },
   reminders: {
     setting: "Reminders",
-    explained: "Shown at the top of the app while it is open.\nNotifications from the system come later.",
+    explained: "Shown at the top of the app and as a system notification, while the app is open.\nWith the app closed comes later.",
+    test: "Send test notification",
+    testTitle: "Homeroom",
+    testBody: "Notifications work.",
+    denied: "Notifications are not allowed. Allow them for this app in the system's settings.",
+    unavailable: "There are no system notifications here.",
     due: (title: string, when: string) => `Reminder: ${title}, ${when}`,
     dismiss: "Dismiss",
   },

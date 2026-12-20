@@ -16,6 +16,8 @@ import { api } from "./api";
 import { controls } from "./api/mock";
 import App from "./App.svelte";
 import { showDate } from "./format";
+import * as notifier from "./platform/notify";
+import { storeReminders as chooseReminders } from "./reminders";
 import { currentMonday } from "./untisWeek";
 import { chooseTapAdds } from "./calendarSettings.svelte";
 import { layout } from "./layout.svelte";
@@ -1379,4 +1381,26 @@ test("one's own WebUntis subjects can be added as color presets", async () => {
   expect(names).toContain("Physik Q11");
   await fireEvent.click(screen.getByRole("button", { name: "Add my subjects from WebUntis" }));
   expect(await screen.findByText("Your subjects all have a preset already.", {}, { timeout: 3000 })).toBeTruthy();
+});
+
+test("switching reminders on asks for notifications, and a test can be sent", async () => {
+  const allow = vi.spyOn(notifier, "allowNotifications").mockResolvedValue("denied");
+  const send = vi.spyOn(notifier, "notify").mockResolvedValue();
+  try {
+    chooseReminders(false);
+    render(App);
+    await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+    await fireEvent.click(screen.getByRole("checkbox", { name: "Reminders" }));
+    expect(await screen.findByText(/Notifications are not allowed/)).toBeTruthy();
+
+    allow.mockResolvedValue("granted");
+    send.mockClear();
+    await fireEvent.click(screen.getByRole("button", { name: "Send test notification" }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith("Homeroom", "Notifications work."));
+    expect(screen.queryByText(/Notifications are not allowed/)).toBeNull();
+  } finally {
+    chooseReminders(false);
+    allow.mockRestore();
+    send.mockRestore();
+  }
 });

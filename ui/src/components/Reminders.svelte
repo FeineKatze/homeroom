@@ -7,14 +7,14 @@
   import { details } from "../format";
   import { i18n } from "../i18n/index.svelte";
   import { notify } from "../platform/notify";
-  import { dueReminders } from "../reminders";
+  import { dueReminders, storeTold, toldStored } from "../reminders";
   import { app } from "../state.svelte";
 
   const key = (event: Item) => `${event.id}/${event.date}/${event.when?.utc_ms}`;
 
   let now = $state(Date.now());
   const dismissed = new SvelteSet<string>();
-  const told: string[] = [];
+  const told = toldStored();
   const due = $derived(
     app.reminders ? dueReminders([...app.due, ...app.events.items], now).filter((e) => !dismissed.has(key(e))) : [],
   );
@@ -23,7 +23,8 @@
     for (const event of due) {
       if (told.includes(key(event))) continue;
       told.push(key(event));
-      notify(event.title, details(event));
+      storeTold(told);
+      void notify(event.title, details(event));
     }
   });
 

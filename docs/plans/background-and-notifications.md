@@ -58,6 +58,13 @@ They can be done separately, and 1 first.
 
 The list below is what was open before; the answers above settle 1–4.
 
+## Notes from building step 2
+
+The official plugin was added (owner confirmed). It schedules on mobile only, so a PC
+can notify only while the app runs. The existing "Reminders" switch covers the system
+notifications too. What was sent is remembered on the device, so a restart does not
+send it again. Scheduled reminders (step 3) must not send these a second time.
+
 ## Decisions needed
 
 1. **Reminders first, sync later?** Scheduling reminders ahead (for the next days)
@@ -74,7 +81,7 @@ The list below is what was open before; the answers above settle 1–4.
 ## Steps
 
 1. Decide 1–4. Ask before adding any dependency.
-2. Notifications on desktop and Android with the app running (`notify.ts`): permission
+2. **(done 2026-12-20, not yet tried on the devices)** Notifications on desktop and Android with the app running (`notify.ts`): permission
    prompt, a test button in Settings, the existing reminder logic
    (`ui/src/reminders.ts`) calling it instead of only showing in-app.
 3. Scheduled reminders on Android (the next N days, rebuilt on every change and at

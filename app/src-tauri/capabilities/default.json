@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Core event listening; the app's own commands need no permission entry.",
+  "description": "Core event listening; the app's own commands need no permission entry. Notifications are the reminders'.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "notification:default"]
 }

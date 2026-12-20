@@ -37,6 +37,23 @@ export function dueReminders(items: Item[], now: number): Item[] {
   });
 }
 
+const TOLD_KEY = "remindersTold";
+/** More than can be due at once; older ones are forgotten. */
+const TOLD_KEPT = 200;
+
+/** What was already sent as a notification, so that a restart does not send it
+    again. */
+export function toldStored(): string[] {
+  try {
+    const list: unknown = JSON.parse(globalThis.localStorage?.getItem(TOLD_KEY) ?? "[]");
+    return Array.isArray(list) ? list.filter((k) => typeof k === "string") : [];
+  } catch {
+    return [];
+  }
+}
+export const storeTold = (told: string[]) =>
+  globalThis.localStorage?.setItem(TOLD_KEY, JSON.stringify(told.slice(-TOLD_KEPT)));
+
 const KEY = "reminders";
 export const remindersStored = () => globalThis.localStorage?.getItem(KEY) === "on";
 export const storeReminders = (on: boolean) => globalThis.localStorage?.setItem(KEY, on ? "on" : "off");
