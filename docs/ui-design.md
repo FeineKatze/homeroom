@@ -188,3 +188,6 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   Phone: Tasks (default), Calendar, WebUntis or Notes.
 - Settings rows look the same on PC and phone: name left, control right, all controls
   the same width; on a PC a row is at most 32rem wide.
+- "Add my subjects from WebUntis", with the color presets (Manage on a PC, Settings on a
+  phone), shown when WebUntis is set up: adds a preset per own subject, by its full
+  name and in the school's color, skipping names that exist.

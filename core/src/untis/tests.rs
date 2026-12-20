@@ -906,3 +906,29 @@ async fn a_login_goes_to_a_connected_device_only_when_its_user_takes_it() {
     assert_eq!(phone.untis_login_to_send().unwrap().password, "secret");
     drop((pc_node, phone_node));
 }
+
+#[test]
+fn ones_own_subjects_become_presets_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let keystore = Arc::new(MemoryStore::default());
+    let fake = Fake::default();
+    school(
+        &fake,
+        vec![
+            lesson(20261214, 800, 845, 15, None),
+            lesson(20261215, 800, 845, 15, None),
+        ],
+    );
+    let device = device(dir.path(), Some(&keystore), &fake);
+    device.untis_connect(config(), "secret").unwrap();
+
+    assert_eq!(device.untis_add_subject_presets().unwrap(), 1);
+    let presets = device.presets();
+    let added: Vec<_> = presets
+        .iter()
+        .filter(|p| p.name.as_deref() == Some("Physik Q11"))
+        .collect();
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0].color, "#804040");
+    assert_eq!(device.untis_add_subject_presets().unwrap(), 0);
+}

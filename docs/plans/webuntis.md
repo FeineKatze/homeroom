@@ -79,10 +79,11 @@ which does not help us.
      school does. The settings text says so.
    - Needs one new message kind between devices (and its answer), and must behave
      sensibly with a device on an older version (say that it needs an update).
-5. **Subjects as color presets:** "Add my subjects as presets" under Colors in
+5. **(done 2026-12-20)** **Subjects as color presets:** "Add my subjects as presets" under Colors in
    Settings: the ~15 subjects in the student's own timetable, not the school's 1688,
    skipping ones that exist, named by long name.
-6. **Closing:** wrong-password and session-expiry probes in `untis-lab` (the owner
+6. **(done 2026-12-20 except the owner running `node probe.mjs errors`)**
+   **Closing:** wrong-password and session-expiry probes in `untis-lab` (the owner
    runs them), docs, and the roadmap.
 
 What I can check here: the Rust tests and the UI tests with the mock. Only the owner

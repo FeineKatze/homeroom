@@ -70,6 +70,7 @@ macro_rules! commands {
             disconnect_untis,
             untis_cached_week,
             untis_week,
+            add_untis_presets,
             send_untis,
             untis_offer,
             answer_untis_offer,
@@ -764,6 +765,14 @@ async fn untis_week(
 ) -> Result<UntisWeek, AppError> {
     let device = state.running()?.device.clone();
     blocking(move || device.untis_week(&day, whole_class)).await
+}
+
+/// Add a color preset for each of one's own WebUntis subjects that has none yet.
+/// Returns how many were added.
+#[tauri::command]
+async fn add_untis_presets(state: State<'_, AppState>) -> Result<u32, AppError> {
+    let device = state.running()?.device.clone();
+    blocking(move || device.untis_add_subject_presets()).await
 }
 
 /// Offer this device's WebUntis login to a connected device. Returns once it was

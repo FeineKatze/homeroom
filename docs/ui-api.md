@@ -580,6 +580,12 @@ question on `untis_offer_ended`.
 Declines, or logs in with the offered login and keeps it. Errors as for
 `connect_untis`, and `not_found` if the offer was withdrawn meanwhile.
 
+#### `add_untis_presets() → number`
+
+Adds a color preset for each subject of one's own timetable that has none by that
+name (full name, the school's color), and returns how many. Looks at the weeks
+from last week to three ahead and every saved one. Errors as for `untis_week`.
+
 ## Error codes
 
 Codes are stable: new ones may appear, existing ones keep their meaning. Treat an

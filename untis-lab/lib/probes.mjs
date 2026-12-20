@@ -181,3 +181,22 @@ export async function teachers(week) {
   }
   return { ok: true, note: notes.join("\n      ") };
 }
+
+/** What the app sees when a login is refused and when a session has ended. The
+    refused login uses a made-up user name, never yours: no account can get
+    locked by it. */
+export async function errors() {
+  if (!hasLogin()) return { ok: false, note: "no login set (see .env.example)" };
+  const s = new Session();
+  const call = (method, params = {}) =>
+    s.request(`/WebUntis/jsonrpc.do?school=${school}`, { method: "POST", json: { id: "1", method, params, jsonrpc: "2.0" } });
+  const said = (r) => (r.data?.error ? `${r.data.error.code} ${r.data.error.message}` : `no error (status ${r.status})`);
+  const refused = await call("authenticate", { user: "untis-lab-no-such-user", password: "not-a-password", client: "untis-lab" });
+  const notes = [`made-up user: ${said(refused)} (the app expects -8504)`];
+  const auth = await call("authenticate", { user: config.user, password: config.password, client: "untis-lab" });
+  if (auth.data?.error) return { ok: false, note: `your login was refused: ${said(auth)}` };
+  await call("logout");
+  const after = await call("getSchoolyears");
+  notes.push(`call after logout: ${said(after)} (the app expects -8520, and logs in again)`);
+  return { ok: refused.data?.error?.code === -8504 && after.data?.error?.code === -8520, note: notes.join("\n      ") };
+}

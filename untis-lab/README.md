@@ -23,6 +23,8 @@ Behind a proxy (like the sandbox Claude Code works in) Node's `fetch` needs
 | Probe | Way | Login |
 |---|---|---|
 | `reach` | Is the server up, does the old API answer, which doors are closed | none |
+| `errors` | What a refused login (made-up user name) and an ended session answer | user and password |
+| `teachers` | Which teacher entries come replaced or without a full name | user and password |
 | `jsonrpc` | The documented JSON-RPC API (`/WebUntis/jsonrpc.do`): `authenticate`, `getTimegridUnits`, `getTimetable` for the person and for the class | user and password |
 | `extras` | More of the JSON-RPC API: subjects (with colors?), holidays, school years, and how many weeks one request can return | user and password |
 | `rest` | What the web page does: form login, `api/token/new`, then `api/rest/view/v1/…` (undocumented, may change) | user and password |

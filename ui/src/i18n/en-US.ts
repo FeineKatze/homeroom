@@ -142,6 +142,10 @@ export const enUS = {
     saveAsPreset: "Save as preset",
   },
   presets: {
+    addSubjects: "Add my subjects from WebUntis",
+    fetching: "Reading your timetable…",
+    added: (count: number) =>
+      count ? `Added ${count} ${count === 1 ? "preset" : "presets"}.` : "Your subjects all have a preset already.",
     heading: (count: number) => `Color presets (${count})`,
     colorOf: (preset: string) => `Color of ${preset}`,
     nameOf: (preset: string) => `Name of ${preset}`,

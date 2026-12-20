@@ -84,6 +84,11 @@ export const commands = {
 	 */
 	untisWeek: (day: string, wholeClass: boolean, options?: InvokeOptions) => __TAURI_INVOKE<UntisWeek_Serialize>("untis_week", { day, wholeClass }, options),
 	/**
+	 * Add a color preset for each of one's own WebUntis subjects that has none yet.
+	 * Returns how many were added.
+	 */
+	addUntisPresets: (options?: InvokeOptions) => __TAURI_INVOKE<number>("add_untis_presets", undefined, options),
+	/**
 	 * Offer this device's WebUntis login to a connected device. Returns once it was
 	 * accepted there and that device logged in; can take a couple of minutes.
 	 */

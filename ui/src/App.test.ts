@@ -1367,3 +1367,16 @@ test("the app opens on the tab chosen as startup tab, on PC and phone", async ()
     localStorage.removeItem("startTab");
   }
 });
+
+test("one's own WebUntis subjects can be added as color presets", async () => {
+  await api.commands.connectUntis("my-school.webuntis.com", "my-school", "anna", "secret");
+  render(App);
+  // On a PC the presets are in Manage.
+  await fireEvent.click(await screen.findByText(/presets/i, { selector: "summary" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Add my subjects from WebUntis" }));
+  expect(await screen.findByText(/^Added \d+ presets?\.$/, {}, { timeout: 3000 })).toBeTruthy();
+  const names = (await api.commands.listPresets()).map((p) => p.name);
+  expect(names).toContain("Physik Q11");
+  await fireEvent.click(screen.getByRole("button", { name: "Add my subjects from WebUntis" }));
+  expect(await screen.findByText("Your subjects all have a preset already.", {}, { timeout: 3000 })).toBeTruthy();
+});

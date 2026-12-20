@@ -40,6 +40,14 @@ impl Cache {
         self.weeks.get(&Self::key(week_start, whole_class))
     }
 
+    /// Every saved week of one's own timetable.
+    pub fn own_weeks(&self) -> impl Iterator<Item = &WeekTable> {
+        self.weeks
+            .iter()
+            .filter(|(key, _)| !key.ends_with(" class"))
+            .map(|(_, table)| table)
+    }
+
     pub fn put(&mut self, table: WeekTable, whole_class: bool) {
         let key = Self::key(&table.week_start, whole_class);
         self.weeks.insert(key, table);

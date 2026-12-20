@@ -916,6 +916,18 @@ const handlers = {
     state.untisCache.clear();
     return { person_type: 5, person_id: 3514, class_id: 1171 };
   },
+  async addUntisPresets() {
+    if (!state.untis) throw appError("untis_not_set_up", "WebUntis is not set up");
+    const lessons = untisWeek(mondayOf(dateKey(new Date()))).days.flatMap((d) => d.lessons);
+    let added = 0;
+    for (const lesson of lessons) {
+      const name = lesson.subjects[0]?.long_name;
+      if (!name || state.presets.some((p) => p.name?.toLowerCase() === name.toLowerCase())) continue;
+      await handlers.addPreset(name, `#${lesson.colors?.back ?? "808080"}`);
+      added++;
+    }
+    return added;
+  },
   /** The laptop declines; any other device that is online accepts. */
   async sendUntis(peerId: string) {
     const peer = state.peers.find((p) => p.id === peerId && !p.revoked);

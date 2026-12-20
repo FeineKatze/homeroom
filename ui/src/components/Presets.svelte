@@ -9,6 +9,18 @@
   /** Clicked once, and waiting for the second. */
   let armed = $state<string>();
 
+  let fetching = $state(false);
+  let outcome = $state("");
+
+  async function addSubjects() {
+    fetching = true;
+    outcome = problem = "";
+    let added = 0;
+    problem = (await attempt(async (c) => (added = await c.addUntisPresets()))) ?? "";
+    fetching = false;
+    if (!problem) outcome = i18n.t.presets.added(added);
+  }
+
   async function add(event: SubmitEvent) {
     event.preventDefault();
     const as = [name.trim() || null, color!] as const;
@@ -59,10 +71,19 @@
     <input bind:value={name} placeholder={i18n.t.common.nameOptional} aria-label={i18n.t.presets.newName} />
     <button>{i18n.t.presets.add}</button>
   </form>
+  {#if app.untis}
+    <button class="subjects" disabled={fetching} onclick={addSubjects}>
+      {fetching ? i18n.t.presets.fetching : i18n.t.presets.addSubjects}
+    </button>
+    {#if outcome}<p role="status">{outcome}</p>{/if}
+  {/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 </details>
 
 <style>
+  .subjects {
+    margin-top: var(--space-2);
+  }
   summary {
     cursor: pointer;
   }
