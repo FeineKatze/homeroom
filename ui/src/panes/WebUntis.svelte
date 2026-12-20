@@ -4,12 +4,12 @@
   import { SvelteMap } from "svelte/reactivity";
   import { untrack } from "svelte";
 
-  import { api, toAppError, type Lesson, type Named, type WeekTable } from "../api";
+  import { api, toAppError, type Lesson, type Named, type TimeUnit, type WeekTable } from "../api";
   import LessonDetails from "../components/LessonDetails.svelte";
   import { i18n } from "../i18n/index.svelte";
   import { layout } from "../layout.svelte";
   import { app, view } from "../state.svelte";
-  import { swipe } from "../swipe";
+  import { dragX } from "../swipe";
   import { breaksBefore, currentMonday, placeDay, shiftDay, weekNumber } from "../untisWeek";
 
   /** A week is asked for again after this long. */
@@ -109,6 +109,7 @@
   );
   const week = $derived(weeks.get(keyOf(monday, wholeClass)));
   const table = $derived(week?.table);
+  const emptyDays = (first: string) => [0, 1, 2, 3, 4].map((i) => ({ date: shiftDay(first, i), lessons: [] }));
   const today = new Date().toLocaleDateString("sv");
 
   const date = (day: string, options: Intl.DateTimeFormatOptions) =>
@@ -120,7 +121,6 @@
     selected = undefined;
   }
 
-  const breaks = $derived(table ? breaksBefore(table.grid) : []);
   /** Where row `row` starts, with the breaks above it. */
   const top = (row: number) => `calc(${row} * var(--row) + ${breaks[row] ?? 0} * var(--break))`;
   const height = (row: number, rows: number) =>
@@ -133,6 +133,42 @@
   const dropped = (n: Named) => n.name === "---";
   const spoken = (n: Named, what: string) =>
     !n.instead_of ? n.name : dropped(n) ? t.dropped(what, n.instead_of) : t.replaced(n.name, n.instead_of);
+
+  /** Columns and period times are drawn from any loaded week while the chosen
+      one is still on its way, so that the grid does not blink. */
+  const shape = $derived(table ?? [...weeks.values()].find((w) => w.table)?.table);
+  const breaks = $derived(shape ? breaksBefore(shape.grid) : []);
+
+  /** A phone's weeks follow the finger, as the calendar's months do: where they
+      are dragged to, in pixels, and whether they are coming to rest. */
+  let dx = $state(0);
+  let settling = $state(false);
+  let track = $state<HTMLElement>();
+
+  function dragMove(by: number) {
+    if (!settling) dx = by;
+  }
+
+  function dragEnd(by: number, speed: number) {
+    if (settling) return;
+    const width = track?.clientWidth || 1;
+    // Far enough, or flicked: the next week (or the one before). Else back.
+    const way = Math.abs(by) > width / 3 || Math.abs(speed) > 0.5 ? (by < 0 ? 1 : -1) : 0;
+    settling = true;
+    dx = -way * width;
+    setTimeout(() => {
+      // The new week takes the middle, and the strip goes back without moving.
+      settling = false;
+      if (way) go(way);
+      dx = 0;
+    }, 220);
+  }
+
+  /** Dragging over a card selects its text; that is not a click on it. */
+  function show(lessons: Lesson[], day: string) {
+    if (!layout.phone && window.getSelection()?.toString()) return;
+    selected = { lessons, when: longDay(day) };
+  }
 
   function choose(whole: boolean) {
     wholeClass = whole;
@@ -158,6 +194,53 @@
     {i ? ", " : ""}{#if !n.instead_of}{n.name}{:else if dropped(n)}<s class="changed">{n.instead_of}</s>{:else}<span
         class="changed">{n.name}</span
       >{/if}
+  {/each}
+{/snippet}
+
+{#snippet days(first: string, grid: TimeUnit[])}
+  {@const shown = weeks.get(keyOf(first, wholeClass))?.table}
+  {#each shown?.days ?? emptyDays(first) as day (day.date)}
+    {@const slots = placeDay(day.lessons, grid, max)}
+    <div class="day" class:today={day.date === today}>
+      <div class="head">
+        <span>{date(day.date, { weekday: "short" })}</span>
+        <strong>{date(day.date, layout.phone ? { day: "numeric" } : { day: "numeric", month: "numeric" })}</strong>
+      </div>
+      <div class="lessons">
+        {#each grid as unit, row (unit.start)}
+          <div class="line" style:top={top(row)}></div>
+        {/each}
+        {#each slots.placed as p, i (i)}
+          {@const strip = slots.folded.some((f) => f.row < p.row + p.rows && p.row < f.row + f.rows)}
+          <button
+            class="lesson {p.lesson.status}"
+            style:top={top(p.row)}
+            style:height={height(p.row, p.rows)}
+            style:left="calc((100% - {strip ? 'var(--strip)' : '0px'}) * {p.lane / p.lanes})"
+            style:width="calc((100% - {strip ? 'var(--strip)' : '0px'}) / {p.lanes})"
+            style:--subject={p.lesson.colors && `#${p.lesson.colors.back}`}
+            aria-label={label(p.lesson, day.date)}
+            onclick={() => show([p.lesson], day.date)}
+          >
+            <strong>{@render names(p.lesson.teachers)}</strong>
+            <span>{subject(p.lesson)}</span>
+            <span>{@render names(p.lesson.rooms)}</span>
+          </button>
+        {/each}
+        {#each slots.folded as f, i (i)}
+          <button
+            class="folded"
+            class:cancelled={f.lessons.some((l) => l.status === "cancelled")}
+            style:top={top(f.row)}
+            style:height={height(f.row, f.rows)}
+            aria-label={t.more(f.lessons.length, f.lessons.map((l) => label(l, day.date)).join("; "))}
+            onclick={() => show(f.lessons, day.date)}
+          >
+            {f.lessons.length}
+          </button>
+        {/each}
+      </div>
+    </div>
   {/each}
 {/snippet}
 
@@ -196,11 +279,11 @@
       <button class="retry" onclick={() => load(monday, true)}>{i18n.t.app.tryAgain}</button>
     {/if}
 
-    {#if table}
+    {#if shape}
       <div
         class="week"
-        style:--height="calc({table.grid.length} * var(--row) + {breaks.at(-1) ?? 0} * var(--break))"
-        use:swipe={{ left: () => go(1), right: () => go(-1) }}
+        style:--height="calc({shape.grid.length} * var(--row) + {breaks.at(-1) ?? 0} * var(--break))"
+        use:dragX={layout.phone ? { move: dragMove, end: dragEnd } : undefined}
       >
         <div class="times">
           <div class="head">
@@ -208,7 +291,7 @@
             <strong>{date(monday, { month: "short" })}</strong>
           </div>
           <div class="lessons">
-            {#each table.grid as unit, row (unit.start)}
+            {#each shape.grid as unit, row (unit.start)}
               <div class="period" style:top={top(row)}>
                 <span>{unit.start}</span>
                 <strong>{unit.name}.</strong>
@@ -217,49 +300,20 @@
             {/each}
           </div>
         </div>
-        {#each table.days as day (day.date)}
-          {@const slots = placeDay(day.lessons, table.grid, max)}
-          <div class="day" class:today={day.date === today}>
-            <div class="head">
-              <span>{date(day.date, { weekday: "short" })}</span>
-              <strong>{date(day.date, layout.phone ? { day: "numeric" } : { day: "numeric", month: "numeric" })}</strong>
-            </div>
-            <div class="lessons">
-              {#each table.grid as unit, row (unit.start)}
-                <div class="line" style:top={top(row)}></div>
-              {/each}
-              {#each slots.placed as p, i (i)}
-                {@const strip = slots.folded.some((f) => f.row < p.row + p.rows && p.row < f.row + f.rows)}
-                <button
-                  class="lesson {p.lesson.status}"
-                  style:top={top(p.row)}
-                  style:height={height(p.row, p.rows)}
-                  style:left="calc((100% - {strip ? 'var(--strip)' : '0px'}) * {p.lane / p.lanes})"
-                  style:width="calc((100% - {strip ? 'var(--strip)' : '0px'}) / {p.lanes})"
-                  style:--subject={p.lesson.colors && `#${p.lesson.colors.back}`}
-                  aria-label={label(p.lesson, day.date)}
-                  onclick={() => (selected = { lessons: [p.lesson], when: longDay(day.date) })}
-                >
-                  <strong>{@render names(p.lesson.teachers)}</strong>
-                  <span>{subject(p.lesson)}</span>
-                  <span>{@render names(p.lesson.rooms)}</span>
-                </button>
-              {/each}
-              {#each slots.folded as f, i (i)}
-                <button
-                  class="folded"
-                  class:cancelled={f.lessons.some((l) => l.status === "cancelled")}
-                  style:top={top(f.row)}
-                  style:height={height(f.row, f.rows)}
-                  aria-label={t.more(f.lessons.length, f.lessons.map((l) => label(l, day.date)).join("; "))}
-                  onclick={() => (selected = { lessons: f.lessons, when: longDay(day.date) })}
-                >
-                  {f.lessons.length}
-                </button>
+        <div class="viewport">
+          {#if layout.phone}
+            <!-- The weeks before and after are drawn too, to be dragged in. -->
+            <div class="track" class:settling style:--dx="{dx}px" bind:this={track}>
+              {#each [-1, 0, 1] as by (by)}
+                <div class="days" inert={by !== 0} aria-hidden={by !== 0 || undefined}>
+                  {@render days(shiftDay(monday, 7 * by), shape.grid)}
+                </div>
               {/each}
             </div>
-          </div>
-        {/each}
+          {:else}
+            <div class="days">{@render days(monday, shape.grid)}</div>
+          {/if}
+        </div>
       </div>
     {:else if week?.loading}
       <p class="note muted" role="status">{i18n.t.app.loading}</p>
@@ -332,11 +386,34 @@
     margin-bottom: var(--space-2);
   }
   .week {
-    display: grid;
-    grid-template-columns: var(--time) repeat(5, minmax(0, 1fr));
-    column-gap: 2px;
-    /* Up and down scrolls; sideways changes the week. */
+    display: flex;
+    gap: 2px;
+  }
+  /* Up and down scrolls; sideways drags the weeks. */
+  .phone .week {
     touch-action: pan-y;
+  }
+  .times {
+    flex: 0 0 var(--time);
+  }
+  .viewport {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .track {
+    display: flex;
+    transform: translateX(calc(-100% + var(--dx)));
+  }
+  .track.settling {
+    transition: transform 0.2s ease-out;
+  }
+  .days {
+    flex: 0 0 100%;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    column-gap: 2px;
+    min-width: 0;
   }
   .head {
     display: flex;
@@ -399,6 +476,11 @@
     background-clip: padding-box;
     font-size: inherit;
     line-height: 1.25;
+  }
+  /* On a PC the mouse selects what is on a card. */
+  .untis:not(.phone) .lesson {
+    user-select: text;
+    cursor: pointer;
   }
   .lesson {
     display: flex;

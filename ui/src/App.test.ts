@@ -1301,3 +1301,30 @@ test("an offered WebUntis login is taken over only on Accept", async () => {
   await fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
   await waitFor(async () => expect((await api.commands.getUntis())?.user).toBe("anna"), { timeout: 3000 });
 });
+
+test("weeks are dragged in on a phone, and a PC's mouse drag does nothing", async () => {
+  await api.commands.connectUntis("my-school.webuntis.com", "my-school", "anna", "secret");
+  for (const phone of [false, true]) {
+    layout.phone = phone;
+    try {
+      render(App);
+      await fireEvent.click(await screen.findByRole("tab", { name: "WebUntis" }));
+      const pane = within(await screen.findByRole("tabpanel", { name: "WebUntis" }));
+      const lesson = (await pane.findAllByRole("button", { name: /Monday, 08:00/ }, { timeout: 3000 }))[0]!;
+      const heading = () => pane.getByRole("heading", { level: 2 }).textContent;
+      const first = heading();
+      const at = (clientX: number) => ({ clientX, clientY: 0, pointerId: 1, isPrimary: true });
+      await fireEvent.pointerDown(lesson, at(300));
+      await fireEvent.pointerMove(lesson, at(100));
+      await fireEvent.pointerUp(lesson, at(100));
+      if (phone) await waitFor(() => expect(heading()).not.toBe(first));
+      else {
+        await new Promise((r) => setTimeout(r, 300));
+        expect(heading()).toBe(first);
+      }
+    } finally {
+      layout.phone = false;
+      cleanup();
+    }
+  }
+});

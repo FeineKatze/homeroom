@@ -169,7 +169,9 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   struck through (theme colors, not the school's status colors). In a shared slot
   cancelled lessons make way for those that take place; they, and lessons beyond one
   (phone) or two (PC) side by side, are behind a narrow strip with their number. Tap
-  or click opens all details (sheet on the phone). Swiping changes the week. On a
+  or click opens all details (sheet on the phone). On a phone the weeks are dragged sideways with the finger, as the
+  calendar's months are; on a PC only the arrows change the week, and dragging the mouse
+  selects a card's text. On a
   weekend the coming week is shown first. The saved week appears at once; a week
   older than five minutes is asked for again, then the weeks next to it. A replaced
   teacher or room is marked green, a dropped one struck through (such a lesson counts
