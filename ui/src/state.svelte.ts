@@ -17,6 +17,7 @@ import {
 import { useLocale } from "./format";
 import { i18n } from "./i18n/index.svelte";
 import { MAX_REMIND_DAYS } from "./itemForm";
+import { applyKeepRunning, keepRunningStored } from "./keepRunning";
 import { remindersStored } from "./reminders";
 
 /** How far ahead the event list looks. */
@@ -34,6 +35,8 @@ export const app = $state<{
   presets: ColorPreset[];
   /** Whether this device reminds of tasks and events. */
   reminders: boolean;
+  /** Whether closing the window leaves the app running in the tray. */
+  keepRunning: boolean;
   /** Open tasks with a date, as far ahead as a reminder can reach. */
   due: Item[];
   /** Deleted tasks, events and single dates. */
@@ -58,6 +61,7 @@ export const app = $state<{
   deletedNotes: [],
   presets: [],
   reminders: remindersStored(),
+  keepRunning: keepRunningStored(),
   due: [],
   trash: [],
   trashDays: 30,
@@ -235,6 +239,7 @@ export function start(): () => void {
   // Nothing from an earlier run is shown before it has been read again.
   app.status = "loading";
   app.reminders = remindersStored();
+  app.keepRunning = keepRunningStored();
   Object.assign(view, {
     left: undefined,
     editing: undefined,
@@ -258,7 +263,11 @@ export function start(): () => void {
   void Promise.all(stops)
     .then(() => api.commands.formatLocale())
     .then(useLocale)
-    .finally(load);
+    .finally(() => {
+      void load();
+      // Without a tray this time the choice is kept for the next start.
+      if (app.keepRunning) void applyKeepRunning(true).then((ok) => (app.keepRunning = ok));
+    });
   return () => {
     clearInterval(timer);
     document.removeEventListener("visibilitychange", onVisible);

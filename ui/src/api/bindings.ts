@@ -32,7 +32,6 @@ export const commands = {
 	restoreItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_item", { id }, options),
 	/** For good; only what is in "Recently deleted". */
 	purgeItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("purge_item", { id }, options),
-	/** In days; 0 for never. Shared by all devices. */
 	getTrashDays: (options?: InvokeOptions) => __TAURI_INVOKE<number>("get_trash_days", undefined, options),
 	setTrashDays: (days: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_trash_days", { days }, options),
 	listPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ColorPreset_Serialize[]>("list_presets", undefined, options),
@@ -105,6 +104,8 @@ export const commands = {
 	/** Retry unreachable peers now. */
 	refresh: (options?: InvokeOptions) => __TAURI_INVOKE<void>("refresh", undefined, options),
 	formatLocale: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("format_locale", undefined, options),
+	/** In days; 0 for never. Shared by all devices. */
+	setKeepRunning: (on: boolean, open: string, quit: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("set_keep_running", { on, open, quit }, options),
 	/** Whether the app could open its data, and why not. */
 	startupStatus: (options?: InvokeOptions) => __TAURI_INVOKE<StartupStatus_Serialize>("startup_status", undefined, options),
 	/** Try again what failed at startup: opening the data, or networking. */

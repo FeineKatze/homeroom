@@ -103,6 +103,13 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
    - Known limit: a change from another device reaches the schedule only once the app
      has run and synced (step 5 fixes that).
 4. Desktop tray: icon, menu (open, quit), close-to-tray setting, autostart setting.
+   - **(built 2026-12-20, not yet tried)** "Keep running when closed" (PC, off by
+     default): `app/src-tauri/src/tray.rs`. The icon exists only while it is on.
+     Starting the app again shows the running window (single-instance plugin), except
+     with `SCHOOLAPP_DATA_DIR` set.
+   - **Next:** the owner checks reminders with the window hidden (hidden windows may
+     have slowed timers; reminder timing lives in the UI). Then "Start at login"
+     (autostart plugin, approved), starting hidden if "Keep running" is on.
 5. Android background sync: foreground service as a setting, with the notification
    and battery-optimization advice shown in Settings.
 6. Tests that can run here (scheduling logic with a mocked notifier); everything

@@ -116,6 +116,13 @@ export const enUS = {
     hoursBefore: "hours before",
     minutesBefore: "minutes before",
   },
+  tray: {
+    setting: "Keep running when closed",
+    explained: "Closing the window leaves the app in the tray, still syncing and reminding.",
+    unavailable: "No tray icon could be made. On Linux this needs libayatana-appindicator.",
+    open: "Open Homeroom",
+    quit: "Quit",
+  },
   reminders: {
     setting: "Reminders",
     explained: "Shown at the top of the app and as a system notification.\nWith the app closed only the Android app rings.",

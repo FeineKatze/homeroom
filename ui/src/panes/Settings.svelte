@@ -6,6 +6,7 @@
   import DebugLog from "../components/DebugLog.svelte";
   import Presets from "../components/Presets.svelte";
   import UntisSetup from "../components/UntisSetup.svelte";
+  import { applyKeepRunning, canKeepRunning, storeKeepRunning } from "../keepRunning";
   import { layout } from "../layout.svelte";
   import { allowNotifications, notify, type NotifyState } from "../platform/notify";
   import { storeReminders } from "../reminders";
@@ -28,6 +29,16 @@
   async function testNotification() {
     notifications = await allowNotifications();
     if (notifications === "granted") await notify(i18n.t.reminders.testTitle, i18n.t.reminders.testBody);
+  }
+
+  let noTray = $state(false);
+
+  async function switchKeepRunning() {
+    const on = app.keepRunning;
+    const ok = await applyKeepRunning(on);
+    noTray = on && !ok;
+    if (noTray) app.keepRunning = false;
+    storeKeepRunning(app.keepRunning);
   }
 
   const startTabs = $derived(layout.phone ? PHONE_START_TABS : PC_START_TABS);
@@ -104,6 +115,15 @@
       {/each}
     </select>
   </label>
+
+  {#if canKeepRunning()}
+    <label>
+      <input type="checkbox" bind:checked={app.keepRunning} onchange={switchKeepRunning} />
+      {i18n.t.tray.setting}
+    </label>
+    <p class="muted">{i18n.t.tray.explained}</p>
+    {#if noTray}<p class="problem" role="alert">{i18n.t.tray.unavailable}</p>{/if}
+  {/if}
 
   {@render group(i18n.t.settings.groups.calendar)}
   <label>

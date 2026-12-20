@@ -67,6 +67,9 @@ name stays at the top, above pairing.
 - They show as a bar in the app and as system notifications (see below). Later: the
   desktop tray, so the PC reminds with the window closed.
 
+- "Keep running when closed" (PC only, off by default): closing hides the window and a
+  tray icon (Open Homeroom, Quit) stays.
+
 ## Forms
 
 - Why adding or saving failed is said in that form, in red; for tasks and events

@@ -8,6 +8,8 @@ use std::{
 };
 
 mod locale;
+#[cfg(desktop)]
+mod tray;
 
 use schoolsync_core::{
     AppError, Change, ColorPreset, Device, DiscoveryMode, ErrorCode, Event, Item, ItemPage,
@@ -81,6 +83,7 @@ macro_rules! commands {
             revoked_devices,
             refresh,
             format_locale,
+            set_keep_running,
             startup_status,
             retry_startup,
         ]
@@ -387,6 +390,17 @@ fn purge_item(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
 }
 
 /// In days; 0 for never. Shared by all devices.
+#[tauri::command]
+fn set_keep_running(app: AppHandle, on: bool, open: String, quit: String) -> bool {
+    #[cfg(desktop)]
+    return tray::keep_running(&app, on, &open, &quit);
+    #[cfg(mobile)]
+    {
+        let _ = (app, on, open, quit);
+        false
+    }
+}
+
 #[tauri::command]
 fn get_trash_days(state: State<'_, AppState>) -> Result<u32, AppError> {
     Ok(state.running()?.device.trash_days())
@@ -1037,7 +1051,21 @@ pub fn run() {
         )
         .try_init();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = {
+        // Starting it again shows the running one. Not with a data folder of its
+        // own, which is how a second copy is run on purpose.
+        let builder = if std::env::var_os("SCHOOLAPP_DATA_DIR").is_none() {
+            builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+                tray::show(app)
+            }))
+        } else {
+            builder
+        };
+        builder.on_window_event(tray::on_window_event)
+    };
+    builder
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             setup(app);

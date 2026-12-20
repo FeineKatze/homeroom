@@ -179,6 +179,13 @@ use the web view's default. Linux: from `LC_ALL`, `LC_TIME` or `LANG`, `null` fo
 `C`/`POSIX`. Windows: the user's regional format (not hand-customised patterns).
 Android: always `null`. No errors.
 
+#### `set_keep_running(on: boolean, open: string, quit: string) → boolean`
+
+Whether closing the window leaves the app running with a tray icon; `open` and `quit`
+name its menu entries. The UI stores the choice and sends it after every start.
+`false` if no tray icon could be made (and always on Android); closing then quits.
+No errors, and it works even when startup failed.
+
 ### Notes
 
 Plain text, synced, merged character by character. Changes send `tasks_changed`.

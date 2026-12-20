@@ -17,6 +17,7 @@ import { controls } from "./api/mock";
 import App from "./App.svelte";
 import { showDate } from "./format";
 import * as notifier from "./platform/notify";
+import { storeKeepRunning } from "./keepRunning";
 import { storeReminders as chooseReminders } from "./reminders";
 import { currentMonday } from "./untisWeek";
 import { chooseTapAdds } from "./calendarSettings.svelte";
@@ -1402,5 +1403,28 @@ test("switching reminders on asks for notifications, and a test can be sent", as
     chooseReminders(false);
     allow.mockRestore();
     send.mockRestore();
+  }
+});
+
+test("keeping it running can be switched on, unless there is no tray", async () => {
+  const spy = vi.spyOn(api.commands, "setKeepRunning");
+  try {
+    render(App);
+    await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+    const box = screen.getByRole("checkbox", { name: "Keep running when closed" }) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    await fireEvent.click(box);
+    await waitFor(() => expect(spy).toHaveBeenCalledWith(true, "Open Homeroom", "Quit"));
+    await waitFor(() => expect(localStorage.getItem("keepRunning")).toBe("on"));
+
+    await fireEvent.click(box);
+    spy.mockResolvedValue(false);
+    await fireEvent.click(box);
+    expect(await screen.findByText(/No tray icon could be made/)).toBeTruthy();
+    expect(box.checked).toBe(false);
+    expect(localStorage.getItem("keepRunning")).toBe("off");
+  } finally {
+    storeKeepRunning(false);
+    spy.mockRestore();
   }
 });

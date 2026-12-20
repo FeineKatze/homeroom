@@ -763,6 +763,11 @@ const handlers = {
     changed();
     return null;
   },
+  async setKeepRunning(on: boolean, open: string, quit: string) {
+    // There is no window to keep.
+    void [on, open, quit];
+    return true;
+  },
   async getTrashDays() {
     return state.trashDays;
   },
