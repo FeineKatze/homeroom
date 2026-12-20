@@ -1481,6 +1481,11 @@ test("syncing in the background is offered on a phone with Android only", async 
     );
     expect(await screen.findByText(/Notifications are not allowed/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open app settings" })).toBeTruthy();
+    // Stopped from the notification, while the app was away.
+    await api.commands.backgroundSync(false, "", "", "");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(box.checked).toBe(false));
+    await fireEvent.click(box);
     await fireEvent.click(box);
     await waitFor(() => expect(spy).toHaveBeenLastCalledWith(false, expect.any(String), expect.any(String), expect.any(String)));
   } finally {

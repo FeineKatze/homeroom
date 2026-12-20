@@ -42,6 +42,16 @@
   let notificationsRefused = $state(false);
   if (canSyncInBackground()) void backgroundSync(null).then((on) => (inBackground = on));
 
+  // The Stop button of its notification changes it while this is open.
+  $effect(() => {
+    if (!canSyncInBackground()) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void backgroundSync(null).then((on) => (inBackground = on));
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  });
+
   async function switchInBackground() {
     const wanted = inBackground;
     // The permanent notification is only seen if notifications are allowed.

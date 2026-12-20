@@ -256,7 +256,10 @@ export function start(): () => void {
     }),
   ];
   const onVisible = () => {
-    if (document.visibilityState === "visible") void api.commands.refresh();
+    if (document.visibilityState !== "visible") return;
+    void api.commands.refresh();
+    // It may have been stopped from its notification.
+    if (canSyncInBackground()) void backgroundSync(null);
   };
   document.addEventListener("visibilitychange", onVisible);
   // The date changes at midnight, which no event announces.
