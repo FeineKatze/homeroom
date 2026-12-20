@@ -133,8 +133,25 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
      `background.rs`), setting kept on the phone (SharedPreferences), the process stays
      alive after a swipe only while it is on. A restarted service without the core stops
      itself after about a minute (until the headless start exists).
-   - **Next:** (c) reminders planned in Rust; (d) the core without a window after
-     Android ended the process; an overnight test.
+   - **Plan for (c), 2026-12-20, not approved yet:**
+     1. Core (`core/src/reminders.rs`): the rules of `ui/src/reminders.ts` in Rust (when
+        is a reminder due, key, window), plus a reconcile step that says what to set
+        and cancel for an `AlarmSink`; tested here with a fake sink, including the
+        cases of `reminders.test.ts` and `alarms.test.ts`.
+     2. Kotlin: own alarms (`AlarmManager`, exact) with a receiver that shows the
+        notification, a restore after a restart of the phone, and the list kept in
+        SharedPreferences. Replaces the plugin's scheduling and its `sourceJson` workaround.
+     3. Glue: Rust plans at start, after every change of the data (own or synced,
+        collected for a second) and at midnight; the "Reminders" setting is also kept in
+        the core's settings, so no UI is needed.
+     4. UI: on Android the app no longer sends system notifications itself (`alarms.ts`
+        goes); the bar inside the app stays. PC unchanged.
+     5. Tests on the phone: close the app, change on the PC, it rings. Restart in the
+        restart session.
+     Decisions: native text is the date and time only (no "daily"/"changed"); the notification
+     channel stays "default" importance.
+   - **Later:** (d) the core without a window after Android ended the process; an
+     overnight test.
      (a) a trial: does the Rust side survive a
      foreground service with the app swiped away; (b) start the core without the web
      view (keystore included), run by a `connectedDevice` service (Android 15 limits
