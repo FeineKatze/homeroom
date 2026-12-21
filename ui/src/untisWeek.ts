@@ -94,6 +94,24 @@ export function breaksBefore(grid: TimeUnit[]): number[] {
   });
 }
 
+/** How far down the grid a time of day is (`HH:MM`): so many period rows and so
+    many breaks. `"before"` the first period, `"after"` the last. A period's row
+    stands for its whole time, however long it is. */
+export function dayProgress(grid: TimeUnit[], time: string): { rows: number; breaks: number } | "before" | "after" {
+  const now = minutes(time);
+  const last = grid.at(-1);
+  if (!last || now <= minutes(grid[0]!.start)) return "before";
+  if (now >= minutes(last.end)) return "after";
+  const breaks = breaksBefore(grid);
+  const row = grid.findIndex((unit) => now < minutes(unit.end));
+  const [from, to] = [minutes(grid[row]!.start), minutes(grid[row]!.end)];
+  if (now >= from) return { rows: row + (now - from) / (to - from), breaks: breaks[row]! };
+  // Between two periods: only a longer break has any height to move through.
+  const left = minutes(grid[row - 1]!.end);
+  const passed = (now - left) / (from - left);
+  return { rows: row, breaks: breaks[row - 1]! + (breaks[row]! - breaks[row - 1]!) * passed };
+}
+
 /** The number of the week as used in Europe: the first has the year's first Thursday. */
 export function weekNumber(monday: string): number {
   const thursday = shiftDay(monday, 3);

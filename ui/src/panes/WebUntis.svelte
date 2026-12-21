@@ -11,7 +11,7 @@
   import { layout } from "../layout.svelte";
   import { app, view } from "../state.svelte";
   import { dragX } from "../swipe";
-  import { breaksBefore, currentMonday, placeDay, shiftDay, weekNumber } from "../untisWeek";
+  import { breaksBefore, currentMonday, dayProgress, placeDay, shiftDay, weekNumber } from "../untisWeek";
 
   /** A week is asked for again after this long. */
   const FRESH = 5 * 60_000;
@@ -113,7 +113,27 @@
   const week = $derived(weeks.get(keyOf(monday, wholeClass)));
   const table = $derived(week?.table);
   const emptyDays = (first: string) => [0, 1, 2, 3, 4].map((i) => ({ date: shiftDay(first, i), lessons: [] }));
-  const today = new Date().toLocaleDateString("sv");
+  /** Moves the line of the current time along, and today with it. */
+  let now = $state(new Date());
+  $effect(() => {
+    if (!open) return;
+    now = new Date();
+    const timer = setInterval(() => (now = new Date()), 30_000);
+    return () => clearInterval(timer);
+  });
+  const today = $derived(now.toLocaleDateString("sv"));
+  const clock = $derived(now.toTimeString().slice(0, 5));
+
+  /** What of a day is over: how much to gray from the top, and whether the line
+      of the current time ends it. */
+  function past(day: string, grid: TimeUnit[]) {
+    if (day > today) return;
+    if (day < today) return { height: "100%", line: false };
+    const at = dayProgress(grid, clock);
+    if (at === "before") return;
+    if (at === "after") return { height: "100%", line: false };
+    return { height: `calc(${at.rows} * var(--row) + ${at.breaks} * var(--break))`, line: true };
+  }
 
   const date = (day: string, options: Intl.DateTimeFormatOptions) =>
     new Date(`${day}T00:00`).toLocaleDateString(i18n.id, options);
@@ -205,6 +225,7 @@
   {@const shown = loaded?.table}
   {#each shown?.days ?? emptyDays(first) as day (day.date)}
     {@const slots = placeDay(day.lessons, grid, max)}
+    {@const over = past(day.date, grid)}
     <div class="day" class:today={day.date === today}>
       <div class="head">
         <span>{date(day.date, { weekday: "short" })}</span>
@@ -243,6 +264,9 @@
             {f.lessons.length}
           </button>
         {/each}
+        {#if over}
+          <div class="past" class:now={over.line} style:height={over.height} aria-hidden="true"></div>
+        {/if}
       </div>
     </div>
   {/each}
@@ -487,6 +511,19 @@
   .lessons {
     position: relative;
     height: var(--height);
+    /* Keeps what lies over the lessons below the messages over the grid. */
+    isolation: isolate;
+  }
+  /* What is over fades toward the page; clicks go through to the lesson. */
+  .past {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 1;
+    background: color-mix(in srgb, var(--color-bg) 55%, transparent);
+    pointer-events: none;
+  }
+  .past.now {
+    border-bottom: 2px solid var(--color-accent);
   }
   .line {
     position: absolute;

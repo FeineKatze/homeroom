@@ -7,6 +7,7 @@ import {
   placeDay,
   shiftDay,
   weekNumber,
+  dayProgress,
 } from "./untisWeek";
 
 const grid = [
@@ -68,4 +69,17 @@ test("the week shown first is this one, or the coming one on a weekend", () => {
   expect(currentMonday(new Date(2026, 11, 19))).toBe("2026-12-21");
   expect(currentMonday(new Date(2026, 11, 20))).toBe("2026-12-21");
   expect(shiftDay("2026-12-28", 7)).toBe("2027-01-04");
+});
+
+test("the current time is placed in the period rows", () => {
+  const unit = (start: string, end: string) => ({ name: "", start, end });
+  const grid = [unit("08:00", "08:50"), unit("08:55", "09:45"), unit("10:05", "10:55")];
+  expect(dayProgress(grid, "07:59")).toBe("before");
+  expect(dayProgress(grid, "08:25")).toEqual({ rows: 0.5, breaks: 0 });
+  // A short break has no height of its own, a long one does.
+  expect(dayProgress(grid, "08:52")).toEqual({ rows: 1, breaks: 0 });
+  expect(dayProgress(grid, "09:55")).toEqual({ rows: 2, breaks: 0.5 });
+  expect(dayProgress(grid, "10:30")).toEqual({ rows: 2.5, breaks: 1 });
+  expect(dayProgress(grid, "10:55")).toBe("after");
+  expect(dayProgress([], "10:00")).toBe("before");
 });
