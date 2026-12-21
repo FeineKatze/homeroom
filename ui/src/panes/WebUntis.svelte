@@ -410,6 +410,10 @@
     flex: 1;
     max-width: 10rem;
   }
+  /* The grid's text is small on a phone; these are ordinary controls. */
+  .phone .scope button {
+    font-size: 1rem;
+  }
   .scope [aria-pressed="true"] {
     border-color: var(--color-accent);
     background: var(--color-accent);
