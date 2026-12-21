@@ -46,6 +46,8 @@ fn ending_on(rule: &str, last: Date) -> String {
     parts.join(";")
 }
 
+const NOTIFY_ON_START_KEY: &str = "notify_on_start";
+
 impl TaskDoc {
     /// Make a task or event repeat by `rule` from the date `from` on; `None` is
     /// its first. An empty rule means once. Returns the id of the record that
@@ -218,6 +220,18 @@ impl TaskDoc {
             self.doc.delete(ROOT, key)?;
         }
         Ok(())
+    }
+
+    /// Whether new items are to notify when they start as well, unless unticked.
+    pub fn notify_on_start(&self) -> bool {
+        self.scalar(&ROOT, NOTIFY_ON_START_KEY)
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+    }
+
+    pub fn set_notify_on_start(&mut self, on: bool) -> Result<()> {
+        self.doc.put(ROOT, NOTIFY_ON_START_KEY, on)?;
+        self.commit()
     }
 
     /// When to remind of a task or event: empty for the standard time, `off`,
@@ -401,6 +415,14 @@ mod tests {
         for bad in ["+start+start", "x+start", "start"] {
             assert!(doc.set_reminder(&id, bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn notifying_at_the_start_is_off_until_switched_on() {
+        let mut doc = TaskDoc::new();
+        assert!(!doc.notify_on_start());
+        doc.set_notify_on_start(true).unwrap();
+        assert!(doc.notify_on_start());
     }
 
     #[test]

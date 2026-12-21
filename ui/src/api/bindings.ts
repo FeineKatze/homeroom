@@ -32,6 +32,8 @@ export const commands = {
 	restoreItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_item", { id }, options),
 	/** For good; only what is in "Recently deleted". */
 	purgeItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("purge_item", { id }, options),
+	getNotifyOnStart: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("get_notify_on_start", undefined, options),
+	setNotifyOnStart: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_notify_on_start", { on }, options),
 	getTrashDays: (options?: InvokeOptions) => __TAURI_INVOKE<number>("get_trash_days", undefined, options),
 	setTrashDays: (days: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_trash_days", { days }, options),
 	listPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ColorPreset_Serialize[]>("list_presets", undefined, options),

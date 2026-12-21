@@ -137,6 +137,8 @@ export const enUS = {
     quit: "Quit",
   },
   reminders: {
+    atStartDefault: "Notify when new items start",
+    atStartShared: "For all your devices. Ticks “Also notify when it starts” for new tasks and events with a time.",
     setting: "Reminders",
     explained: "Shown at the top of the app and as a system notification.\nWith the app closed only the Android app rings.",
     test: "Send test notification",

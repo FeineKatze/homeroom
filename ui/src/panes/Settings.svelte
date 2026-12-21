@@ -217,6 +217,19 @@
     {/if}
   {/if}
 
+  <label>
+    <input
+      type="checkbox"
+      checked={app.notifyOnStart}
+      onchange={(e) => {
+        const on = e.currentTarget.checked;
+        void act((c) => c.setNotifyOnStart(on));
+      }}
+    />
+    {i18n.t.reminders.atStartDefault}
+  </label>
+  <p class="muted lines">{i18n.t.reminders.atStartShared}</p>
+
   {@render group(i18n.t.settings.groups.webuntis)}
   <UntisSetup />
 

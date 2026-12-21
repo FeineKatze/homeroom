@@ -336,6 +336,11 @@ new one takes the later dates' ticks and changes. Returns the id of the record
 that has `date` afterwards. Errors: `not_found`, `invalid_rrule`,
 `date_required`, `not_an_occurrence`, `invalid_date`.
 
+#### `get_notify_on_start() → boolean`, `set_notify_on_start(on) → null`
+
+Whether the forms tick "Also notify when it starts" for new items. Kept with the data, so
+it is the same on all devices. Items that exist are not changed.
+
 #### `set_reminder({ id, remind }) → void`
 
 Tasks and events. `""`: the standard time (15 minutes before, or 08:00 on the

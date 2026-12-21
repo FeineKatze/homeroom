@@ -418,6 +418,14 @@ impl Device {
         self.doc().doc.trashed()
     }
 
+    pub fn notify_on_start(&self) -> bool {
+        self.doc().doc.notify_on_start()
+    }
+
+    pub fn set_notify_on_start(&self, on: bool) -> Result<()> {
+        self.edit(|doc| doc.set_notify_on_start(on))
+    }
+
     pub fn trash_days(&self) -> u32 {
         self.doc().doc.trash_days()
     }

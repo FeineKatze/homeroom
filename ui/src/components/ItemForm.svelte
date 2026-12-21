@@ -44,7 +44,16 @@
   /** The start date before the last change of it, for moving the end along. */
   let startDate = "";
 
+  /** The box for notifying at the start was clicked: it keeps what was chosen. */
+  let startChosen = $state(false);
+
+  // Until then a new item follows the setting, which may arrive or change later.
+  $effect(() => {
+    if (!target && !startChosen) fields.remind.atStart = app.notifyOnStart;
+  });
+
   function fill(next: Fields) {
+    startChosen = false;
     initial = next;
     fields = { ...next, remind: { ...next.remind } };
     startDate = next.date;
@@ -251,7 +260,7 @@
 
   {#snippet atStart()}
     <label class="start">
-      <input type="checkbox" bind:checked={fields.remind.atStart} disabled={!ready} />
+      <input type="checkbox" bind:checked={fields.remind.atStart} onchange={() => (startChosen = true)} disabled={!ready} />
       {i18n.t.remind.atStart}
     </label>
   {/snippet}

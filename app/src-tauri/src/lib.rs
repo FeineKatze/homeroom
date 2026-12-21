@@ -47,6 +47,8 @@ macro_rules! commands {
             list_trash,
             restore_item,
             purge_item,
+            get_notify_on_start,
+            set_notify_on_start,
             get_trash_days,
             set_trash_days,
             list_presets,
@@ -448,6 +450,17 @@ fn notification_icon(app: AppHandle) -> Option<String> {
     std::fs::create_dir_all(&dir).ok()?;
     std::fs::write(&file, include_bytes!("../icons/128x128.png")).ok()?;
     file.into_os_string().into_string().ok()
+}
+
+#[tauri::command]
+fn get_notify_on_start(state: State<'_, AppState>) -> Result<bool, AppError> {
+    Ok(state.running()?.device.notify_on_start())
+}
+
+#[tauri::command]
+fn set_notify_on_start(state: State<'_, AppState>, on: bool) -> Result<(), AppError> {
+    let running = state.running()?;
+    running.device.set_notify_on_start(on).map_err(text)
 }
 
 #[tauri::command]

@@ -1650,3 +1650,24 @@ test("on Android the core is told whether to remind and how dates are written", 
     allow.mockRestore();
   }
 });
+
+test("new items can be set to notify at their start on all devices", async () => {
+  const { use } = await manage();
+  const add = use("Add task");
+  await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+  await fireEvent.click(screen.getByRole("checkbox", { name: "Notify when new items start" }));
+  await waitFor(async () => expect(await api.commands.getNotifyOnStart()).toBe(true));
+  try {
+    await fireEvent.click(screen.getByRole("tab", { name: "Manage" }));
+    await add.set("Due date", new Date().toLocaleDateString("sv"));
+    await add.set("Due time", "10:00");
+    const box = () => screen.getAllByRole("checkbox", { name: "Also notify when it starts" })[0] as HTMLInputElement;
+    await waitFor(() => expect(box().checked).toBe(true));
+    // Unticked by hand, it stays unticked.
+    await fireEvent.click(box());
+    await add.set("Due time", "11:00");
+    expect(box().checked).toBe(false);
+  } finally {
+    await api.commands.setNotifyOnStart(false);
+  }
+});

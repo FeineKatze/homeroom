@@ -24,6 +24,7 @@ interface State {
   presets: ColorPreset[];
   notes: data.Note[];
   trashDays: number;
+  notifyOnStart: boolean;
   trash: { kind: "task" | "event"; record: data.Task | data.CalendarEvent; deleted_at: number }[];
   tasks: data.Task[];
   events: data.CalendarEvent[];
@@ -126,6 +127,7 @@ function reset() {
     notes: data.notes(Date.now()),
     trash: [],
     trashDays: 30,
+    notifyOnStart: false,
     tasks: data.tasks(today),
     events: data.events(today),
     peers: data.peers(Date.now()),
@@ -790,6 +792,13 @@ const handlers = {
     // There is no window to show.
   },
   async notificationIcon() {
+    return null;
+  },
+  async getNotifyOnStart() {
+    return state.notifyOnStart;
+  },
+  async setNotifyOnStart(on: boolean) {
+    state.notifyOnStart = on;
     return null;
   },
   async getTrashDays() {

@@ -45,6 +45,8 @@ export const app = $state<{
   trash: Trashed[];
   /** After how many days the trash is emptied; 0 for never. */
   trashDays: number;
+  /** New items start with "Also notify when it starts" ticked. Shared by all devices. */
+  notifyOnStart: boolean;
   /** The WebUntis login, if set up. The password is not here, only in the keystore. */
   untis: UntisConfig | null;
   /** Another device's WebUntis login, waiting to be accepted or declined. */
@@ -67,6 +69,7 @@ export const app = $state<{
   due: [],
   trash: [],
   trashDays: 30,
+  notifyOnStart: false,
   untis: null,
   untisOffer: null,
 });
@@ -171,14 +174,15 @@ const FETCH = {
     return { notes, deletedNotes };
   },
   rest: async () => {
-    const [snapshot, presets, trashDays, untis, untisOffer] = await Promise.all([
+    const [snapshot, presets, trashDays, notifyOnStart, untis, untisOffer] = await Promise.all([
       api.commands.snapshot(),
       api.commands.listPresets(),
       api.commands.getTrashDays(),
+      api.commands.getNotifyOnStart(),
       api.commands.getUntis(),
       api.commands.untisOffer(),
     ]);
-    return { snapshot, presets, trashDays, untis, untisOffer };
+    return { snapshot, presets, trashDays, notifyOnStart, untis, untisOffer };
   },
 };
 type Group = keyof typeof FETCH;
