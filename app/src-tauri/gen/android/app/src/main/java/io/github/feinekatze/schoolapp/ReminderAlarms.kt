@@ -238,5 +238,6 @@ class ReminderReceiver : BroadcastReceiver() {
 class RestoreReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     ReminderAlarms.restore(context)
+    SyncSettings.start(context)
   }
 }

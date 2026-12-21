@@ -130,17 +130,25 @@ object SyncSettings {
     if (stop.isNotEmpty()) editor.putString("stop", stop)
     editor.apply()
     val on = enabled(context)
-    if (on) start(context) else context.stopService(Intent(context, SyncService::class.java))
+    if (on) {
+      start(context)
+    } else {
+      SyncWake.cancel(context)
+      context.stopService(Intent(context, SyncService::class.java))
+    }
     return on
   }
 
   fun start(context: Context) {
     if (!enabled(context)) return
+    // Before the start, so that there is another try if this one fails.
+    SyncWake.schedule(context)
     val intent = Intent(context, SyncService::class.java)
     try {
       if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
     } catch (e: Exception) {
       // Not allowed while the app is in the background; it starts with the app.
+      android.util.Log.w("SyncService", "cannot start now", e)
     }
   }
 }
