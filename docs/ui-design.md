@@ -211,6 +211,15 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   the data, also a synced one, and the app only shows the bar then. The text of the
   notification is the date and time. Done, deleted and switched off are cancelled.
 
+## Importing a calendar
+
+The calendar's header has **Import** (an icon on a phone), opening a dialog titled
+"Import calendar": the whole screen on a phone, a window on a PC
+(`components/CalendarImport.svelte`). A box for a link or the text, **Preview**, then
+what would be added with the rest faded, the skipped entries with reasons, one color,
+"Include past events" and "Standard reminders", and **Import N**. Tapping beside it does
+not close it, so that pasted text is not lost.
+
 ## Timetable: what is over
 
 On today's column a line marks the current time and what is above it is faded; days

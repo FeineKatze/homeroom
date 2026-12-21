@@ -19,7 +19,7 @@ export function useLocale(wanted: string | null) {
 const DATE: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit", year: "numeric" };
 
 /** A timed value is shown in this device's zone. A date stays the same date. */
-function formatWhen(when: When): string {
+export function formatWhen(when: When): string {
   const at = new Date(when.utc_ms);
   if (when.all_day) return showDate(at.toLocaleDateString("sv", { timeZone: when.tz }));
   const time = at.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });

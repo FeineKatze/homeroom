@@ -1671,3 +1671,24 @@ test("new items can be set to notify at their start on all devices", async () =>
     await api.commands.setNotifyOnStart(false);
   }
 });
+
+test("a calendar is previewed and imported", async () => {
+  render(App);
+  await screen.findByText("Sign the excursion form");
+  await fireEvent.click(await screen.findByRole("tab", { name: "Calendar" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Import calendar" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Import calendar" }));
+  const box = dialog.getByRole("textbox");
+  await fireEvent.input(box, { target: { value: "hello" } });
+  await fireEvent.click(dialog.getByRole("button", { name: "Preview" }));
+  expect((await dialog.findByRole("alert")).textContent).toContain("not a calendar");
+  await fireEvent.input(box, { target: { value: "https://example.org/school.ics" } });
+  await fireEvent.click(dialog.getByRole("button", { name: "Preview" }));
+  await dialog.findByText("Sports day");
+  expect(dialog.getByRole("status").textContent!.trim()).toBe("2 to import, 1 past");
+  await fireEvent.click(dialog.getByRole("checkbox", { name: "Include past events" }));
+  await fireEvent.click(dialog.getByRole("button", { name: "Import 3" }));
+  expect((await dialog.findByText("3 entries imported.")).textContent).toBeTruthy();
+  await fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog", { name: "Import calendar" })).toBeNull();
+});

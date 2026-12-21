@@ -4,6 +4,8 @@
   import { api, type Item, type ItemPage } from "../api";
   import { entry, isLight, isoDay, layoutWeek, monthWeeks, weekOrder, type Entry, type Segment } from "../calendar";
   import { calendar } from "../calendarSettings.svelte";
+  import CalendarImport from "../components/CalendarImport.svelte";
+  import Icon from "../components/Icon.svelte";
   import ItemRow from "../components/ItemRow.svelte";
   import MonthPicker from "../components/MonthPicker.svelte";
   import { showDate } from "../format";
@@ -18,6 +20,7 @@
 
   let month = $state(firstOf(new Date()));
   let picking = $state(false);
+  let importing = $state(false);
   $effect(() => {
     if (layout.phone && picking) return onBack(() => (picking = false));
   });
@@ -309,6 +312,9 @@
     </div>
     {/if}
     <button class="today" onclick={() => choose(new Date())}>{i18n.t.calendar.today}</button>
+    <button aria-label={i18n.t.calendarImport.title} title={i18n.t.calendarImport.title} onclick={() => (importing = true)}>
+      {#if layout.phone}<Icon name="import" size="1.3em" />{:else}{i18n.t.calendarImport.open}{/if}
+    </button>
     <button aria-label={i18n.t.date.nextMonth} onclick={() => move(1)}>&gt;</button>
   </header>
 
@@ -371,6 +377,10 @@
   {/if}
 </div>
 
+{#if importing}
+  <CalendarImport onclose={() => (importing = false)} />
+{/if}
+
 <style>
   .calendar {
     display: flex;
@@ -389,8 +399,8 @@
     justify-content: center;
     align-items: center;
     gap: var(--space-2);
-    /* Room for "Today", so that the name sits in the middle. */
-    padding-left: 4rem;
+    /* Room for "Today" and "Import", so that the name sits in the middle. */
+    padding-left: 8.5rem;
   }
   .choose {
     position: relative;
