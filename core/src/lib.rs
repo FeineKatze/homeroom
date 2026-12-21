@@ -17,6 +17,7 @@ pub mod doc;
 mod edit;
 mod error;
 mod events;
+pub mod ics;
 pub mod identity;
 #[cfg(test)]
 mod large;

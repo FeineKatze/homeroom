@@ -1,9 +1,9 @@
 # ICS imports for the calendar
 
-Part of the [roadmap](../roadmap.md). Research notes and steps; nothing is built.
-Written 2026-12-15. What the backend's events and tasks can hold is in
-[../ui-api.md](../ui-api.md) (`add_event`, `add_task`, `skip_occurrence`,
-`edit_occurrence`).
+Part of the [roadmap](../roadmap.md). Research notes and steps, written 2026-12-15.
+Reading a file is built (`core/src/ics.rs`, 2026-12-22); nothing is saved or shown yet.
+What the backend's events and tasks can hold is in [../ui-api.md](../ui-api.md)
+(`add_event`, `add_task`, `skip_occurrence`, `edit_occurrence`).
 
 ## What it is
 
@@ -70,6 +70,23 @@ The list below is what was open before; the answers above settle 1–4.
 4. **How to pick a file**: Android and Linux/Windows file pickers need the Tauri
    dialog plugin (a new dependency: ask first); a pasted link or pasted text needs
    nothing new.
+
+## Decided (2026-12-22)
+
+- Parser: `icalendar` 0.17.18, used only to split the file into its parts; dates, zones
+  and repeats go through `jiff` and `rrule` as everywhere else.
+- Importing again **skips** what is already there, so own edits are never overwritten.
+- **Finished one-time events** are left out by default, with a checkbox to include them.
+- **One color** for the whole import, picked in the preview.
+
+## What reading does (built)
+
+`ics::read` gives entries and skipped ones with a reason. Location is added to the
+description; the first alarm before the start becomes the reminder; UTC times are shown
+in the calendar's zone (`X-WR-TIMEZONE`) or the device's; common Windows zone names are
+known. Skipped: no title, event without start, unreadable date, unknown zone, `RDATE`,
+`EXRULE` or repeats within a day, cancelled, a second entry with the same `UID`, and
+changes to "this and all following" dates.
 
 ## Steps
 

@@ -37,6 +37,7 @@ if-addrs = "0.16"
 automerge = "0.12"
 
 # recurrence rules
+icalendar = "0.17.18"
 rrule = "0.14"
 # IANA time zones. The database is bundled, so every platform agrees.
 jiff = { version = "1", features = ["tzdb-bundle-always"] }

@@ -5,3 +5,5 @@ dist/
 *.keystore
 *.jks
 /app/src-tauri/gen/schemas/
+# Real calendar exports used for testing the import: personal data.
+/ics-samples/
