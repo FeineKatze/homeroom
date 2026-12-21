@@ -616,4 +616,19 @@
   .folded.cancelled {
     background-color: color-mix(in srgb, var(--color-danger) 70%, var(--color-surface));
   }
+  /* The marked ones have colors of their own, which would hide the usual hint. */
+  @media (hover: hover) {
+    .lesson.irregular:hover {
+      border-color: var(--color-accent);
+      background: color-mix(in srgb, var(--color-success) 30%, var(--color-hover));
+    }
+    .lesson.cancelled:hover {
+      border-color: var(--color-accent);
+      background: color-mix(in srgb, var(--color-danger) 30%, var(--color-hover));
+    }
+    .folded.cancelled:hover {
+      border-color: var(--color-accent);
+      background-color: color-mix(in srgb, var(--color-danger) 85%, var(--color-hover));
+    }
+  }
 </style>
