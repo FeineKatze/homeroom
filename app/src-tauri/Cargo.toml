@@ -40,6 +40,8 @@ tauri = { version = "2", features = ["linux-ksni"] }
 # Hands the planned reminders to Kotlin (already built for Tauri itself).
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
+# Sets up the Android context for the keystore when no window has done it.
+ndk-context = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Globalization"] }

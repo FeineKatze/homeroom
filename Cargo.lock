@@ -3820,6 +3820,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "jni",
+ "ndk-context",
  "qrcode",
  "schoolsync-core",
  "serde",

@@ -18,14 +18,14 @@ import androidx.core.app.NotificationCompat
 // Shown to the user as a permanent notification.
 class SyncService : Service() {
   private external fun coreRunning(): Long
+  private external fun startCore(context: Context, dataDir: String): Boolean
 
   private val handler = Handler(Looper.getMainLooper())
   private var multicastLock: WifiManager.MulticastLock? = null
   private var missing = 0
 
-  // Without the core there is nothing to keep alive. That is a process that
-  // Android ended and the service restarted: until the app is opened again,
-  // stop rather than promise syncing that does not happen.
+  // Without the core there is nothing to keep alive: stop rather than promise
+  // syncing that does not happen.
   private val check = object : Runnable {
     override fun run() {
       missing = if (coreRunning() == 1L) 0 else missing + 1
@@ -67,6 +67,9 @@ class SyncService : Service() {
     } else {
       startForeground(ID, notification)
     }
+    // In a process that Android ended and started again for this service there
+    // is no window to start the core.
+    if (coreRunning() != 1L) startCore(applicationContext, applicationContext.dataDir.absolutePath)
     handler.removeCallbacks(check)
     handler.postDelayed(check, 30_000)
     // The core plans reminders even with the app closed; this is what hands them over.

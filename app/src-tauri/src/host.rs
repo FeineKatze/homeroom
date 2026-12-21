@@ -85,11 +85,21 @@ impl Host {
     /// The running core, after starting what does not run yet: the data in
     /// `data_dir`, or only the networking if that failed the last time.
     pub(crate) async fn core(&self, data_dir: PathBuf) -> Result<Arc<Running>, AppError> {
+        self.core_with(data_dir, self.secrets).await
+    }
+
+    /// [`Host::core`] with the keystore from `secrets`, which is only asked for
+    /// if the data is not open yet.
+    pub(crate) async fn core_with(
+        &self,
+        data_dir: PathBuf,
+        secrets: impl FnOnce() -> Option<Arc<dyn SecretStore>> + Send + 'static,
+    ) -> Result<Arc<Running>, AppError> {
         let mut core = self.core.lock().await;
         let device = match &*core {
             Some(running) if running.node.is_ok() => return Ok(running.clone()),
             Some(running) => running.device.clone(),
-            None => self.open(data_dir).await?,
+            None => self.open(data_dir, secrets).await?,
         };
         let node = Node::start(device.clone(), NodeOptions::default())
             .await
@@ -104,8 +114,11 @@ impl Host {
     }
 
     /// Open the data directory and start what follows its events.
-    async fn open(&self, data_dir: PathBuf) -> Result<Arc<Device>, AppError> {
-        let secrets = self.secrets;
+    async fn open(
+        &self,
+        data_dir: PathBuf,
+        secrets: impl FnOnce() -> Option<Arc<dyn SecretStore>> + Send + 'static,
+    ) -> Result<Arc<Device>, AppError> {
         // Unlocking a keystore can wait for the user.
         let opened = async_runtime::spawn_blocking(move || -> anyhow::Result<Arc<Device>> {
             let device = Arc::new(Device::open_with(&data_dir, &default_name(), secrets())?);

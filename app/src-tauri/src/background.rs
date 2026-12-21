@@ -34,6 +34,56 @@ pub extern "system" fn Java_io_github_feinekatze_schoolapp_SyncService_coreRunni
     i64::from(HOST.up())
 }
 
+/// Called from `SyncService` in a process that Android started without a window:
+/// start the core for the data in `data_dir`. `false` if it cannot be.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_feinekatze_schoolapp_SyncService_startCore<'a>(
+    mut env: jni::JNIEnv<'a>,
+    _this: jni::objects::JObject<'a>,
+    context: jni::objects::JObject<'a>,
+    data_dir: jni::objects::JString<'a>,
+) -> jni::sys::jboolean {
+    u8::from(start_without_window(&mut env, &context, &data_dir).is_some())
+}
+
+#[cfg(target_os = "android")]
+fn start_without_window(
+    env: &mut jni::JNIEnv,
+    context: &jni::objects::JObject,
+    data_dir: &jni::objects::JString,
+) -> Option<()> {
+    // Where a window has set up the context, the window starts the core.
+    if HOST.up() || std::panic::catch_unwind(ndk_context::android_context).is_ok() {
+        return Some(());
+    }
+    let data_dir = std::path::PathBuf::from(String::from(env.get_string(data_dir).ok()?));
+    // Only the app sets up new data, not a service.
+    if !data_dir.join("settings.json").exists() {
+        return None;
+    }
+    let vm = env.get_java_vm().ok()?.get_java_vm_pointer();
+    let context = env.new_global_ref(context).ok()?;
+    // The keystore needs the context while it is opened, and then holds its own.
+    // It has to be given back: opening a window sets it again, which panics if
+    // it is still set. No window can come in between, as both this and the
+    // start of one run on the main thread.
+    // SAFETY: the VM lives as long as the process, and the reference until after
+    // the release.
+    unsafe {
+        ndk_context::initialize_android_context(vm.cast(), context.as_obj().as_raw().cast());
+    }
+    let store = schoolsync_core::secrets::os_store();
+    // SAFETY: set just above.
+    unsafe { ndk_context::release_android_context() };
+    ENABLED.store(true, Ordering::Relaxed);
+    tauri::async_runtime::spawn(async move {
+        // A failure is in the debug log; the service notices and stops.
+        let _ = HOST.core_with(data_dir, move || store).await;
+    });
+    Some(())
+}
+
 #[cfg(target_os = "android")]
 struct SyncHandle(tauri::plugin::PluginHandle<Wry>);
 
