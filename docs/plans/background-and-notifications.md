@@ -179,9 +179,10 @@ the core again itself.
    sets it up and releases it again. Left set, opening the app would crash.
 3. Phone test: kill the process, the notification returns, a change arrives and rings,
    the app opens normally afterwards.
-4. **(built 2026-12-21, not tried)** Start the service after a phone restart too.
+4. **(built 2026-12-21, restart after a reboot not tried)** Start the service after a phone restart too.
 
 The first test (2026-12-21) showed that Samsung does not start the service again after
 a kill: `dumpsys` had the service wanted, with no process and no restart planned. So
 while the setting is on, an exact alarm (`SyncWake.kt`) starts it if needed, every 15
-minutes (temporarily 1 minute for testing).
+minutes. The owner confirmed that it brings the service back after a kill (with a
+1 minute interval).

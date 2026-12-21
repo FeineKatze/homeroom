@@ -13,8 +13,7 @@ import android.os.SystemClock
 // alarm rings now and then and starts it; if it runs already, nothing happens.
 // An exact alarm is one of the things that may start a service from nowhere.
 object SyncWake {
-  // TEMPORARY 1 minute for the first test on a phone; 15 minutes after it.
-  private const val EVERY = 1 * 60_000L
+  private const val EVERY = 15 * 60_000L
 
   private fun pending(context: Context) = PendingIntent.getBroadcast(
     context, 0, Intent(context, SyncWakeReceiver::class.java),
