@@ -46,6 +46,7 @@ pub use doc::{
 pub use edit::Change;
 pub use error::{AppError, ErrorCode, code_of};
 pub use events::{Event, PairingEnd};
+pub use ics::CalendarPreview;
 pub use node::{Node, NodeOptions, PeerStatus};
 pub use query::{ItemPage, MAX_PAGE, PageRequest, TaskStatus};
 pub use recur::{Agenda, Exception, Item};

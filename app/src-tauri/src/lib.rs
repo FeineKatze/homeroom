@@ -14,9 +14,9 @@ mod reminders;
 mod tray;
 
 use schoolsync_core::{
-    AppError, Change, ColorPreset, DiscoveryMode, ErrorCode, Item, ItemPage, NewEvent, NewTask,
-    Node, Note, NoteInfo, PageRequest, PeerStatus, RevokedDevice, SavedNote, StoredItem,
-    TaskStatus, Trashed, When,
+    AppError, CalendarPreview, Change, ColorPreset, DiscoveryMode, ErrorCode, ImportOptions,
+    Imported, Item, ItemPage, NewEvent, NewTask, Node, Note, NoteInfo, PageRequest, PeerStatus,
+    RevokedDevice, SavedNote, StoredItem, TaskStatus, Trashed, When,
     untis::{Identity, UntisConfig, UntisOffer, UntisWeek, WeekTable},
 };
 use serde::Serialize;
@@ -49,6 +49,8 @@ macro_rules! commands {
             purge_item,
             get_notify_on_start,
             set_notify_on_start,
+            preview_calendar,
+            import_calendar,
             get_trash_days,
             set_trash_days,
             list_presets,
@@ -841,6 +843,28 @@ async fn untis_week(
 ) -> Result<UntisWeek, AppError> {
     let device = state.running()?.device.clone();
     blocking(move || device.untis_week(&day, whole_class)).await
+}
+
+/// What a calendar (`.ics`) would add: pasted as text, or an `https://` or
+/// `webcal://` link to one. Nothing is saved.
+#[tauri::command]
+async fn preview_calendar(
+    state: State<'_, AppState>,
+    source: String,
+) -> Result<CalendarPreview, AppError> {
+    let device = state.running()?.device.clone();
+    blocking(move || device.preview_calendar(&source)).await
+}
+
+/// Add the calendar of a preview, given its `text`.
+#[tauri::command]
+async fn import_calendar(
+    state: State<'_, AppState>,
+    text: String,
+    options: ImportOptions,
+) -> Result<Imported, AppError> {
+    let device = state.running()?.device.clone();
+    blocking(move || device.import_calendar(&text, &options)).await
 }
 
 /// Add a color preset for each of one's own WebUntis subjects that has none yet.

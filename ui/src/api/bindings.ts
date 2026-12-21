@@ -34,6 +34,13 @@ export const commands = {
 	purgeItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("purge_item", { id }, options),
 	getNotifyOnStart: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("get_notify_on_start", undefined, options),
 	setNotifyOnStart: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_notify_on_start", { on }, options),
+	/**
+	 * What a calendar (`.ics`) would add: pasted as text, or an `https://` or
+	 * `webcal://` link to one. Nothing is saved.
+	 */
+	previewCalendar: (source: string, options?: InvokeOptions) => __TAURI_INVOKE<CalendarPreview_Serialize>("preview_calendar", { source }, options),
+	/** Add the calendar of a preview, given its `text`. */
+	importCalendar: (text: string, options: ImportOptions_Deserialize, _options?: InvokeOptions) => __TAURI_INVOKE<Imported>("import_calendar", { text, options }, _options),
 	getTrashDays: (options?: InvokeOptions) => __TAURI_INVOKE<number>("get_trash_days", undefined, options),
 	setTrashDays: (days: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_trash_days", { days }, options),
 	listPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ColorPreset_Serialize[]>("list_presets", undefined, options),
@@ -188,6 +195,27 @@ export type AppError = {
 	message: string,
 };
 
+/**  What the app shows before an import. */
+export type CalendarPreview = CalendarPreview_Serialize | CalendarPreview_Deserialize;
+
+/**  What the app shows before an import. */
+export type CalendarPreview_Deserialize = {
+	/**  The calendar, to be handed back for the import: a link is not asked twice. */
+	text: string,
+	/**  Earliest first. */
+	entries: PreviewEntry_Deserialize[],
+	skipped: Skipped[],
+};
+
+/**  What the app shows before an import. */
+export type CalendarPreview_Serialize = {
+	/**  The calendar, to be handed back for the import: a link is not asked twice. */
+	text: string,
+	/**  Earliest first. */
+	entries: PreviewEntry_Serialize[],
+	skipped: Skipped[],
+};
+
 /**  A color to pick again, for example one per school subject. */
 export type ColorPreset = ColorPreset_Serialize | ColorPreset_Deserialize;
 
@@ -253,7 +281,7 @@ export type ErrorCode = "empty_title" | "empty_name" | "invalid_date" | "unknown
 /**  The other device's app is too old to take a login. */
 "untis_peer_outdated" | 
 /**  The other device accepted, but could not log in or keep the password. */
-"untis_peer_failed" | "keystore_unavailable" | "key_missing" | "data_damaged" | "storage" | 
+"untis_peer_failed" | "not_a_calendar" | "calendar_unavailable" | "keystore_unavailable" | "key_missing" | "data_damaged" | "storage" | 
 /**  Anything not expected to happen. */
 "internal";
 
@@ -299,6 +327,47 @@ export type Identity_Serialize = {
 	person_id: number,
 	/**  0 if there is no class of one's own. */
 	class_id: number,
+};
+
+/**  How to add what a file holds. */
+export type ImportOptions = ImportOptions_Serialize | ImportOptions_Deserialize;
+
+/**  How to add what a file holds. */
+export type ImportOptions_Deserialize = {
+	/**  `#rrggbb` for everything added; `None` or empty for the default. */
+	color?: string | null,
+	/**  Id of a preset to follow instead. */
+	preset?: string | null,
+	/**  Also what is over already. */
+	include_past: boolean,
+	/**
+	 *  Remind of entries without an alarm at the standard time. Otherwise they
+	 *  do not remind.
+	 */
+	standard_reminders: boolean,
+};
+
+/**  How to add what a file holds. */
+export type ImportOptions_Serialize = {
+	/**  `#rrggbb` for everything added; `None` or empty for the default. */
+	color: string | null,
+	/**  Id of a preset to follow instead. */
+	preset: string | null,
+	/**  Also what is over already. */
+	include_past: boolean,
+	/**
+	 *  Remind of entries without an alarm at the standard time. Otherwise they
+	 *  do not remind.
+	 */
+	standard_reminders: boolean,
+};
+
+export type Imported = {
+	added: number,
+	/**  Left alone because they are here already, or in "Recently deleted". */
+	known: number,
+	/**  Left out because they are over. */
+	past: number,
 };
 
 /**  One line of the agenda: a one-off record, or one occurrence of a series. */
@@ -550,6 +619,49 @@ export type PeerStatus_Serialize = {
 	revoked: RevokedDevice_Serialize | null,
 };
 
+export type PreviewEntry = PreviewEntry_Serialize | PreviewEntry_Deserialize;
+
+export type PreviewEntry_Deserialize = {
+	kind: Kind,
+	title: string,
+	start?: When_Deserialize | null,
+	end?: When_Deserialize | null,
+	repeats: boolean,
+	/**  Has a reminder of its own. */
+	alarm: boolean,
+	past: boolean,
+	/**  Imported before, so it will be left alone. */
+	known: boolean,
+};
+
+export type PreviewEntry_Serialize = {
+	kind: Kind,
+	title: string,
+	start: When_Serialize | null,
+	end: When_Serialize | null,
+	repeats: boolean,
+	/**  Has a reminder of its own. */
+	alarm: boolean,
+	past: boolean,
+	/**  Imported before, so it will be left alone. */
+	known: boolean,
+};
+
+export type Reason = { code: "no_title" } | 
+/**  An event without a start. */
+{ code: "no_start" } | 
+/**  A date or time that cannot be read. */
+{ code: "bad_date" } | { code: "unknown_time_zone"; value: string } | 
+/**  A way of repeating the app does not have. */
+{ code: "repeat" } | { code: "cancelled" } | 
+/**  A second entry with the same UID. */
+{ code: "duplicate" } | 
+/**
+ *  A change to "this and all following" dates of a series: only that
+ *  change is left out.
+ */
+{ code: "change_of_following" };
+
 /**  A device that is refused everywhere. */
 export type RevokedDevice = RevokedDevice_Serialize | RevokedDevice_Deserialize;
 
@@ -597,6 +709,12 @@ export type SavedNote_Serialize = {
 	base: string,
 	/**  The note now, with anything merged in from elsewhere. */
 	note: Note_Serialize,
+};
+
+/**  Something in the file that would not be added. */
+export type Skipped = {
+	title: string,
+	reason: Reason,
 };
 
 export type Snapshot = Snapshot_Serialize | Snapshot_Deserialize;

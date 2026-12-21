@@ -19,7 +19,7 @@ use crate::{
     },
     edit::Change,
     error::{ErrorCode, code_of, coded, fail, recode},
-    ics::Entry,
+    ics::{self, CalendarPreview, Entry},
     identity::{Fingerprint, Identity},
     query::{DateRange, ItemPage, PageRequest, TaskStatus},
     recur::{Agenda, Item},
@@ -262,6 +262,19 @@ impl Device {
     /// See [`TaskDoc::imported_uids`].
     pub fn imported_uids(&self) -> std::collections::BTreeSet<String> {
         self.doc().doc.imported_uids()
+    }
+
+    /// What a calendar, pasted or behind a link, would add. Downloads, so it
+    /// blocks.
+    pub fn preview_calendar(&self, source: &str) -> Result<CalendarPreview> {
+        let text = ics::load(source)?;
+        let found = ics::read_here(&text)?;
+        Ok(CalendarPreview::new(text, found, &self.imported_uids()))
+    }
+
+    /// Add the calendar a preview was made of.
+    pub fn import_calendar(&self, text: &str, options: &ImportOptions) -> Result<Imported> {
+        self.import(&ics::read_here(text)?.entries, options)
     }
 
     /// Add what was read from a calendar file.

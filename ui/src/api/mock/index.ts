@@ -8,6 +8,7 @@ import type { ColorPreset,
   NoteInfo,
   Trashed, AppError, UntisOffer, ErrorCode, DiscoveryMode, Item, ItemPage, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, TaskStatus, UntisConfig, WeekTable, When } from "..";
 import * as data from "./data";
+import { readCalendar } from "./calendarImport";
 import { mondayOf, week as untisWeek } from "./untis";
 import { addDays, appError, dateKey, occurrenceDays, parseWhen, when } from "./time";
 
@@ -25,6 +26,7 @@ interface State {
   notes: data.Note[];
   trashDays: number;
   notifyOnStart: boolean;
+  imported: Set<string>;
   trash: { kind: "task" | "event"; record: data.Task | data.CalendarEvent; deleted_at: number }[];
   tasks: data.Task[];
   events: data.CalendarEvent[];
@@ -128,6 +130,7 @@ function reset() {
     trash: [],
     trashDays: 30,
     notifyOnStart: false,
+    imported: new Set(),
     tasks: data.tasks(today),
     events: data.events(today),
     peers: data.peers(Date.now()),
@@ -646,6 +649,30 @@ const handlers = {
     state.events.push(added);
     changed();
     return added.id;
+  },
+  async previewCalendar(source: string) {
+    const entries = readCalendar(source).map(({ uid, ...entry }) => ({ ...entry, known: state.imported.has(uid) }));
+    return { text: source, entries, skipped: [] };
+  },
+  async importCalendar(
+    text: string,
+    options: { color?: string | null; preset?: string | null; include_past: boolean; standard_reminders: boolean },
+  ) {
+    const paint = details(options.color ?? null, options.preset ?? null, null);
+    const result = { added: 0, known: 0, past: 0 };
+    for (const entry of readCalendar(text)) {
+      if (state.imported.has(entry.uid)) result.known++;
+      else if (entry.past && !options.include_past) result.past++;
+      else {
+        const added = Object.assign(data.newEvent(entry.title, entry.start!), paint);
+        if (!entry.alarm && !options.standard_reminders) added.remind = "off";
+        state.events.push(added);
+        state.imported.add(entry.uid);
+        result.added++;
+      }
+    }
+    if (result.added) changed();
+    return result;
   },
   async deleteTask(id: string) {
     const record = findTask(id);

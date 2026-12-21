@@ -48,6 +48,42 @@ impl Default for Https {
     }
 }
 
+/// GET an `https` address as text, at most `limit` bytes of it. The address is
+/// kept out of errors: a calendar's link is often all it takes to read it.
+pub(crate) fn download(url: &str, limit: usize) -> Result<String> {
+    let unavailable = |why: String| {
+        fail(
+            ErrorCode::CalendarUnavailable,
+            format!("cannot download the calendar: {why}"),
+        )
+    };
+    let why = |e: ureq::Error| match e {
+        ureq::Error::StatusCode(status) => format!("the server answered {status}"),
+        ureq::Error::Timeout(_) => "the server took too long".into(),
+        ureq::Error::HostNotFound => "there is no such server".into(),
+        ureq::Error::BadUri(_) | ureq::Error::Http(_) => "this is not a link".into(),
+        ureq::Error::BodyExceedsLimit(_) => "it is too large".into(),
+        _ => "no connection to the server".into(),
+    };
+    // Sets up the same TLS as for WebUntis.
+    let agent = Https::new().agent;
+    let mut response = agent
+        .get(url)
+        .config()
+        .https_only(true)
+        .http_status_as_error(true)
+        .build()
+        .call()
+        .map_err(|e| unavailable(why(e)))?;
+    response
+        .body_mut()
+        .with_config()
+        .limit(limit as u64)
+        .lossy_utf8(true)
+        .read_to_string()
+        .map_err(|e| unavailable(why(e)))
+}
+
 impl Transport for Https {
     fn post(&self, url: &str, cookie: Option<&str>, body: &str) -> Result<String> {
         let mut request = self

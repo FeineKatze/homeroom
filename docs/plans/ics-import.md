@@ -2,7 +2,8 @@
 
 Part of the [roadmap](../roadmap.md). Research notes and steps, written 2026-12-15.
 Reading a file (`core/src/ics.rs`) and saving it (`core/src/doc/import.rs`, data format
-12, `school-cli import`) are built (2026-12-22); nothing is shown in the app yet.
+12, `school-cli import`) are built, and so are the commands `preview_calendar` and
+`import_calendar` with downloading from a link (2026-12-22); there is no screen yet.
 What the backend's events and tasks can hold is in [../ui-api.md](../ui-api.md)
 (`add_event`, `add_task`, `skip_occurrence`, `edit_occurrence`).
 

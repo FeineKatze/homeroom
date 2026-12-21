@@ -54,6 +54,9 @@ pub enum ErrorCode {
     UntisPeerOutdated,
     /// The other device accepted, but could not log in or keep the password.
     UntisPeerFailed,
+    // Calendar import.
+    NotACalendar,
+    CalendarUnavailable,
     // Opening and saving the data.
     KeystoreUnavailable,
     KeyMissing,

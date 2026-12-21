@@ -299,6 +299,8 @@ export const enUS = {
   },
   /** For the backend's error codes a form can run into. */
   errors: {
+    not_a_calendar: "This is not a calendar (.ics).",
+    calendar_unavailable: "The calendar could not be downloaded. Check the link and the connection.",
     empty_title: "Give it a title.",
     end_before_start: "It cannot end before it starts.",
     date_required: "It needs a date.",

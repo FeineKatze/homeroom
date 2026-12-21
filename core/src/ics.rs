@@ -21,6 +21,85 @@ use crate::{
 /// Far more than a calendar of many years needs.
 const MAX_BYTES: usize = 10 * 1024 * 1024;
 
+/// The text of a calendar from what was pasted: a link to one (`https://` or
+/// `webcal://`), which is downloaded, or else the text itself.
+pub fn load(source: &str) -> Result<String> {
+    match link(source)? {
+        Some(url) => crate::untis::transport::download(&url, MAX_BYTES),
+        None => Ok(source.to_string()),
+    }
+}
+
+/// The address to download if `source` is a link rather than a calendar.
+fn link(source: &str) -> Result<Option<String>> {
+    let source = source.trim();
+    let Some((scheme, rest)) = source.split_once("://") else {
+        return Ok(None);
+    };
+    if source.contains(char::is_whitespace) {
+        return Ok(None);
+    }
+    match scheme.to_ascii_lowercase().as_str() {
+        "https" | "webcal" | "webcals" => Ok(Some(format!("https://{rest}"))),
+        // The link is often all that protects the calendar.
+        _ => Err(fail(
+            ErrorCode::CalendarUnavailable,
+            "only https and webcal links can be downloaded",
+        )),
+    }
+}
+
+/// What the app shows before an import.
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CalendarPreview {
+    /// The calendar, to be handed back for the import: a link is not asked twice.
+    pub text: String,
+    /// Earliest first.
+    pub entries: Vec<PreviewEntry>,
+    pub skipped: Vec<Skipped>,
+}
+
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PreviewEntry {
+    pub kind: Kind,
+    pub title: String,
+    pub start: Option<When>,
+    pub end: Option<When>,
+    pub repeats: bool,
+    /// Has a reminder of its own.
+    pub alarm: bool,
+    pub past: bool,
+    /// Imported before, so it will be left alone.
+    pub known: bool,
+}
+
+impl CalendarPreview {
+    pub(crate) fn new(text: String, found: Preview, known: &BTreeSet<String>) -> Self {
+        let mut entries: Vec<PreviewEntry> = found
+            .entries
+            .into_iter()
+            .map(|e| PreviewEntry {
+                known: known.contains(&e.uid),
+                kind: e.kind,
+                title: e.title,
+                repeats: e.rrule.is_some(),
+                alarm: e.remind.is_some(),
+                past: e.past,
+                start: e.start,
+                end: e.end,
+            })
+            .collect();
+        entries.sort_by_key(|e| e.start.as_ref().map(|s| s.utc_ms));
+        Self {
+            text,
+            entries,
+            skipped: found.skipped,
+        }
+    }
+}
+
 /// What a file would add.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Preview {
@@ -67,12 +146,14 @@ pub struct ChangedDate {
 }
 
 /// Something in the file that would not be added.
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Skipped {
     pub title: String,
     pub reason: Reason,
 }
 
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case", tag = "code", content = "value")]
 pub enum Reason {
@@ -103,7 +184,7 @@ struct Zones {
 /// Read a calendar. `device_zone` is this device's time zone, and `now` says
 /// what is over.
 pub fn read(text: &str, device_zone: &str, now: Timestamp) -> Result<Preview> {
-    let not_a_calendar = || fail(ErrorCode::InvalidInput, "this is not a calendar (.ics)");
+    let not_a_calendar = || fail(ErrorCode::NotACalendar, "this is not a calendar (.ics)");
     if text.len() > MAX_BYTES {
         return Err(fail(ErrorCode::InvalidInput, "the calendar is too large"));
     }
@@ -776,6 +857,24 @@ mod tests {
         let pasted = read(&text.replace("\r\n", "\n"), ZONE, now).unwrap();
         assert_eq!(pasted, read(&text, ZONE, now).unwrap());
         assert_eq!(pasted.entries[0].title, "Long title");
+    }
+
+    #[test]
+    fn a_link_is_told_from_a_calendar() {
+        fn url(source: &str) -> Option<String> {
+            link(source).unwrap()
+        }
+        assert_eq!(
+            url(" webcal://example.org/a.ics?key=1 ").as_deref(),
+            Some("https://example.org/a.ics?key=1")
+        );
+        assert_eq!(
+            url("HTTPS://example.org/a").as_deref(),
+            Some("https://example.org/a")
+        );
+        assert_eq!(url(&calendar("URL:https://example.org\r\n")), None);
+        assert_eq!(url("schools out"), None);
+        assert!(link("http://example.org/a.ics").is_err());
     }
 
     #[test]

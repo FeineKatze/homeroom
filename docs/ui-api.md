@@ -336,6 +336,22 @@ new one takes the later dates' ticks and changes. Returns the id of the record
 that has `date` afterwards. Errors: `not_found`, `invalid_rrule`,
 `date_required`, `not_an_occurrence`, `invalid_date`.
 
+#### `preview_calendar({ source }) → CalendarPreview`, `import_calendar({ text, options }) → Imported`
+
+Adding a calendar (`.ics`). `source` is the pasted text of one, or an `https://` or
+`webcal://` link to one, which is downloaded (at most 10 MB; `http://` is refused).
+Nothing is saved by the preview. Its `entries` are events and to-dos, earliest first:
+`past` ones are over, `known` ones were imported before; `skipped` lists what the app
+cannot hold, with a `reason`. Show `past` and `known` ones as left out.
+
+`import_calendar` takes the preview's `text`, so a link is not downloaded twice, and
+`options`: `color` or `preset` for all of them, `include_past`, and `standard_reminders`
+(without it, entries with no alarm of their own do not remind). It returns how many
+were `added`, `known` and `past`. Entries are matched by the file's `UID`, so importing
+again never overwrites; deleted ones count as known until removed for good.
+
+Errors: `not_a_calendar`, `calendar_unavailable`, `invalid_input` (too large).
+
 #### `get_notify_on_start() → boolean`, `set_notify_on_start(on) → null`
 
 Whether the forms tick "Also notify when it starts" for new items. Kept with the data, so
