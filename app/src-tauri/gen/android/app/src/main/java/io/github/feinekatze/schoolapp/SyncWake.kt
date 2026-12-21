@@ -44,7 +44,9 @@ object SyncWake {
 /** Time to see that the service runs. */
 class SyncWakeReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
-    // Sets the next alarm too, as long as the setting is on.
-    SyncSettings.start(context)
+    if (!SyncSettings.enabled(context)) return
+    // Starting a running service would bring back a notification that was swiped
+    // away. Starting it sets the next alarm too.
+    if (SyncSettings.running) SyncWake.schedule(context) else SyncSettings.start(context)
   }
 }

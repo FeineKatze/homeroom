@@ -41,6 +41,7 @@ class SyncService : Service() {
 
   override fun onCreate() {
     super.onCreate()
+    SyncSettings.running = true
     // Already loaded unless the system restarted only the service.
     System.loadLibrary("school_app_lib")
     if (Build.VERSION.SDK_INT >= 26) {
@@ -78,6 +79,7 @@ class SyncService : Service() {
   }
 
   override fun onDestroy() {
+    SyncSettings.running = false
     handler.removeCallbacks(check)
     multicastLock?.let { if (it.isHeld) it.release() }
     super.onDestroy()
@@ -111,6 +113,9 @@ class SyncService : Service() {
 // The setting, and the words of the notification: written when the app tells
 // them, and read here without it.
 object SyncSettings {
+  /** Whether the service runs in this process. */
+  @Volatile var running = false
+
   private fun prefs(context: Context) =
     context.getSharedPreferences("background_sync", Context.MODE_PRIVATE)
 
