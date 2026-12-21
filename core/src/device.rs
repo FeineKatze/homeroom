@@ -14,11 +14,12 @@ use crate::{
     Event, PairingEnd,
     discovery::DiscoveryMode,
     doc::{
-        CalendarEvent, ColorPreset, NewEvent, NewTask, Note, NoteInfo, SavedNote, StoredItem, Task,
-        TaskDoc, Trashed,
+        CalendarEvent, ColorPreset, ImportOptions, Imported, NewEvent, NewTask, Note, NoteInfo,
+        SavedNote, StoredItem, Task, TaskDoc, Trashed,
     },
     edit::Change,
     error::{ErrorCode, code_of, coded, fail, recode},
+    ics::Entry,
     identity::{Fingerprint, Identity},
     query::{DateRange, ItemPage, PageRequest, TaskStatus},
     recur::{Agenda, Item},
@@ -256,6 +257,16 @@ impl Device {
 
     pub fn add_event(&self, new: NewEvent<'_>) -> Result<CalendarEvent> {
         self.edit(|doc| doc.add_event(new))
+    }
+
+    /// See [`TaskDoc::imported_uids`].
+    pub fn imported_uids(&self) -> std::collections::BTreeSet<String> {
+        self.doc().doc.imported_uids()
+    }
+
+    /// Add what was read from a calendar file.
+    pub fn import(&self, entries: &[Entry], options: &ImportOptions) -> Result<Imported> {
+        self.edit(|doc| doc.import(entries, options))
     }
 
     pub fn delete_event(&self, id: &str) -> Result<()> {

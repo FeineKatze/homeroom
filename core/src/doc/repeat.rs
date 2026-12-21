@@ -7,6 +7,7 @@ use anyhow::Result;
 use automerge::{ObjType, ROOT, ScalarValue, transaction::Transactable};
 use jiff::{ToSpan, civil::Date};
 
+use super::import::UID_FIELD;
 use super::{DONE_PREFIX, EVENT_PREFIX, EXCEPTION_PREFIX, Span, TASK_PREFIX, TaskDoc};
 use crate::{
     error::{ErrorCode, fail},
@@ -109,7 +110,7 @@ impl TaskDoc {
             let new_obj = self
                 .doc
                 .put_object(ROOT, format!("{prefix}{new_id}"), ObjType::Map)?;
-            for key in ["title", "color", "description", "remind"] {
+            for key in ["title", "color", "description", "remind", UID_FIELD] {
                 if let Some(value) = self.string(&obj, key) {
                     self.doc.put(&new_obj, key, value)?;
                 }

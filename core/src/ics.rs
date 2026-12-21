@@ -189,6 +189,11 @@ pub fn read(text: &str, device_zone: &str, now: Timestamp) -> Result<Preview> {
     Ok(preview)
 }
 
+/// [`read`] with this device's zone and time.
+pub fn read_here(text: &str) -> Result<Preview> {
+    read(text, &crate::time::system_zone(), Timestamp::now())
+}
+
 fn skip(preview: &mut Preview, component: &Component, reason: Reason) {
     let title = text(component, "SUMMARY").unwrap_or_default();
     preview.skipped.push(Skipped { title, reason });

@@ -1,7 +1,8 @@
 # ICS imports for the calendar
 
 Part of the [roadmap](../roadmap.md). Research notes and steps, written 2026-12-15.
-Reading a file is built (`core/src/ics.rs`, 2026-12-22); nothing is saved or shown yet.
+Reading a file (`core/src/ics.rs`) and saving it (`core/src/doc/import.rs`, data format
+12, `school-cli import`) are built (2026-12-22); nothing is shown in the app yet.
 What the backend's events and tasks can hold is in [../ui-api.md](../ui-api.md)
 (`add_event`, `add_task`, `skip_occurrence`, `edit_occurrence`).
 
@@ -87,6 +88,10 @@ in the calendar's zone (`X-WR-TIMEZONE`) or the device's; common Windows zone na
 known. Skipped: no title, event without start, unreadable date, unknown zone, `RDATE`,
 `EXRULE` or repeats within a day, cancelled, a second entry with the same `UID`, and
 changes to "this and all following" dates.
+
+Imported items without an alarm in the file **do not remind**, unless "standard
+reminders" is chosen for the import. Deleted items (also in "Recently deleted") count as
+already imported until they are removed for good.
 
 ## Steps
 

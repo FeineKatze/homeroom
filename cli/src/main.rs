@@ -5,8 +5,8 @@ use std::{io::IsTerminal, path::PathBuf, sync::Arc, time::Duration};
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
 use schoolsync_core::{
-    Change, DEFAULT_COLOR, Device, DiscoveryMode, Event, Kind, NewEvent, NewTask, Node,
-    NodeOptions, When, secrets, time,
+    Change, DEFAULT_COLOR, Device, DiscoveryMode, Event, ImportOptions, Kind, NewEvent, NewTask,
+    Node, NodeOptions, When, ics, secrets, time,
 };
 
 #[derive(Parser)]
@@ -149,6 +149,25 @@ enum Command {
         /// Id of a color preset to follow.
         #[arg(long)]
         preset: Option<String>,
+    },
+    /// Add the events and to-dos of a calendar file (.ics).
+    Import {
+        file: PathBuf,
+        /// Only show what would be added.
+        #[arg(long)]
+        dry_run: bool,
+        /// #rrggbb for everything added.
+        #[arg(long)]
+        color: Option<String>,
+        /// Id of a color preset to follow.
+        #[arg(long)]
+        preset: Option<String>,
+        /// Also what is over already.
+        #[arg(long)]
+        include_past: bool,
+        /// Remind of entries without an alarm at the standard time.
+        #[arg(long)]
+        standard_reminders: bool,
     },
     /// List tasks and events.
     List,
@@ -368,6 +387,47 @@ async fn main() -> Result<()> {
         }
         Command::DeleteNote { id } => device.delete_note(&id)?,
         Command::RestoreNote { id } => device.restore_note(&id)?,
+        Command::Import {
+            file,
+            dry_run,
+            color,
+            preset,
+            include_past,
+            standard_reminders,
+        } => {
+            let text = std::fs::read_to_string(&file)
+                .with_context(|| format!("cannot read {}", file.display()))?;
+            let found = ics::read_here(&text)?;
+            for skipped in &found.skipped {
+                println!("skipped  {}  ({:?})", skipped.title, skipped.reason);
+            }
+            if dry_run {
+                let known = device.imported_uids();
+                for entry in &found.entries {
+                    let mark = if known.contains(&entry.uid) {
+                        "here"
+                    } else if entry.past && !include_past {
+                        "past"
+                    } else {
+                        "new"
+                    };
+                    let when = entry.start.as_ref().map(When::display).unwrap_or_default();
+                    println!("{mark:<8} {when:<12} {}", entry.title);
+                }
+            } else {
+                let options = ImportOptions {
+                    color,
+                    preset,
+                    include_past,
+                    standard_reminders,
+                };
+                let done = device.import(&found.entries, &options)?;
+                println!(
+                    "Added {}, already here {}, over {}.",
+                    done.added, done.known, done.past
+                );
+            }
+        }
         Command::Presets => {
             for p in device.presets() {
                 println!("{}  {}  {}", p.id, p.color, p.name.unwrap_or_default());

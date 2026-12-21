@@ -40,8 +40,8 @@ pub use addr::ConnPath;
 pub use device::Device;
 pub use discovery::{Candidate, DiscoveryMode, PeerLocator};
 pub use doc::{
-    CalendarEvent, ColorPreset, DEFAULT_COLOR, Kind, NewEvent, NewTask, Note, NoteInfo, SavedNote,
-    StoredItem, Task, Trashed,
+    CalendarEvent, ColorPreset, DEFAULT_COLOR, ImportOptions, Imported, Kind, NewEvent, NewTask,
+    Note, NoteInfo, SavedNote, StoredItem, Task, Trashed,
 };
 pub use edit::Change;
 pub use error::{AppError, ErrorCode, code_of};

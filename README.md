@@ -41,6 +41,7 @@ without a network.
 | `init [--name N]` | Create the identity (also happens implicitly). |
 | `pair-code` | Show a one-time code and wait. Also works while `run` is active. |
 | `pair <code>` | Join using another device's code. |
+| `import <file.ics>` | Add a calendar file's events and to-dos (`--dry-run` to look first). |
 | `peers` | Paired devices, their addresses and last sync. |
 | `add-task <title> [--due D] [--tz Z] [--repeat R]`, `done <id> [--date D] [--undo]` | Tasks. `--date` picks the occurrence of a repeating one. |
 | `except <id> <date> --cancel\|--restore\|--start D\|--end D\|--title T` | Change one date of a series. |
