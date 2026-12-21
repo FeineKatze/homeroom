@@ -165,3 +165,18 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
 
 - Phone restart: a scheduled reminder still rings afterwards.
 - PC: log out and in with "Start at login" and "Keep running" on.
+
+## Plan for (d): the core without a window (approved 2026-12-21)
+
+When Android ends the process and "Sync in the background" is on, the service starts
+the core again itself.
+
+1. **(built 2026-12-21)** Rust: the core is started by `app/src-tauri/src/host.rs`, once
+   per process and without a window; the window attaches to it.
+2. Kotlin and JNI: the service starts the core when it finds none, with the app's data
+   folder, and stops itself only if that fails. It needs `ndk-context` (approved): the
+   keystore wants the Android context that Tauri sets up with the window, so the service
+   sets it up and releases it again. Left set, opening the app would crash.
+3. Phone test: kill the process, the notification returns, a change arrives and rings,
+   the app opens normally afterwards.
+4. Start the service after a phone restart too.

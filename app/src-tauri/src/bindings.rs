@@ -11,6 +11,7 @@ use specta_typescript::Typescript;
 use tauri_specta::{Builder, collect_commands};
 
 use super::*;
+use crate::host::{CORE_EVENT, LOG_EVENT};
 
 const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/src/api/bindings.ts");
 

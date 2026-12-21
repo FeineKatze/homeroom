@@ -21,7 +21,7 @@ use serde_json::json;
 use tauri::async_runtime;
 use tokio::sync::Notify;
 
-use crate::{LogLine, add_log};
+use crate::host::{LogLine, add_log};
 
 /// Asked for when the settings of reminders changed.
 pub(crate) static WAKE: Notify = Notify::const_new();

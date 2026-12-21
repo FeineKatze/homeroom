@@ -5,10 +5,7 @@
 
 use std::{
     ffi::c_void,
-    sync::{
-        Arc, OnceLock,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 use tauri::{
@@ -16,23 +13,16 @@ use tauri::{
     plugin::{Builder, TauriPlugin},
 };
 
-use crate::Running;
+use crate::host::HOST;
 
 /// Set from the setting once it is known, so that a swipe away only keeps the
 /// process alive while there is something to do.
 static ENABLED: AtomicBool = AtomicBool::new(false);
-static CORE: OnceLock<Arc<Running>> = OnceLock::new();
 
 /// Whether the process is to stay alive without a window.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) fn enabled() -> bool {
     ENABLED.load(Ordering::Relaxed)
-}
-
-/// Remember that the core runs in this process, which the service asks.
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
-pub(crate) fn watch(running: Arc<Running>) {
-    let _ = CORE.set(running);
 }
 
 /// Called from `SyncService`: 1 while the core runs in this process.
@@ -41,7 +31,7 @@ pub extern "system" fn Java_io_github_feinekatze_schoolapp_SyncService_coreRunni
     _env: *mut c_void,
     _this: *mut c_void,
 ) -> i64 {
-    i64::from(CORE.get().is_some())
+    i64::from(HOST.up())
 }
 
 #[cfg(target_os = "android")]

@@ -2,25 +2,29 @@
 //! its own.
 
 use std::{
-    collections::VecDeque,
     path::PathBuf,
-    sync::{Arc, Mutex, RwLock},
+    sync::{Arc, RwLock},
 };
 
 mod background;
+mod host;
 mod locale;
 mod reminders;
 #[cfg(desktop)]
 mod tray;
 
 use schoolsync_core::{
-    AppError, Change, ColorPreset, Device, DiscoveryMode, ErrorCode, Event, Item, ItemPage,
-    NewEvent, NewTask, Node, NodeOptions, Note, NoteInfo, PageRequest, PeerStatus, RevokedDevice,
-    SavedNote, StoredItem, TaskStatus, Trashed, When, secrets,
+    AppError, Change, ColorPreset, DiscoveryMode, ErrorCode, Item, ItemPage, NewEvent, NewTask,
+    Node, Note, NoteInfo, PageRequest, PeerStatus, RevokedDevice, SavedNote, StoredItem,
+    TaskStatus, Trashed, When,
     untis::{Identity, UntisConfig, UntisOffer, UntisWeek, WeekTable},
 };
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State, async_runtime};
+
+#[cfg(target_os = "android")]
+use crate::host::add_log;
+use crate::host::{HOST, LogLine, Running};
+use tauri::{AppHandle, Manager, State, async_runtime};
 
 /// Every command, listed once for the app and for the type export.
 macro_rules! commands {
@@ -102,42 +106,13 @@ macro_rules! commands {
 #[cfg_attr(not(test), allow(dead_code))]
 mod bindings;
 
-const LOG_LINES: usize = 300;
-
-/// Event channels to the web view. Exported to the UI's types.
-const CORE_EVENT: &str = "core-event";
-const LOG_EVENT: &str = "log";
-
-#[cfg_attr(feature = "typegen", derive(specta::Type))]
-#[derive(Clone, Serialize)]
-struct LogLine {
-    /// Unix milliseconds.
-    time: u64,
-    message: String,
-    error: bool,
-}
-
-/// The opened data and, unless it could not start, networking.
-struct Running {
-    device: Arc<Device>,
-    /// `Err` if networking could not start, e.g. the port is taken. Tasks
-    /// still work then.
-    node: Result<Node, AppError>,
-}
-
-impl Running {
-    fn node(&self) -> Result<&Node, AppError> {
-        self.node.as_ref().map_err(Clone::clone)
-    }
-}
-
 struct AppState {
     /// `Err` if the data could not be opened: every command that needs it then
     /// fails with the reason, until `retry_startup` succeeds.
     running: RwLock<Result<Arc<Running>, AppError>>,
     /// One retry at a time.
     retrying: async_runtime::Mutex<()>,
-    log: Arc<Mutex<VecDeque<LogLine>>>,
+    log: host::Log,
 }
 
 impl AppState {
@@ -965,23 +940,24 @@ async fn retry_startup(
     state: State<'_, AppState>,
 ) -> Result<StartupStatus, AppError> {
     let _one = state.retrying.lock().await;
-    let device = match state.running() {
-        Ok(r) if r.node.is_ok() => return Ok(state.status()),
-        Ok(r) => Ok(r.device.clone()),
-        Err(_) => {
-            let log = state.log.clone();
-            // Unlocking a keystore can wait for the user.
-            async_runtime::spawn_blocking(move || open_device(&app, log))
-                .await
-                .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?
-        }
-    };
-    let running = match device {
-        Ok(device) => Ok(start(device, &state.log).await),
-        Err(e) => Err(e),
-    };
-    state.set_running(running);
+    if state.running().is_ok_and(|r| r.node.is_ok()) {
+        return Ok(state.status());
+    }
+    state.set_running(start_core(&app).await);
     Ok(state.status())
+}
+
+/// The core of this process, started if it does not run yet.
+async fn start_core(app: &AppHandle) -> Result<Arc<Running>, AppError> {
+    // The environment variable allows a second instance on one machine.
+    let data_dir = match std::env::var_os("SCHOOLAPP_DATA_DIR") {
+        Some(dir) => PathBuf::from(dir),
+        None => app
+            .path()
+            .app_data_dir()
+            .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?,
+    };
+    HOST.core(data_dir).await
 }
 
 /// Retry unreachable peers now.
@@ -995,129 +971,14 @@ fn refresh(state: State<'_, AppState>) {
     }
 }
 
-/// Keep a log and forward every core event to the web view.
-fn forward_events(app: AppHandle, device: &Device, log: Arc<Mutex<VecDeque<LogLine>>>) {
-    let mut events = device.subscribe();
-    async_runtime::spawn(async move {
-        use tokio::sync::broadcast::error::RecvError;
-        loop {
-            let event = match events.recv().await {
-                Ok(e) => e,
-                Err(RecvError::Lagged(_)) => continue,
-                Err(RecvError::Closed) => break,
-            };
-            let silent = matches!(event, Event::TasksChanged | Event::PeersChanged);
-            if !silent {
-                let line = LogLine {
-                    time: std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map(|d| d.as_millis() as u64)
-                        .unwrap_or(0),
-                    message: event.to_string(),
-                    error: matches!(event, Event::Error { .. }),
-                };
-                if let Ok(mut log) = log.lock() {
-                    if log.len() == LOG_LINES {
-                        log.pop_front();
-                    }
-                    log.push_back(line.clone());
-                }
-                let _ = app.emit(LOG_EVENT, line);
-            }
-            let _ = app.emit(CORE_EVENT, event);
-        }
-    });
-}
-
-fn default_name() -> String {
-    if cfg!(target_os = "android") {
-        return "Android device".into();
-    }
-    std::fs::read_to_string("/etc/hostname")
-        .ok()
-        .or_else(|| std::env::var("COMPUTERNAME").ok())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "Desktop".into())
-}
-
-fn add_log(log: &Mutex<VecDeque<LogLine>>, message: String, error: bool) {
-    if let Ok(mut log) = log.lock() {
-        // Time 0: written during startup.
-        log.push_back(LogLine {
-            time: 0,
-            message,
-            error,
-        });
-    }
-}
-
-/// Open the data directory and start forwarding its events.
-fn open_device(
-    app: &AppHandle,
-    log: Arc<Mutex<VecDeque<LogLine>>>,
-) -> Result<Arc<Device>, AppError> {
-    let open = || -> anyhow::Result<Arc<Device>> {
-        // The environment variables allow a second instance on one machine.
-        let data_dir = match std::env::var_os("SCHOOLAPP_DATA_DIR") {
-            Some(dir) => PathBuf::from(dir),
-            None => app.path().app_data_dir()?,
-        };
-        let device = Arc::new(Device::open_with(
-            &data_dir,
-            &default_name(),
-            secrets::os_store(),
-        )?);
-        if let Some(port) = std::env::var("SCHOOLAPP_PORT")
-            .ok()
-            .and_then(|p| p.parse().ok())
-        {
-            device.update_settings(|s| s.port = port)?;
-        }
-        Ok(device)
-    };
-    match open() {
-        Ok(device) => {
-            forward_events(app.clone(), &device, log.clone());
-            let keys = format!(
-                "private key: {}; data key: {}",
-                device.key_location(),
-                device.data_key_location()
-            );
-            add_log(&log, keys, false);
-            Ok(device)
-        }
-        Err(e) => {
-            add_log(&log, format!("cannot open the data: {e:#}"), true);
-            Err(e.into())
-        }
-    }
-}
-
-async fn start(device: Arc<Device>, log: &Mutex<VecDeque<LogLine>>) -> Arc<Running> {
-    let node = Node::start(device.clone(), NodeOptions::default())
-        .await
-        .map_err(|e| AppError::new(ErrorCode::NetworkUnavailable, format!("{e:#}")));
-    if let Err(e) = &node {
-        add_log(log, format!("networking disabled: {e}"), true);
-    }
-    Arc::new(Running { device, node })
-}
-
 /// Never fails: the UI has to load to say what is wrong.
 fn setup(app: &mut tauri::App) {
-    let log: Arc<Mutex<VecDeque<LogLine>>> = Default::default();
-    let running = open_device(app.handle(), log.clone())
-        .map(|device| async_runtime::block_on(start(device, &log)));
-    #[cfg(target_os = "android")]
-    if let Ok(running) = &running {
-        background::watch(running.clone());
-        reminders::start(running.device.clone(), log.clone());
-    }
+    HOST.show_in(app.handle().clone());
+    let running = async_runtime::block_on(start_core(app.handle()));
     app.manage(AppState {
         running: RwLock::new(running),
         retrying: Default::default(),
-        log,
+        log: HOST.log.clone(),
     });
 }
 
