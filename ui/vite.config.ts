@@ -9,6 +9,8 @@ export default defineConfig({
   plugins: [svelte(), svelteTesting()],
   test: { environment: "jsdom" },
   clearScreen: false,
+  // scripts/pc-dev.sh runs a second server, which must not share the first's cache.
+  cacheDir: process.env.HOMEROOM_VITE_CACHE || "node_modules/.vite",
   server: {
     port: 1420,
     strictPort: true,

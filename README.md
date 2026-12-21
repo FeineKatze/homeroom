@@ -144,6 +144,9 @@ npm run tauri dev              # run with hot reload
 npm run tauri build -- --no-bundle   # target/release/homeroom
 ```
 
+`scripts/pc-dev.sh` does the same and can run beside `scripts/android-dev.sh`, so
+that a change shows on the computer and the phone at once.
+
 A second app instance on the same machine:
 `SCHOOLAPP_DATA_DIR=/tmp/ss-app2 SCHOOLAPP_PORT=47700 target/release/homeroom`
 

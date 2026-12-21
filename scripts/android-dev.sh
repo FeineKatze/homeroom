@@ -51,4 +51,6 @@ fi
 
 (cd app && { [ -d node_modules ] || npm ci; }) || exit
 (cd ui && { [ -d node_modules ] || npm ci; }) || exit
-cd app && exec npm run tauri android dev -- --host
+# --bypass-lock: scripts/pc-dev.sh may have a dev server of its own running.
+config='{"build":{"beforeDevCommand":"npm --prefix ../ui run dev -- --bypass-lock"}}'
+cd app && exec npm run tauri android dev -- --host --config "$config"
