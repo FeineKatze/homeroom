@@ -568,6 +568,9 @@
     gap: var(--space-1);
   }
   .phone header button {
+    display: flex;
+    justify-content: center;
+    align-items: center;
     flex: none;
     min-width: 2.75rem;
     min-height: 2.75rem;

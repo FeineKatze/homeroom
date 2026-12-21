@@ -90,52 +90,55 @@
 <div class="sheet" class:phone={layout.phone} role="dialog" aria-label={t.title}>
   <h2>{t.title}</h2>
 
-  {#if done}
-    <p role="status">{t.done(done.added)}</p>
-  {:else if preview}
-    <p role="status">
-      {t.counts(count, past, known, preview.skipped.length)}
-    </p>
-    <ul>
-      {#each preview.entries.slice(0, SHOWN) as e, i (i)}
-        <li class:left={!added(e)}>
-          <strong>{e.title}</strong>
-          <span class="muted">
-            {[e.start ? formatWhen(e.start) + (e.end ? ` – ${formatWhen(e.end)}` : "") : "", ...tags(e)]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        </li>
-      {/each}
-    </ul>
-    {#if preview.entries.length > SHOWN}
-      <p class="muted">{t.more(preview.entries.length - SHOWN)}</p>
-    {/if}
-    {#if preview.skipped.length}
-      <h3>{t.skipped}</h3>
+  <!-- Only this scrolls: the title and the buttons stay put. -->
+  <div class="body">
+    {#if done}
+      <p role="status">{t.done(done.added)}</p>
+    {:else if preview}
+      <p role="status">
+        {t.counts(count, past, known, preview.skipped.length)}
+      </p>
       <ul>
-        {#each preview.skipped.slice(0, SHOWN) as s, i (i)}
-          <li>
-            <strong>{s.title || t.untitled}</strong>
-            <span class="muted">{t.reasons[s.reason.code]}{"value" in s.reason ? `: ${s.reason.value}` : ""}</span>
+        {#each preview.entries.slice(0, SHOWN) as e, i (i)}
+          <li class:left={!added(e)}>
+            <strong>{e.title}</strong>
+            <span class="muted">
+              {[e.start ? formatWhen(e.start) + (e.end ? ` – ${formatWhen(e.end)}` : "") : "", ...tags(e)]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
           </li>
         {/each}
       </ul>
+      {#if preview.entries.length > SHOWN}
+        <p class="muted">{t.more(preview.entries.length - SHOWN)}</p>
+      {/if}
+      {#if preview.skipped.length}
+        <h3>{t.skipped}</h3>
+        <ul>
+          {#each preview.skipped.slice(0, SHOWN) as s, i (i)}
+            <li>
+              <strong>{s.title || t.untitled}</strong>
+              <span class="muted">{t.reasons[s.reason.code]}{"value" in s.reason ? `: ${s.reason.value}` : ""}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      <div class="options">
+        <ColorPicker {color} {preset} align="left" onpick={pick} />
+        <label><input type="checkbox" bind:checked={includePast} /> {t.includePast}</label>
+        <label><input type="checkbox" bind:checked={standardReminders} /> {t.standardReminders}</label>
+        <p class="muted">{t.remindersHint}</p>
+      </div>
+    {:else}
+      <form id="calendar-source" onsubmit={read}>
+        <label for="calendar-text">{t.source}</label>
+        <textarea id="calendar-text" rows="5" bind:value={source} bind:this={box} placeholder={t.placeholder}></textarea>
+      </form>
     {/if}
-    <div class="options">
-      <ColorPicker {color} {preset} align="left" onpick={pick} />
-      <label><input type="checkbox" bind:checked={includePast} /> {t.includePast}</label>
-      <label><input type="checkbox" bind:checked={standardReminders} /> {t.standardReminders}</label>
-      <p class="muted">{t.remindersHint}</p>
-    </div>
-  {:else}
-    <form id="calendar-source" onsubmit={read}>
-      <label for="calendar-text">{t.source}</label>
-      <textarea id="calendar-text" rows="5" bind:value={source} bind:this={box} placeholder={t.placeholder}></textarea>
-    </form>
-  {/if}
 
-  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+    {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  </div>
 
   <div class="buttons">
     {#if done}
@@ -169,7 +172,6 @@
     gap: var(--space-3);
     width: min(30rem, 90vw);
     max-height: 85dvh;
-    overflow-y: auto;
     padding: var(--space-4);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-2);
@@ -185,6 +187,17 @@
     padding-bottom: calc(var(--space-4) + var(--safe-bottom));
     border: 0;
     border-radius: 0;
+  }
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-height: 0;
+    overflow-y: auto;
+  }
+  /* Scrolled, not squeezed. */
+  .body > * {
+    flex-shrink: 0;
   }
   h2,
   h3,
@@ -225,15 +238,10 @@
   .left {
     opacity: 0.5;
   }
-  /* Always at hand, however long the list is. */
   .buttons {
-    position: sticky;
-    bottom: calc(-1 * var(--space-4));
     display: flex;
     gap: var(--space-2);
     margin-top: auto;
-    padding-block: var(--space-2);
-    background: var(--color-surface);
   }
   .buttons button {
     flex: 1;
