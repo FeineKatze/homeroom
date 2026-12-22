@@ -14,6 +14,7 @@ vi.mock("./platform/back", () => ({ onBack: vi.fn(() => () => {}) }));
 
 import { api } from "./api";
 import { controls } from "./api/mock";
+import { app } from "./state.svelte";
 import App from "./App.svelte";
 import { showDate } from "./format";
 import * as notifier from "./platform/notify";
@@ -1723,10 +1724,13 @@ test("an imported calendar is grouped and can be deleted", async () => {
   await preview();
   await fireEvent.click(dialog.getByRole("button", { name: "Recolor 2" }));
   await dialog.findByText("0 entries imported. 2 moved to the group's color.");
+  // The preset made for it is there at once, for the color choices to show.
+  expect(app.presets.map((p) => p.name)).toContain("School holidays");
   await fireEvent.click(dialog.getByRole("button", { name: "Close" }));
 
   dialog = await open();
   await fireEvent.click(await dialog.findByRole("button", { name: "Delete School holidays" }));
   await fireEvent.click(dialog.getByRole("button", { name: "Delete for good" }));
   await waitFor(() => expect(dialog.queryByText("Imported calendars")).toBeNull());
+  expect(app.presets.map((p) => p.name)).not.toContain("School holidays");
 });

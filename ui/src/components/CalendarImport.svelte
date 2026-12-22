@@ -52,9 +52,10 @@
     }
   }
 
+  // These reload everything: a group makes or removes a color preset too.
   async function remove(id: string) {
     busy = true;
-    problem = (await attempt((c) => c.deleteImport(id), "items")) ?? "";
+    problem = (await attempt((c) => c.deleteImport(id))) ?? "";
     deleting = "";
     await list();
     busy = false;
@@ -63,7 +64,7 @@
   async function undo() {
     busy = true;
     const ids = done!.ids;
-    problem = (await attempt((c) => c.undoImport(ids), "items")) ?? "";
+    problem = (await attempt((c) => c.undoImport(ids))) ?? "";
     undone = !problem;
     busy = false;
   }
@@ -93,7 +94,7 @@
       group,
     };
     let result: Imported | undefined;
-    problem = (await attempt(async (c) => (result = await c.importCalendar(text, options)), "items")) ?? "";
+    problem = (await attempt(async (c) => (result = await c.importCalendar(text, options)))) ?? "";
     done = result;
     busy = false;
   }

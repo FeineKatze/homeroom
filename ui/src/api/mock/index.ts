@@ -28,7 +28,7 @@ interface State {
   notifyOnStart: boolean;
   /** Imported entries by their `UID`, and the calendars they came from. */
   imported: Map<string, { record: string; group: string }>;
-  imports: { id: string; name: string; preset: string | null }[];
+  imports: { id: string; name: string; preset: string | null; made?: boolean }[];
   trash: { kind: "task" | "event"; record: data.Task | data.CalendarEvent; deleted_at: number }[];
   tasks: data.Task[];
   events: data.CalendarEvent[];
@@ -124,7 +124,12 @@ const changed = () => emit({ type: "tasks_changed" });
 function removeImported(ids: string[]) {
   state.events = state.events.filter((e) => !ids.includes(e.id));
   for (const [uid, r] of state.imported) if (ids.includes(r.record)) state.imported.delete(uid);
-  state.imports = state.imports.filter((g) => [...state.imported.values()].some((r) => r.group === g.id));
+  const left = (g: { id: string }) => [...state.imported.values()].some((r) => r.group === g.id);
+  // With the preset made for it, if nothing else follows that.
+  const used = (preset: string) => [...state.tasks, ...state.events].some((r) => r.preset === preset);
+  const gone = state.imports.filter((g) => !left(g) && g.made && !used(g.preset!)).map((g) => g.preset);
+  state.presets = state.presets.filter((p) => !gone.includes(p.id));
+  state.imports = state.imports.filter(left);
   changed();
   return null;
 }
@@ -690,6 +695,7 @@ const handlers = {
     const found = readCalendar(text);
     const name = calendarName(text);
     let group = state.imports.find((g) => g.name === name);
+    let made = "";
     if (options.group) {
       // A preset picked for a group only lends it its color.
       const picked = state.presets.find((p) => p.id === options.preset)?.color ?? options.color;
@@ -697,10 +703,12 @@ const handlers = {
       const id = own?.id ?? data.newId();
       if (!own) state.presets.push({ id, name, color: hexColor(picked || data.DEFAULT_COLOR), created_at: Date.now() });
       else if (picked) own.color = hexColor(picked);
+      if (!own) made = id;
       paint = details(null, id, null);
     }
     group ??= { id: data.newId(), name, preset: null };
     if (options.group) group.preset = paint.preset ?? null;
+    if (made) group.made = true;
     for (const entry of found) {
       const before = state.imported.get(entry.uid);
       if (before) {
