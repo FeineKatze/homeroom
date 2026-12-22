@@ -14,9 +14,9 @@ mod reminders;
 mod tray;
 
 use schoolsync_core::{
-    AppError, CalendarPreview, Change, ColorPreset, DiscoveryMode, ErrorCode, ImportOptions,
-    Imported, Item, ItemPage, NewEvent, NewTask, Node, Note, NoteInfo, PageRequest, PeerStatus,
-    RevokedDevice, SavedNote, StoredItem, TaskStatus, Trashed, When,
+    AppError, CalendarPreview, Change, ColorPreset, DiscoveryMode, ErrorCode, ImportGroup,
+    ImportOptions, Imported, Item, ItemPage, NewEvent, NewTask, Node, Note, NoteInfo, PageRequest,
+    PeerStatus, RevokedDevice, SavedNote, StoredItem, TaskStatus, Trashed, When,
     untis::{Identity, UntisConfig, UntisOffer, UntisWeek, WeekTable},
 };
 use serde::Serialize;
@@ -51,6 +51,9 @@ macro_rules! commands {
             set_notify_on_start,
             preview_calendar,
             import_calendar,
+            list_imports,
+            delete_import,
+            undo_import,
             get_trash_days,
             set_trash_days,
             list_presets,
@@ -865,6 +868,26 @@ async fn import_calendar(
 ) -> Result<Imported, AppError> {
     let device = state.running()?.device.clone();
     blocking(move || device.import_calendar(&text, &options)).await
+}
+
+/// The calendars something was imported from.
+#[tauri::command]
+fn list_imports(state: State<'_, AppState>) -> Result<Vec<ImportGroup>, AppError> {
+    Ok(state.running()?.device.imports())
+}
+
+/// Remove everything imported from one calendar, for good.
+#[tauri::command]
+async fn delete_import(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    let device = state.running()?.device.clone();
+    blocking(move || device.delete_import(&id)).await
+}
+
+/// Remove what one import added, given the `ids` it returned.
+#[tauri::command]
+async fn undo_import(state: State<'_, AppState>, ids: Vec<String>) -> Result<(), AppError> {
+    let device = state.running()?.device.clone();
+    blocking(move || device.undo_import(&ids)).await
 }
 
 /// Add a color preset for each of one's own WebUntis subjects that has none yet.

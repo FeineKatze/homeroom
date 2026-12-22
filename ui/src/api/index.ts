@@ -48,6 +48,7 @@ export type {
   PreviewEntry_Serialize as PreviewEntry,
   ImportOptions_Deserialize as ImportOptions,
   Imported,
+  ImportGroup,
   Reason,
   Skipped,
   WeekTable_Serialize as WeekTable,

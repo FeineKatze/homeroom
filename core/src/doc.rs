@@ -53,7 +53,8 @@ const SCHEMA_KEY: &str = "schema_version";
 /// * 10: reminders of tasks, and reminders at a time of day.
 /// * 11: "Recently deleted" for tasks and events.
 /// * 12: the `UID` of what was imported from a calendar file.
-pub const SCHEMA_VERSION: u32 = 12;
+/// * 13: import groups.
+pub const SCHEMA_VERSION: u32 = 13;
 
 /// What a task or event without a color of its own reads as: a neutral gray.
 pub const DEFAULT_COLOR: &str = "#808080";
@@ -177,7 +178,7 @@ mod note;
 mod preset;
 mod repeat;
 mod trash;
-pub use import::{ImportOptions, Imported};
+pub use import::{GroupPlan, ImportGroup, ImportOptions, Imported};
 pub use note::{Note, NoteInfo, SavedNote};
 pub use preset::ColorPreset;
 pub use trash::Trashed;

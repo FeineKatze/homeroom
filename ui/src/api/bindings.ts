@@ -41,6 +41,12 @@ export const commands = {
 	previewCalendar: (source: string, options?: InvokeOptions) => __TAURI_INVOKE<CalendarPreview_Serialize>("preview_calendar", { source }, options),
 	/** Add the calendar of a preview, given its `text`. */
 	importCalendar: (text: string, options: ImportOptions_Deserialize, _options?: InvokeOptions) => __TAURI_INVOKE<Imported>("import_calendar", { text, options }, _options),
+	/** The calendars something was imported from. */
+	listImports: (options?: InvokeOptions) => __TAURI_INVOKE<ImportGroup[]>("list_imports", undefined, options),
+	/** Remove everything imported from one calendar, for good. */
+	deleteImport: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_import", { id }, options),
+	/** Remove what one import added, given the `ids` it returned. */
+	undoImport: (ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("undo_import", { ids }, options),
 	getTrashDays: (options?: InvokeOptions) => __TAURI_INVOKE<number>("get_trash_days", undefined, options),
 	setTrashDays: (days: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_trash_days", { days }, options),
 	listPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ColorPreset_Serialize[]>("list_presets", undefined, options),
@@ -202,6 +208,12 @@ export type CalendarPreview = CalendarPreview_Serialize | CalendarPreview_Deseri
 export type CalendarPreview_Deserialize = {
 	/**  The calendar, to be handed back for the import: a link is not asked twice. */
 	text: string,
+	/**  What the calendar calls itself, which names its group. */
+	name: string,
+	/**  The color of the group, if it was imported before and has one. */
+	group_color?: string | null,
+	/**  Imported before and not under the group's color yet. */
+	ungrouped: number,
 	/**  Earliest first. */
 	entries: PreviewEntry_Deserialize[],
 	skipped: Skipped[],
@@ -211,6 +223,12 @@ export type CalendarPreview_Deserialize = {
 export type CalendarPreview_Serialize = {
 	/**  The calendar, to be handed back for the import: a link is not asked twice. */
 	text: string,
+	/**  What the calendar calls itself, which names its group. */
+	name: string,
+	/**  The color of the group, if it was imported before and has one. */
+	group_color: string | null,
+	/**  Imported before and not under the group's color yet. */
+	ungrouped: number,
 	/**  Earliest first. */
 	entries: PreviewEntry_Serialize[],
 	skipped: Skipped[],
@@ -329,6 +347,14 @@ export type Identity_Serialize = {
 	class_id: number,
 };
 
+/**  What was imported from one calendar. */
+export type ImportGroup = {
+	id: string,
+	name: string,
+	/**  Tasks and events still here, without the recently deleted. */
+	count: number,
+};
+
 /**  How to add what a file holds. */
 export type ImportOptions = ImportOptions_Serialize | ImportOptions_Deserialize;
 
@@ -345,6 +371,12 @@ export type ImportOptions_Deserialize = {
 	 *  do not remind.
 	 */
 	standard_reminders: boolean,
+	/**
+	 *  Put everything from this calendar under one color preset, named after
+	 *  it, so that its color can be changed at once. Also what was imported
+	 *  from it before.
+	 */
+	group?: boolean,
 };
 
 /**  How to add what a file holds. */
@@ -360,14 +392,24 @@ export type ImportOptions_Serialize = {
 	 *  do not remind.
 	 */
 	standard_reminders: boolean,
+	/**
+	 *  Put everything from this calendar under one color preset, named after
+	 *  it, so that its color can be changed at once. Also what was imported
+	 *  from it before.
+	 */
+	group: boolean,
 };
 
 export type Imported = {
 	added: number,
-	/**  Left alone because they are here already, or in "Recently deleted". */
+	/**  Not added because they are here already, or in "Recently deleted". */
 	known: number,
 	/**  Left out because they are over. */
 	past: number,
+	/**  Of the known ones, those moved to the group's color. */
+	recolored: number,
+	/**  The ids of what was added, for undoing it. */
+	ids: string[],
 };
 
 /**  One line of the agenda: a one-off record, or one occurrence of a series. */

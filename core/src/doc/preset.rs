@@ -15,7 +15,7 @@ use super::{
 };
 use crate::error::{ErrorCode, fail};
 
-const PRESET_PREFIX: &str = "preset:";
+pub(super) const PRESET_PREFIX: &str = "preset:";
 
 /// A color to pick again, for example one per school subject.
 #[cfg_attr(feature = "specta", derive(specta::Type))]

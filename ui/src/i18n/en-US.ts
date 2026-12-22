@@ -337,7 +337,23 @@ export const enUS = {
     back: "Back",
     close: "Close",
     add: (count: number) => `Import ${count}`,
-    done: (count: number) => (count === 1 ? "1 entry imported." : `${count} entries imported.`),
+    recolor: (count: number) => `Recolor ${count}`,
+    done: (added: number, recolored: number) =>
+      [
+        added === 1 ? "1 entry imported." : `${added} entries imported.`,
+        recolored ? `${recolored} moved to the group's color.` : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    undo: "Undo",
+    undone: "Import undone.",
+    group: (name: string) => `Group under one color (“${name}”)`,
+    imported: "Imported calendars",
+    entries: (count: number) => (count === 1 ? "1 entry" : `${count} entries`),
+    delete: "Delete",
+    deleteNamed: (name: string) => `Delete ${name}`,
+    deleteWarning: "Deletes all its entries for good, with your changes to them.",
+    deleteForGood: "Delete for good",
     counts: (add: number, past: number, known: number, skipped: number) =>
       [`${add} to import`, past && `${past} past`, known && `${known} already imported`, skipped && `${skipped} skipped`]
         .filter(Boolean)

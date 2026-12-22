@@ -18,6 +18,12 @@ function sample(): Found[] {
   return [entry("Autumn holidays", -40), entry("Sports day", 9), entry("Winter holidays", 30)];
 }
 
+/** What the calendar calls itself. */
+export function calendarName(source: string): string {
+  const named = /^X-WR-CALNAME:(.*?)\r?$/m.exec(source)?.[1];
+  return named || (source.startsWith("BEGIN:") ? "Imported calendar" : "School holidays");
+}
+
 export function readCalendar(source: string): Found[] {
   if (/^(https|webcals?):\/\/\S+$/i.test(source.trim())) return sample();
   if (!source.trim().startsWith("BEGIN:VCALENDAR")) throw appError("not_a_calendar", "this is not a calendar (.ics)");

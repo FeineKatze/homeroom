@@ -13,6 +13,7 @@ use serde::Serialize;
 
 use crate::{
     Kind,
+    doc::GroupPlan,
     error::{ErrorCode, fail},
     recur,
     time::{When, check_rrule},
@@ -55,6 +56,12 @@ fn link(source: &str) -> Result<Option<String>> {
 pub struct CalendarPreview {
     /// The calendar, to be handed back for the import: a link is not asked twice.
     pub text: String,
+    /// What the calendar calls itself, which names its group.
+    pub name: String,
+    /// The color of the group, if it was imported before and has one.
+    pub group_color: Option<String>,
+    /// Imported before and not under the group's color yet.
+    pub ungrouped: u32,
     /// Earliest first.
     pub entries: Vec<PreviewEntry>,
     pub skipped: Vec<Skipped>,
@@ -76,7 +83,12 @@ pub struct PreviewEntry {
 }
 
 impl CalendarPreview {
-    pub(crate) fn new(text: String, found: Preview, known: &BTreeSet<String>) -> Self {
+    pub(crate) fn new(
+        text: String,
+        found: Preview,
+        known: &BTreeSet<String>,
+        group: GroupPlan,
+    ) -> Self {
         let mut entries: Vec<PreviewEntry> = found
             .entries
             .into_iter()
@@ -94,6 +106,9 @@ impl CalendarPreview {
         entries.sort_by_key(|e| e.start.as_ref().map(|s| s.utc_ms));
         Self {
             text,
+            name: found.name,
+            group_color: group.color,
+            ungrouped: group.ungrouped,
             entries,
             skipped: found.skipped,
         }
@@ -103,6 +118,8 @@ impl CalendarPreview {
 /// What a file would add.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Preview {
+    /// What the calendar calls itself.
+    pub name: String,
     pub entries: Vec<Entry>,
     pub skipped: Vec<Skipped>,
 }
@@ -225,7 +242,17 @@ pub fn read(text: &str, device_zone: &str, now: Timestamp) -> Result<Preview> {
         }
     }
 
-    let mut preview = Preview::default();
+    let name = calendar
+        .properties
+        .iter()
+        .find(|p| p.name == "X-WR-CALNAME")
+        .map(|p| p.val.clone().unescape_text().as_str().trim().to_string())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "Imported calendar".into());
+    let mut preview = Preview {
+        name,
+        ..Default::default()
+    };
     let mut seen = BTreeSet::new();
     for (kind, component) in series {
         let entry = entry(kind, component, &zones, today, now);

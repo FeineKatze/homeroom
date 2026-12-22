@@ -4,7 +4,8 @@ Part of the [roadmap](../roadmap.md). Research notes and steps, written 2026-12-
 Reading a file (`core/src/ics.rs`) and saving it (`core/src/doc/import.rs`, data format
 12, `school-cli import`) are built, and so are the commands `preview_calendar` and
 `import_calendar` with downloading from a link, and the screen ("Import" in the
-calendar) (2026-12-22). Next: trying real calendars.
+calendar) (2026-12-22). Import groups (data format 13): one color preset for a calendar,
+deleting a whole import, undo. Next: trying real calendars.
 What the backend's events and tasks can hold is in [../ui-api.md](../ui-api.md)
 (`add_event`, `add_task`, `skip_occurrence`, `edit_occurrence`).
 

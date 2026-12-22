@@ -220,6 +220,11 @@ what would be added with the rest faded, the skipped entries with reasons, one c
 "Include past events" and "Standard reminders", and **Import N**. Tapping beside it does
 not close it, so that pasted text is not lost.
 
+In that dialog "Group under one color" is ticked by default: the entries follow a preset
+named after the calendar, edited where the other colors are. Its first page lists
+"Imported calendars", each with **Delete** (asks again: it is for good), and the result of
+an import offers **Undo**.
+
 ## Timetable: what is over
 
 On today's column a line marks the current time and what is above it is faded; days

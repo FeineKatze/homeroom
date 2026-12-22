@@ -3,7 +3,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import { api, toAppError, type CalendarPreview, type Imported, type PreviewEntry } from "../api";
+  import { api, toAppError, type CalendarPreview, type Imported, type ImportGroup, type PreviewEntry } from "../api";
   import { formatWhen } from "../format";
   import { i18n } from "../i18n/index.svelte";
   import { layout } from "../layout.svelte";
@@ -29,11 +29,44 @@
   let preset = $state<string | null>(null);
   let includePast = $state(false);
   let standardReminders = $state(false);
+  let group = $state(true);
+  /** The calendars imported before, and the one about to be deleted. */
+  let groups = $state<ImportGroup[]>([]);
+  let deleting = $state("");
+  let undone = $state(false);
 
   const added = (e: PreviewEntry) => !e.known && (includePast || !e.past);
   const count = $derived(preview?.entries.filter(added).length ?? 0);
   const known = $derived(preview?.entries.filter((e) => e.known).length ?? 0);
   const past = $derived(preview?.entries.filter((e) => e.past && !e.known).length ?? 0);
+
+  /** With nothing new, there may still be colors to bring into line. */
+  const recolor = $derived(!count && group ? (preview?.ungrouped ?? 0) : 0);
+  const shownColor = $derived(preset || color !== NO_COLOR ? color : ((group && preview?.group_color) || NO_COLOR));
+
+  async function list() {
+    try {
+      groups = await api.commands.listImports();
+    } catch (e) {
+      problem = toAppError(e).message;
+    }
+  }
+
+  async function remove(id: string) {
+    busy = true;
+    problem = (await attempt((c) => c.deleteImport(id), "items")) ?? "";
+    deleting = "";
+    await list();
+    busy = false;
+  }
+
+  async function undo() {
+    busy = true;
+    const ids = done!.ids;
+    problem = (await attempt((c) => c.undoImport(ids), "items")) ?? "";
+    undone = !problem;
+    busy = false;
+  }
 
   async function read(event: SubmitEvent) {
     event.preventDefault();
@@ -57,6 +90,7 @@
       preset,
       include_past: includePast,
       standard_reminders: standardReminders,
+      group,
     };
     let result: Imported | undefined;
     problem = (await attempt(async (c) => (result = await c.importCalendar(text, options)), "items")) ?? "";
@@ -80,6 +114,7 @@
   let box = $state<HTMLTextAreaElement>();
   onMount(() => {
     box?.focus();
+    void list();
     return onBack(onclose);
   });
 </script>
@@ -93,7 +128,7 @@
   <!-- Only this scrolls: the title and the buttons stay put. -->
   <div class="body">
     {#if done}
-      <p role="status">{t.done(done.added)}</p>
+      <p role="status">{undone ? t.undone : t.done(done.added, done.recolored)}</p>
     {:else if preview}
       <p role="status">
         {t.counts(count, past, known, preview.skipped.length)}
@@ -125,7 +160,8 @@
         </ul>
       {/if}
       <div class="options">
-        <ColorPicker {color} {preset} align="left" onpick={pick} />
+        <ColorPicker color={shownColor} {preset} align="left" onpick={pick} />
+        <label><input type="checkbox" bind:checked={group} /> {t.group(preview.name)}</label>
         <label><input type="checkbox" bind:checked={includePast} /> {t.includePast}</label>
         <label><input type="checkbox" bind:checked={standardReminders} /> {t.standardReminders}</label>
         <p class="muted">{t.remindersHint}</p>
@@ -135,6 +171,25 @@
         <label for="calendar-text">{t.source}</label>
         <textarea id="calendar-text" rows="5" bind:value={source} bind:this={box} placeholder={t.placeholder}></textarea>
       </form>
+      {#if groups.length}
+        <h3>{t.imported}</h3>
+        <ul>
+          {#each groups as g (g.id)}
+            <li class="group">
+              <span><strong>{g.name}</strong> <span class="muted">{t.entries(g.count)}</span></span>
+              {#if deleting === g.id}
+                <span class="muted">{t.deleteWarning}</span>
+                <span class="confirm">
+                  <button onclick={() => (deleting = "")} disabled={busy}>{i18n.t.common.cancel}</button>
+                  <button onclick={() => remove(g.id)} disabled={busy}>{t.deleteForGood}</button>
+                </span>
+              {:else}
+                <button aria-label={t.deleteNamed(g.name)} onclick={() => (deleting = g.id)}>{t.delete}</button>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
     {/if}
 
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -142,10 +197,13 @@
 
   <div class="buttons">
     {#if done}
+      {#if done.ids.length && !undone}
+        <button onclick={undo} disabled={busy}>{t.undo}</button>
+      {/if}
       <button onclick={onclose}>{t.close}</button>
     {:else if preview}
       <button onclick={() => ((preview = undefined), (problem = ""))} disabled={busy}>{t.back}</button>
-      <button onclick={add} disabled={busy || !count}>{t.add(count)}</button>
+      <button onclick={add} disabled={busy || !(count || recolor)}>{recolor ? t.recolor(recolor) : t.add(count)}</button>
     {:else}
       <button onclick={onclose}>{i18n.t.common.cancel}</button>
       <button form="calendar-source" disabled={busy || !source.trim()}>{busy ? t.reading : t.preview}</button>
@@ -233,6 +291,14 @@
     padding: var(--space-1) 0;
     border-bottom: 1px solid var(--color-border);
     overflow-wrap: anywhere;
+  }
+  .group {
+    gap: var(--space-1);
+    align-items: flex-start;
+  }
+  .confirm {
+    display: flex;
+    gap: var(--space-2);
   }
   /* Will not be imported. */
   .left {

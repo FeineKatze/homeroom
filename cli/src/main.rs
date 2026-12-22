@@ -168,6 +168,9 @@ enum Command {
         /// Remind of entries without an alarm at the standard time.
         #[arg(long)]
         standard_reminders: bool,
+        /// Put them under one color preset, named after the calendar.
+        #[arg(long)]
+        group: bool,
     },
     /// List tasks and events.
     List,
@@ -394,6 +397,7 @@ async fn main() -> Result<()> {
             preset,
             include_past,
             standard_reminders,
+            group,
         } => {
             let text = std::fs::read_to_string(&file)
                 .with_context(|| format!("cannot read {}", file.display()))?;
@@ -420,8 +424,9 @@ async fn main() -> Result<()> {
                     preset,
                     include_past,
                     standard_reminders,
+                    group,
                 };
-                let done = device.import(&found.entries, &options)?;
+                let done = device.import(&found.name, &found.entries, &options)?;
                 println!(
                     "Added {}, already here {}, over {}.",
                     done.added, done.known, done.past

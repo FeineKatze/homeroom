@@ -352,6 +352,19 @@ again never overwrites; deleted ones count as known until removed for good.
 
 Errors: `not_a_calendar`, `calendar_unavailable`, `invalid_input` (too large).
 
+**Groups.** What comes from one calendar belongs to a group, named by the calendar
+(`preview.name`). With `options.group` the group follows one color preset of that name
+(made if missing, in `options.color`), and entries imported earlier move to it too:
+`preview.ungrouped` says how many, `group_color` the color the group has.
+The result's `recolored` counts them and `ids` lists what was added.
+
+- `list_imports() → ImportGroup[]` (`id`, `name`, `count`).
+- `delete_import({ id })`: removes the group's tasks and events **for good**, not to
+  "Recently deleted", so that the file can be imported again.
+- `undo_import({ ids })`: the same for what one import added. Colors it changed stay.
+
+A group left empty is removed, with the preset the import made if nothing else follows it.
+
 #### `get_notify_on_start() → boolean`, `set_notify_on_start(on) → null`
 
 Whether the forms tick "Also notify when it starts" for new items. Kept with the data, so

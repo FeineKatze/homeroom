@@ -14,8 +14,8 @@ use crate::{
     Event, PairingEnd,
     discovery::DiscoveryMode,
     doc::{
-        CalendarEvent, ColorPreset, ImportOptions, Imported, NewEvent, NewTask, Note, NoteInfo,
-        SavedNote, StoredItem, Task, TaskDoc, Trashed,
+        CalendarEvent, ColorPreset, ImportGroup, ImportOptions, Imported, NewEvent, NewTask, Note,
+        NoteInfo, SavedNote, StoredItem, Task, TaskDoc, Trashed,
     },
     edit::Change,
     error::{ErrorCode, code_of, coded, fail, recode},
@@ -269,17 +269,43 @@ impl Device {
     pub fn preview_calendar(&self, source: &str) -> Result<CalendarPreview> {
         let text = ics::load(source)?;
         let found = ics::read_here(&text)?;
-        Ok(CalendarPreview::new(text, found, &self.imported_uids()))
+        let (known, group) = {
+            let state = self.doc();
+            (
+                state.doc.imported_uids(),
+                state.doc.group_plan(&found.name, &found.entries),
+            )
+        };
+        Ok(CalendarPreview::new(text, found, &known, group))
     }
 
     /// Add the calendar a preview was made of.
     pub fn import_calendar(&self, text: &str, options: &ImportOptions) -> Result<Imported> {
-        self.import(&ics::read_here(text)?.entries, options)
+        let found = ics::read_here(text)?;
+        self.import(&found.name, &found.entries, options)
     }
 
     /// Add what was read from a calendar file.
-    pub fn import(&self, entries: &[Entry], options: &ImportOptions) -> Result<Imported> {
-        self.edit(|doc| doc.import(entries, options))
+    pub fn import(
+        &self,
+        name: &str,
+        entries: &[Entry],
+        options: &ImportOptions,
+    ) -> Result<Imported> {
+        self.edit(|doc| doc.import(name, entries, options))
+    }
+
+    /// See [`TaskDoc::imports`].
+    pub fn imports(&self) -> Vec<ImportGroup> {
+        self.doc().doc.imports()
+    }
+
+    pub fn delete_import(&self, group: &str) -> Result<()> {
+        self.edit(|doc| doc.delete_import(group))
+    }
+
+    pub fn undo_import(&self, ids: &[String]) -> Result<()> {
+        self.edit(|doc| doc.remove_imported(ids))
     }
 
     pub fn delete_event(&self, id: &str) -> Result<()> {

@@ -8,7 +8,7 @@ import type { ColorPreset,
   NoteInfo,
   Trashed, AppError, UntisOffer, ErrorCode, DiscoveryMode, Item, ItemPage, LogLine, PairingEnd, PeerStatus, RevokedDevice, Snapshot, StartupStatus, StoredItem, TaskStatus, UntisConfig, WeekTable, When } from "..";
 import * as data from "./data";
-import { readCalendar } from "./calendarImport";
+import { calendarName, readCalendar } from "./calendarImport";
 import { mondayOf, week as untisWeek } from "./untis";
 import { addDays, appError, dateKey, occurrenceDays, parseWhen, when } from "./time";
 
@@ -26,7 +26,9 @@ interface State {
   notes: data.Note[];
   trashDays: number;
   notifyOnStart: boolean;
-  imported: Set<string>;
+  /** Imported entries by their `UID`, and the calendars they came from. */
+  imported: Map<string, { record: string; group: string }>;
+  imports: { id: string; name: string; preset: string | null }[];
   trash: { kind: "task" | "event"; record: data.Task | data.CalendarEvent; deleted_at: number }[];
   tasks: data.Task[];
   events: data.CalendarEvent[];
@@ -117,6 +119,15 @@ function endPairing(reason: PairingEnd) {
 }
 
 const changed = () => emit({ type: "tasks_changed" });
+
+/** Imported entries go for good, and a calendar with nothing left with them. */
+function removeImported(ids: string[]) {
+  state.events = state.events.filter((e) => !ids.includes(e.id));
+  for (const [uid, r] of state.imported) if (ids.includes(r.record)) state.imported.delete(uid);
+  state.imports = state.imports.filter((g) => [...state.imported.values()].some((r) => r.group === g.id));
+  changed();
+  return null;
+}
 const peersChanged = () => emit({ type: "peers_changed" });
 
 function reset() {
@@ -130,7 +141,8 @@ function reset() {
     trash: [],
     trashDays: 30,
     notifyOnStart: false,
-    imported: new Set(),
+    imported: new Map(),
+    imports: [],
     tasks: data.tasks(today),
     events: data.events(today),
     peers: data.peers(Date.now()),
@@ -651,28 +663,78 @@ const handlers = {
     return added.id;
   },
   async previewCalendar(source: string) {
-    const entries = readCalendar(source).map(({ uid, ...entry }) => ({ ...entry, known: state.imported.has(uid) }));
-    return { text: source, entries, skipped: [] };
+    const name = calendarName(source);
+    const group = state.imports.find((g) => g.name === name);
+    const preset = state.presets.find((p) => p.id === group?.preset || p.name === name);
+    let ungrouped = 0;
+    const entries = readCalendar(source).map(({ uid, ...entry }) => {
+      const before = state.imported.get(uid);
+      const record = state.events.find((e) => e.id === before?.record);
+      if (record && (!preset || record.preset !== preset.id)) ungrouped++;
+      return { ...entry, known: !!before };
+    });
+    return { text: source, name, group_color: preset?.color ?? null, ungrouped, entries, skipped: [] };
   },
   async importCalendar(
     text: string,
-    options: { color?: string | null; preset?: string | null; include_past: boolean; standard_reminders: boolean },
+    options: {
+      color?: string | null;
+      preset?: string | null;
+      include_past: boolean;
+      standard_reminders: boolean;
+      group?: boolean;
+    },
   ) {
-    const paint = details(options.color ?? null, options.preset ?? null, null);
-    const result = { added: 0, known: 0, past: 0 };
-    for (const entry of readCalendar(text)) {
-      if (state.imported.has(entry.uid)) result.known++;
-      else if (entry.past && !options.include_past) result.past++;
+    let paint = details(options.color ?? null, options.preset ?? null, null);
+    const result = { added: 0, known: 0, past: 0, recolored: 0, ids: [] as string[] };
+    const found = readCalendar(text);
+    const name = calendarName(text);
+    let group = state.imports.find((g) => g.name === name);
+    if (options.group) {
+      let id = options.preset || group?.preset || state.presets.find((p) => p.name === name)?.id;
+      if (!state.presets.some((p) => p.id === id)) {
+        id = data.newId();
+        state.presets.push({ id, name, color: hexColor(options.color || data.DEFAULT_COLOR), created_at: Date.now() });
+      }
+      paint = details(null, id!, null);
+    }
+    group ??= { id: data.newId(), name, preset: null };
+    if (options.group) group.preset = paint.preset ?? null;
+    for (const entry of found) {
+      const before = state.imported.get(entry.uid);
+      if (before) {
+        result.known++;
+        const record = state.events.find((e) => e.id === before.record);
+        if (options.group && record && record.preset !== paint.preset) {
+          Object.assign(record, paint);
+          result.recolored++;
+        }
+      } else if (entry.past && !options.include_past) result.past++;
       else {
         const added = Object.assign(data.newEvent(entry.title, entry.start!), paint);
         if (!entry.alarm && !options.standard_reminders) added.remind = "off";
         state.events.push(added);
-        state.imported.add(entry.uid);
+        state.imported.set(entry.uid, { record: added.id, group: group.id });
+        result.ids.push(added.id);
         result.added++;
       }
     }
-    if (result.added) changed();
+    if ((result.added || result.recolored) && !state.imports.includes(group)) state.imports.push(group);
+    if (result.added || result.recolored) changed();
     return result;
+  },
+  async listImports() {
+    return state.imports.map(({ id, name }) => {
+      const count = [...state.imported.values()].filter((r) => r.group === id && state.events.some((e) => e.id === r.record));
+      return { id, name, count: count.length };
+    });
+  },
+  async deleteImport(id: string) {
+    const ids = [...state.imported.values()].filter((r) => r.group === id).map((r) => r.record);
+    return removeImported(ids);
+  },
+  async undoImport(ids: string[]) {
+    return removeImported(ids);
   },
   async deleteTask(id: string) {
     const record = findTask(id);

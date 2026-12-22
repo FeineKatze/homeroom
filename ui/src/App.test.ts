@@ -1688,7 +1688,45 @@ test("a calendar is previewed and imported", async () => {
   expect(dialog.getByRole("status").textContent!.trim()).toBe("2 to import, 1 past");
   await fireEvent.click(dialog.getByRole("checkbox", { name: "Include past events" }));
   await fireEvent.click(dialog.getByRole("button", { name: "Import 3" }));
-  expect((await dialog.findByText("3 entries imported.")).textContent).toBeTruthy();
+  await dialog.findByText("3 entries imported.");
+  // Undone, and nothing is left of it.
+  await fireEvent.click(dialog.getByRole("button", { name: "Undo" }));
+  await dialog.findByText("Import undone.");
+  expect(await api.commands.listImports()).toEqual([]);
   await fireEvent.click(dialog.getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("dialog", { name: "Import calendar" })).toBeNull();
+});
+
+test("an imported calendar is grouped and can be deleted", async () => {
+  render(App);
+  await screen.findByText("Sign the excursion form");
+  await fireEvent.click(await screen.findByRole("tab", { name: "Calendar" }));
+  const open = async () => {
+    await fireEvent.click(screen.getByRole("button", { name: "Import calendar" }));
+    return within(screen.getByRole("dialog", { name: "Import calendar" }));
+  };
+  let dialog = await open();
+  const preview = async () => {
+    await fireEvent.input(dialog.getByRole("textbox"), { target: { value: "https://example.org/school.ics" } });
+    await fireEvent.click(dialog.getByRole("button", { name: "Preview" }));
+    await dialog.findByText("Sports day");
+  };
+  await preview();
+  // Without the group first; then the same calendar brings them into one.
+  const group = () => dialog.getByRole("checkbox", { name: /Group under one color/ }) as HTMLInputElement;
+  expect(group().checked).toBe(true);
+  await fireEvent.click(group());
+  await fireEvent.click(dialog.getByRole("button", { name: "Import 2" }));
+  await dialog.findByText("2 entries imported.");
+  await fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+  dialog = await open();
+  await preview();
+  await fireEvent.click(dialog.getByRole("button", { name: "Recolor 2" }));
+  await dialog.findByText("0 entries imported. 2 moved to the group's color.");
+  await fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+
+  dialog = await open();
+  await fireEvent.click(await dialog.findByRole("button", { name: "Delete School holidays" }));
+  await fireEvent.click(dialog.getByRole("button", { name: "Delete for good" }));
+  await waitFor(() => expect(dialog.queryByText("Imported calendars")).toBeNull());
 });

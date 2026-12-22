@@ -2,20 +2,28 @@
 //!
 //! Each imported task or event keeps the file's `UID` for it, so that the same
 //! file imported again adds nothing twice, and never overwrites what has been
-//! changed here since.
+//! changed here since (but for the color, where grouping under one is asked).
+//!
+//! What came from one calendar also names its import group, so that it can be
+//! removed together.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Result;
-use automerge::{ScalarValue, transaction::Transactable};
+use automerge::{ROOT, ScalarValue, transaction::Transactable};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use super::{EVENT_PREFIX, Span, TASK_PREFIX, TaskDoc};
-use crate::{Kind, ics::Entry, recur};
+use super::{
+    DEFAULT_COLOR, EVENT_PREFIX, EXCEPTION_PREFIX, Span, TASK_PREFIX, TaskDoc, note::NOTE_PREFIX,
+};
+use crate::{Kind, ics::Entry, now_ms, recur};
 
 /// The field with the file's `UID`.
 pub(super) const UID_FIELD: &str = "uid";
+/// The field with the id of the import group.
+pub(super) const IMPORT_FIELD: &str = "import";
+const IMPORT_PREFIX: &str = "import:";
 
 /// How to add what a file holds.
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -30,55 +38,356 @@ pub struct ImportOptions {
     /// Remind of entries without an alarm at the standard time. Otherwise they
     /// do not remind.
     pub standard_reminders: bool,
+    /// Put everything from this calendar under one color preset, named after
+    /// it, so that its color can be changed at once. Also what was imported
+    /// from it before.
+    #[serde(default)]
+    pub group: bool,
 }
 
 #[cfg_attr(feature = "specta", derive(specta::Type))]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Imported {
     pub added: u32,
-    /// Left alone because they are here already, or in "Recently deleted".
+    /// Not added because they are here already, or in "Recently deleted".
     pub known: u32,
     /// Left out because they are over.
     pub past: u32,
+    /// Of the known ones, those moved to the group's color.
+    pub recolored: u32,
+    /// The ids of what was added, for undoing it.
+    pub ids: Vec<String>,
+}
+
+/// What was imported from one calendar.
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ImportGroup {
+    pub id: String,
+    pub name: String,
+    /// Tasks and events still here, without the recently deleted.
+    pub count: u32,
+}
+
+/// What an import of a file would do to its group.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GroupPlan {
+    /// The color preset the group has already.
+    pub color: Option<String>,
+    /// Imported before and not under that preset.
+    pub ungrouped: u32,
+}
+
+/// A task or event that was imported.
+struct Record {
+    prefix: &'static str,
+    id: String,
+    obj: automerge::ObjId,
 }
 
 impl TaskDoc {
+    fn imported_records(&self) -> Vec<Record> {
+        let mut records = Vec::new();
+        for prefix in [TASK_PREFIX, EVENT_PREFIX] {
+            for key in self.keys_with(prefix) {
+                let id = &key[prefix.len()..];
+                let Ok(obj) = self.record(prefix, id) else {
+                    continue;
+                };
+                if self.scalar(&obj, UID_FIELD).is_some() {
+                    records.push(Record {
+                        prefix,
+                        id: id.to_string(),
+                        obj,
+                    });
+                }
+            }
+        }
+        records
+    }
+
     /// The `UID`s of everything imported that still exists, deleted or not.
     pub fn imported_uids(&self) -> BTreeSet<String> {
-        [TASK_PREFIX, EVENT_PREFIX]
+        self.imported_records()
             .iter()
-            .flat_map(|prefix| {
-                self.keys_with(prefix).into_iter().filter_map(|key| {
-                    let obj = self.record(prefix, &key[prefix.len()..]).ok()?;
-                    self.string(&obj, UID_FIELD)
-                })
-            })
+            .filter_map(|r| self.string(&r.obj, UID_FIELD))
             .collect()
     }
 
-    /// Add the entries of a file, as one change.
-    pub fn import(&mut self, entries: &[Entry], options: &ImportOptions) -> Result<Imported> {
+    /// The group a calendar of this name and these `UID`s belongs to: that of
+    /// what it shares with an earlier import, or else of its name.
+    fn group_of(&self, name: &str, uids: &BTreeSet<&str>) -> Option<String> {
+        let shared = self.imported_records().into_iter().find_map(|r| {
+            let uid = self.string(&r.obj, UID_FIELD)?;
+            let group = self.string(&r.obj, IMPORT_FIELD)?;
+            uids.contains(uid.as_str()).then_some(group)
+        });
+        shared
+            .filter(|id| self.record(IMPORT_PREFIX, id).is_ok())
+            .or_else(|| {
+                self.keys_with(IMPORT_PREFIX).iter().find_map(|key| {
+                    let id = key.strip_prefix(IMPORT_PREFIX)?;
+                    let obj = self.record(IMPORT_PREFIX, id).ok()?;
+                    (self.string(&obj, "name").as_deref() == Some(name)).then(|| id.to_string())
+                })
+            })
+    }
+
+    /// The preset of a group, or else one that has the calendar's name.
+    fn group_preset(&self, group: Option<&str>, name: &str) -> Option<String> {
+        let own = group.and_then(|id| {
+            let obj = self.record(IMPORT_PREFIX, id).ok()?;
+            self.string(&obj, "preset")
+        });
+        let presets = self.presets();
+        own.filter(|id| presets.iter().any(|p| p.id == *id))
+            .or_else(|| {
+                let named = |p: &&crate::ColorPreset| {
+                    p.name
+                        .as_ref()
+                        .is_some_and(|n| n.to_lowercase() == name.to_lowercase())
+                };
+                presets.iter().find(named).map(|p| p.id.clone())
+            })
+    }
+
+    /// Imported before, not deleted, and not following `preset`.
+    fn outside(&self, record: &Record, preset: Option<&str>) -> bool {
+        if self.is_trashed(&record.obj) {
+            return false;
+        }
+        let stored = self.string(&record.obj, "color").unwrap_or_default();
+        preset.is_none_or(|id| !stored.ends_with(&format!("@{id}")))
+    }
+
+    pub fn group_plan(&self, name: &str, entries: &[Entry]) -> GroupPlan {
+        let uids: BTreeSet<&str> = entries.iter().map(|e| e.uid.as_str()).collect();
+        let group = self.group_of(name, &uids);
+        let preset = self.group_preset(group.as_deref(), name);
+        let ungrouped = self
+            .imported_records()
+            .iter()
+            .filter(|r| {
+                let uid = self.string(&r.obj, UID_FIELD).unwrap_or_default();
+                uids.contains(uid.as_str()) && self.outside(r, preset.as_deref())
+            })
+            .count();
+        let color = preset.and_then(|id| {
+            let found = self.presets().into_iter().find(|p| p.id == id)?;
+            Some(found.color)
+        });
+        GroupPlan {
+            color,
+            ungrouped: ungrouped as u32,
+        }
+    }
+
+    /// Add the entries of a file called `name`.
+    pub fn import(
+        &mut self,
+        name: &str,
+        entries: &[Entry],
+        options: &ImportOptions,
+    ) -> Result<Imported> {
         // Before anything is written: the one thing that can be refused.
-        let color = self
+        let painted = self
             .new_color(None, options.color.as_deref(), options.preset.as_deref())?
             .flatten();
+
+        let records = self.imported_records();
         let mut known = self.imported_uids();
         let mut result = Imported::default();
+        let mut new = Vec::new();
         for entry in entries {
             if known.contains(&entry.uid) {
                 result.known += 1;
             } else if entry.past && !options.include_past {
                 result.past += 1;
             } else {
-                self.put_entry(entry, color.as_deref(), options.standard_reminders)?;
                 known.insert(entry.uid.clone());
-                result.added += 1;
+                new.push(entry);
             }
         }
-        if result.added > 0 {
-            self.commit()?;
+
+        let uids: BTreeSet<&str> = entries.iter().map(|e| e.uid.as_str()).collect();
+        let group = self.group_of(name, &uids);
+        let current = self.group_preset(group.as_deref(), name);
+        let wanted = options.preset.clone().filter(|p| !p.is_empty());
+        let target = wanted.clone().or_else(|| current.clone());
+        let before: Vec<&Record> = records
+            .iter()
+            .filter(|r| {
+                let uid = self.string(&r.obj, UID_FIELD).unwrap_or_default();
+                uids.contains(uid.as_str())
+            })
+            .collect();
+        let move_over: Vec<&Record> = before
+            .iter()
+            .copied()
+            .filter(|r| options.group && self.outside(r, target.as_deref()))
+            .collect();
+        if new.is_empty() && move_over.is_empty() {
+            return Ok(result);
         }
+
+        // The color of the group, or the one chosen.
+        let mut made_preset = false;
+        let (preset, color) = if options.group {
+            let id = match (wanted, current) {
+                (Some(id), _) => id,
+                (None, Some(id)) => {
+                    if let Some(color) = options.color.as_deref().filter(|c| !c.is_empty()) {
+                        self.update_preset(&id, None, Some(color))?;
+                    }
+                    id
+                }
+                (None, None) => {
+                    let color = options.color.as_deref().filter(|c| !c.is_empty());
+                    made_preset = true;
+                    self.add_preset(Some(name), color.unwrap_or(DEFAULT_COLOR))?
+                        .id
+                }
+            };
+            let color = self.new_color(None, None, Some(&id))?.flatten();
+            (Some(id), color)
+        } else {
+            (None, painted)
+        };
+
+        let group = match group {
+            Some(id) => id,
+            None => {
+                let (id, obj, _) = self.create(IMPORT_PREFIX)?;
+                self.doc.put(&obj, "name", name)?;
+                id
+            }
+        };
+        if let Some(preset) = preset {
+            let obj = self.record(IMPORT_PREFIX, &group)?;
+            if self.string(&obj, "preset").as_ref() != Some(&preset) {
+                self.doc.put(&obj, "preset", preset.as_str())?;
+                self.doc.put(&obj, "made_preset", made_preset)?;
+            }
+        }
+
+        for record in &before {
+            if self.scalar(&record.obj, IMPORT_FIELD).is_none() {
+                self.doc.put(&record.obj, IMPORT_FIELD, group.as_str())?;
+            }
+        }
+        if let Some(color) = &color {
+            for record in &move_over {
+                self.doc.put(&record.obj, "color", color.as_str())?;
+                self.doc.put(&record.obj, "updated_at", now_ms() as i64)?;
+                result.recolored += 1;
+            }
+        }
+        for entry in new {
+            let id = self.put_entry(entry, color.as_deref(), options.standard_reminders)?;
+            let obj = match entry.kind {
+                Kind::Task => self.record(TASK_PREFIX, &id)?,
+                Kind::Event => self.record(EVENT_PREFIX, &id)?,
+            };
+            self.doc.put(&obj, IMPORT_FIELD, group.as_str())?;
+            result.ids.push(id);
+            result.added += 1;
+        }
+        self.commit()?;
         Ok(result)
+    }
+
+    /// The calendars something here was imported from, by name.
+    pub fn imports(&self) -> Vec<ImportGroup> {
+        let records = self.imported_records();
+        let mut counts: BTreeMap<String, (u32, bool)> = BTreeMap::new();
+        for record in &records {
+            if let Some(group) = self.string(&record.obj, IMPORT_FIELD) {
+                let entry = counts.entry(group).or_default();
+                entry.0 += u32::from(!self.is_trashed(&record.obj));
+            }
+        }
+        let mut groups: Vec<ImportGroup> = counts
+            .into_iter()
+            .filter_map(|(id, (count, _))| {
+                let obj = self.record(IMPORT_PREFIX, &id).ok()?;
+                let name = self.string(&obj, "name").unwrap_or_default();
+                Some(ImportGroup { id, name, count })
+            })
+            .collect();
+        groups.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+        groups
+    }
+
+    /// Remove everything from one calendar, for good.
+    pub fn delete_import(&mut self, group: &str) -> Result<()> {
+        self.record(IMPORT_PREFIX, group)?;
+        let ids: Vec<String> = self
+            .imported_records()
+            .into_iter()
+            .filter(|r| self.string(&r.obj, IMPORT_FIELD).as_deref() == Some(group))
+            .map(|r| r.id)
+            .collect();
+        self.remove_imported(&ids)
+    }
+
+    /// Remove imported tasks and events for good, not to "Recently deleted":
+    /// their file can then be imported again. Ids of anything else are left
+    /// alone. A group with nothing left goes too, with the preset it made.
+    pub fn remove_imported(&mut self, ids: &[String]) -> Result<()> {
+        let mut groups = BTreeSet::new();
+        for record in self.imported_records() {
+            if !ids.contains(&record.id) {
+                continue;
+            }
+            groups.extend(self.string(&record.obj, IMPORT_FIELD));
+            self.remove(record.prefix, &record.id)?;
+        }
+        for group in groups {
+            let left = self
+                .imported_records()
+                .iter()
+                .any(|r| self.string(&r.obj, IMPORT_FIELD).as_ref() == Some(&group));
+            let Ok(obj) = self.record(IMPORT_PREFIX, &group) else {
+                continue;
+            };
+            if left {
+                continue;
+            }
+            let made = self.scalar(&obj, "made_preset").and_then(|v| v.as_bool()) == Some(true);
+            if let Some(preset) = self.string(&obj, "preset")
+                && made
+                && self.record(super::preset::PRESET_PREFIX, &preset).is_ok()
+                && !self.follows_anything(&preset)
+            {
+                self.delete_preset(&preset)?;
+            }
+            self.doc.delete(ROOT, format!("{IMPORT_PREFIX}{group}"))?;
+        }
+        self.commit()
+    }
+
+    /// Whether any task, event, note or single date follows a preset.
+    fn follows_anything(&self, preset: &str) -> bool {
+        let link = format!("@{preset}");
+        let records = [TASK_PREFIX, EVENT_PREFIX, NOTE_PREFIX]
+            .iter()
+            .any(|prefix| {
+                self.keys_with(prefix).iter().any(|key| {
+                    self.record(prefix, &key[prefix.len()..])
+                        .ok()
+                        .and_then(|obj| self.string(&obj, "color"))
+                        .is_some_and(|c| c.ends_with(&link))
+                })
+            });
+        records
+            || self.keys_with(EXCEPTION_PREFIX).iter().any(|key| {
+                key.ends_with(":color")
+                    && self
+                        .scalar(&ROOT, key)
+                        .as_ref()
+                        .and_then(ScalarValue::as_str)
+                        .is_some_and(|c| c.ends_with(&link))
+            })
     }
 
     /// Write one entry, without committing.
@@ -87,7 +396,7 @@ impl TaskDoc {
         entry: &Entry,
         color: Option<&str>,
         standard_reminders: bool,
-    ) -> Result<()> {
+    ) -> Result<String> {
         let prefix = match entry.kind {
             Kind::Task => TASK_PREFIX,
             Kind::Event => EVENT_PREFIX,
@@ -124,7 +433,7 @@ impl TaskDoc {
             }
         }
         let (Some(rule), Some(start)) = (&entry.rrule, &entry.start) else {
-            return Ok(());
+            return Ok(id);
         };
         self.doc.put(&obj, "rrule", rule.as_str())?;
 
@@ -156,7 +465,7 @@ impl TaskDoc {
                 self.put_exception(&id, date, "time", span.into())?;
             }
         }
-        Ok(())
+        Ok(id)
     }
 }
 
@@ -188,7 +497,7 @@ mod tests {
             color: Some("#ff0000".into()),
             ..Default::default()
         };
-        let first = doc.import(&entries(), &options).unwrap();
+        let first = doc.import("School", &entries(), &options).unwrap();
         assert_eq!((first.added, first.known, first.past), (2, 0, 1));
 
         let [event] = &doc.events()[..] else {
@@ -219,7 +528,7 @@ mod tests {
         // Changed or deleted here, it stays as it is.
         let id = event.id.clone();
         doc.trash(&id).unwrap();
-        let again = doc.import(&entries(), &options).unwrap();
+        let again = doc.import("School", &entries(), &options).unwrap();
         assert_eq!((again.added, again.known, again.past), (0, 2, 1));
         assert!(doc.events().is_empty());
     }
@@ -232,8 +541,67 @@ mod tests {
             standard_reminders: true,
             ..Default::default()
         };
-        assert_eq!(doc.import(&entries(), &options).unwrap().added, 3);
+        assert_eq!(doc.import("School", &entries(), &options).unwrap().added, 3);
         assert!(doc.events().iter().all(|e| e.remind.is_none()));
+    }
+
+    #[test]
+    fn a_calendar_is_grouped_under_one_preset() {
+        let mut doc = TaskDoc::new();
+        // Imported without grouping first.
+        let plain = ImportOptions::default();
+        doc.import("School", &entries(), &plain).unwrap();
+        assert!(doc.presets().is_empty());
+        assert_eq!(doc.group_plan("School", &entries()).ungrouped, 2);
+
+        let grouped = ImportOptions {
+            color: Some("#00ff00".into()),
+            group: true,
+            ..Default::default()
+        };
+        let done = doc.import("School", &entries(), &grouped).unwrap();
+        assert_eq!((done.added, done.recolored), (0, 2));
+        let [preset] = &doc.presets()[..] else {
+            panic!("{:?}", doc.presets())
+        };
+        assert_eq!(preset.name.as_deref(), Some("School"));
+        let id = preset.id.clone();
+        doc.update_preset(&id, None, Some("#0000ff")).unwrap();
+        assert_eq!(doc.events()[0].color, "#0000ff");
+        assert_eq!(doc.tasks()[0].color, "#0000ff");
+        assert_eq!(doc.group_plan("School", &entries()).ungrouped, 0);
+        assert_eq!(doc.imports()[0].count, 2);
+    }
+
+    #[test]
+    fn an_import_can_be_removed_and_made_again() {
+        let mut doc = TaskDoc::new();
+        let options = ImportOptions {
+            group: true,
+            ..Default::default()
+        };
+        let mine = doc
+            .add(crate::NewTask {
+                title: "Mine",
+                ..Default::default()
+            })
+            .unwrap();
+        doc.import("School", &entries(), &options).unwrap();
+        let [group] = &doc.imports()[..] else {
+            panic!("{:?}", doc.imports())
+        };
+        doc.delete_import(&group.id.clone()).unwrap();
+        assert!(doc.events().is_empty() && doc.imports().is_empty() && doc.presets().is_empty());
+        assert_eq!(doc.tasks().len(), 1);
+
+        let again = doc.import("School", &entries(), &options).unwrap();
+        assert_eq!(again.added, 2);
+        // Undone: only what that run added, and nothing that was not imported.
+        let mut ids = again.ids.clone();
+        ids.push(mine.id);
+        doc.remove_imported(&ids).unwrap();
+        assert!(doc.events().is_empty());
+        assert_eq!(doc.tasks().len(), 1);
     }
 
     #[test]
@@ -243,7 +611,7 @@ mod tests {
             preset: Some("nope".into()),
             ..Default::default()
         };
-        assert!(doc.import(&entries(), &options).is_err());
+        assert!(doc.import("School", &entries(), &options).is_err());
         assert!(doc.events().is_empty() && doc.tasks().is_empty());
     }
 }

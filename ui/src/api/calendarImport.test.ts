@@ -17,8 +17,8 @@ test("the mock previews a calendar and imports it once", async () => {
   const preview = await api.previewCalendar(file);
   expect(preview.entries.map((e) => [e.title, e.known])).toEqual([["Holiday", false]]);
   const options = { include_past: false, standard_reminders: false };
-  expect(await api.importCalendar(preview.text, options)).toEqual({ added: 1, known: 0, past: 0 });
-  expect(await api.importCalendar(preview.text, options)).toEqual({ added: 0, known: 1, past: 0 });
+  expect(await api.importCalendar(preview.text, options)).toMatchObject({ added: 1, known: 0, past: 0 });
+  expect(await api.importCalendar(preview.text, options)).toMatchObject({ added: 0, known: 1, past: 0 });
   expect((await api.previewCalendar(file)).entries[0]!.known).toBe(true);
   await expect(api.previewCalendar("hello")).rejects.toMatchObject({ code: "not_a_calendar" });
 });
