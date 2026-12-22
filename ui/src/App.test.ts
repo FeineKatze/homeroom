@@ -1753,21 +1753,21 @@ test("erasing all data asks first", async () => {
 });
 
 test("recently deleted can be emptied at once, after asking", async () => {
-  render(App);
-  await screen.findByText("Sign the excursion form");
+  const { pane, use } = await manage();
+  const add = use("Add task");
+  await add.set("Title", "Old");
+  await add.click("Add");
+  await waitFor(() => expect(add.title().value).toBe(""));
+  const lists = within(screen.getByRole("tabpanel", { name: "Tasks/Events" }));
+  await fireEvent.click(await lists.findByRole("button", { name: "Trash Old" }));
+  await fireEvent.click(pane.getByText(/Recently deleted/));
   const empty = vi.spyOn(api.commands, "emptyTrash").mockResolvedValue(null);
-  const id = await api.commands.addTask("Old", null, null, "UTC", null, null, null);
-  await api.commands.deleteTask(id);
   try {
-    // The notes have a list and button of their own.
-    const lists = within(screen.getByRole("tabpanel", { name: "Tasks/Events", hidden: true }));
-    const button = await lists.findByRole("button", { name: "Delete all", hidden: true });
-    await fireEvent.click(button);
+    await fireEvent.click(await pane.findByRole("button", { name: "Delete all" }));
     expect(empty).not.toHaveBeenCalled();
-    await fireEvent.click(lists.getByRole("button", { name: "Sure?", hidden: true }));
+    await fireEvent.click(pane.getByRole("button", { name: "Sure?" }));
     expect(empty).toHaveBeenCalledWith(false);
   } finally {
     empty.mockRestore();
-    await api.commands.purgeItem(id);
   }
 });
