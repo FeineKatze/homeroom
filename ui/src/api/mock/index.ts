@@ -691,12 +691,13 @@ const handlers = {
     const name = calendarName(text);
     let group = state.imports.find((g) => g.name === name);
     if (options.group) {
-      let id = options.preset || group?.preset || state.presets.find((p) => p.name === name)?.id;
-      if (!state.presets.some((p) => p.id === id)) {
-        id = data.newId();
-        state.presets.push({ id, name, color: hexColor(options.color || data.DEFAULT_COLOR), created_at: Date.now() });
-      }
-      paint = details(null, id!, null);
+      // A preset picked for a group only lends it its color.
+      const picked = state.presets.find((p) => p.id === options.preset)?.color ?? options.color;
+      const own = state.presets.find((p) => p.id === group?.preset || p.name === name);
+      const id = own?.id ?? data.newId();
+      if (!own) state.presets.push({ id, name, color: hexColor(picked || data.DEFAULT_COLOR), created_at: Date.now() });
+      else if (picked) own.color = hexColor(picked);
+      paint = details(null, id, null);
     }
     group ??= { id: data.newId(), name, preset: null };
     if (options.group) group.preset = paint.preset ?? null;

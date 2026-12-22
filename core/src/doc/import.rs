@@ -133,14 +133,16 @@ impl TaskDoc {
             })
     }
 
-    /// The preset of a group, or else one that has the calendar's name.
+    /// The preset of a group: the one made for it, or else one that has the
+    /// calendar's name. Never another one, which belongs to something else.
     fn group_preset(&self, group: Option<&str>, name: &str) -> Option<String> {
-        let own = group.and_then(|id| {
-            let obj = self.record(IMPORT_PREFIX, id).ok()?;
-            self.string(&obj, "preset")
-        });
         let presets = self.presets();
-        own.filter(|id| presets.iter().any(|p| p.id == *id))
+        let made = group.and_then(|id| {
+            let obj = self.record(IMPORT_PREFIX, id).ok()?;
+            let made = self.scalar(&obj, "made_preset").and_then(|v| v.as_bool()) == Some(true);
+            made.then(|| self.string(&obj, "preset"))?
+        });
+        made.filter(|id| presets.iter().any(|p| p.id == *id))
             .or_else(|| {
                 let named = |p: &&crate::ColorPreset| {
                     p.name
@@ -212,8 +214,6 @@ impl TaskDoc {
         let uids: BTreeSet<&str> = entries.iter().map(|e| e.uid.as_str()).collect();
         let group = self.group_of(name, &uids);
         let current = self.group_preset(group.as_deref(), name);
-        let wanted = options.preset.clone().filter(|p| !p.is_empty());
-        let target = wanted.clone().or_else(|| current.clone());
         let before: Vec<&Record> = records
             .iter()
             .filter(|r| {
@@ -224,7 +224,7 @@ impl TaskDoc {
         let move_over: Vec<&Record> = before
             .iter()
             .copied()
-            .filter(|r| options.group && self.outside(r, target.as_deref()))
+            .filter(|r| options.group && self.outside(r, current.as_deref()))
             .collect();
         if new.is_empty() && move_over.is_empty() {
             return Ok(result);
@@ -233,19 +233,26 @@ impl TaskDoc {
         // The color of the group, or the one chosen.
         let mut made_preset = false;
         let (preset, color) = if options.group {
-            let id = match (wanted, current) {
-                (Some(id), _) => id,
-                (None, Some(id)) => {
-                    if let Some(color) = options.color.as_deref().filter(|c| !c.is_empty()) {
+            // A preset picked for a group only lends it its color.
+            let picked = match options.preset.as_deref().filter(|p| !p.is_empty()) {
+                Some(id) => self
+                    .presets()
+                    .into_iter()
+                    .find(|p| p.id == id)
+                    .map(|p| p.color),
+                None => options.color.clone().filter(|c| !c.is_empty()),
+            };
+            let id = match current {
+                Some(id) => {
+                    if let Some(color) = &picked {
                         self.update_preset(&id, None, Some(color))?;
                     }
                     id
                 }
-                (None, None) => {
-                    let color = options.color.as_deref().filter(|c| !c.is_empty());
+                None => {
                     made_preset = true;
-                    self.add_preset(Some(name), color.unwrap_or(DEFAULT_COLOR))?
-                        .id
+                    let color = picked.as_deref().unwrap_or(DEFAULT_COLOR);
+                    self.add_preset(Some(name), color)?.id
                 }
             };
             let color = self.new_color(None, None, Some(&id))?.flatten();
@@ -571,6 +578,42 @@ mod tests {
         assert_eq!(doc.tasks()[0].color, "#0000ff");
         assert_eq!(doc.group_plan("School", &entries()).ungrouped, 0);
         assert_eq!(doc.imports()[0].count, 2);
+    }
+
+    #[test]
+    fn a_picked_preset_only_lends_the_group_its_color() {
+        let mut doc = TaskDoc::new();
+        let subject = doc.add_preset(Some("Maths"), "#123456").unwrap();
+        let options = ImportOptions {
+            preset: Some(subject.id.clone()),
+            group: true,
+            ..Default::default()
+        };
+        doc.import("School", &entries(), &options).unwrap();
+        let event = &doc.events()[0];
+        assert_eq!(event.color, "#123456");
+        assert_ne!(event.preset.as_ref(), Some(&subject.id));
+        assert_eq!(doc.presets().len(), 2);
+
+        // Without the group it is followed, and grouping later leaves it alone.
+        let mut doc = TaskDoc::new();
+        let subject = doc.add_preset(Some("Maths"), "#123456").unwrap();
+        let mut options = ImportOptions {
+            preset: Some(subject.id.clone()),
+            ..Default::default()
+        };
+        doc.import("School", &entries(), &options).unwrap();
+        assert_eq!(doc.events()[0].preset.as_ref(), Some(&subject.id));
+        (options.preset, options.group) = (None, true);
+        options.color = Some("#00ff00".into());
+        assert_eq!(
+            doc.import("School", &entries(), &options)
+                .unwrap()
+                .recolored,
+            2
+        );
+        assert_eq!(doc.presets()[0].color, "#123456");
+        assert_eq!(doc.events()[0].color, "#00ff00");
     }
 
     #[test]

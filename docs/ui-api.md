@@ -354,7 +354,8 @@ Errors: `not_a_calendar`, `calendar_unavailable`, `invalid_input` (too large).
 
 **Groups.** What comes from one calendar belongs to a group, named by the calendar
 (`preview.name`). With `options.group` the group follows one color preset of that name
-(made if missing, in `options.color`), and entries imported earlier move to it too:
+(made if missing; `options.color`, or the color of `options.preset`, which is then not
+followed itself), and entries imported earlier move to it too:
 `preview.ungrouped` says how many, `group_color` the color the group has.
 The result's `recolored` counts them and `ids` lists what was added.
 

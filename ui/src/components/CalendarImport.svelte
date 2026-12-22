@@ -160,7 +160,8 @@
         </ul>
       {/if}
       <div class="options">
-        <ColorPicker color={shownColor} {preset} align="left" onpick={pick} />
+        <!-- For a group only the color of a preset counts, not its name. -->
+        <ColorPicker color={shownColor} preset={group ? null : preset} align="left" onpick={pick} />
         <label><input type="checkbox" bind:checked={group} /> {t.group(preview.name)}</label>
         <label><input type="checkbox" bind:checked={includePast} /> {t.includePast}</label>
         <label><input type="checkbox" bind:checked={standardReminders} /> {t.standardReminders}</label>
