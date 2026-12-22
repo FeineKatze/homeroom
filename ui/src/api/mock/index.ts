@@ -732,6 +732,12 @@ const handlers = {
     if (result.added || result.recolored) changed();
     return result;
   },
+  async eraseAll() {
+    [state.tasks, state.events, state.notes, state.presets, state.trash, state.imports] = [[], [], [], [], [], []];
+    state.imported.clear();
+    changed();
+    return null;
+  },
   async listImports() {
     return state.imports.map(({ id, name }) => {
       const count = [...state.imported.values()].filter((r) => r.group === id && state.events.some((e) => e.id === r.record));

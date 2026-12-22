@@ -285,7 +285,7 @@ export const enUS = {
     followSystem: "Follow system",
     dateFormat: "Date format",
     startTab: "Startup tab",
-    groups: { general: "General", calendar: "Calendar", reminders: "Reminders", webuntis: "WebUntis", deleted: "Deleted items", presets: "Colors" },
+    groups: { general: "General", calendar: "Calendar", reminders: "Reminders", webuntis: "WebUntis", deleted: "Deleted items", presets: "Colors", danger: "Danger zone" },
     tapAdds: "A tap on an empty calendar day opens Add",
     theme: "Theme",
     themes: { light: "Light", dark: "Dark" },
@@ -378,6 +378,12 @@ export const enUS = {
     includePast: "Include past events",
     standardReminders: "Standard reminders",
     remindersHint: "Without this, only entries with a reminder in the calendar remind.",
+  },
+  erase: {
+    explained: "Removes all tasks, events, notes and color presets. Paired devices, settings and WebUntis stay.",
+    button: "Erase all data…",
+    warning: "This deletes them for good, on all your paired devices too. It cannot be undone.",
+    confirm: "Erase everything",
   },
   trash: {
     heading: (count: number) => `Recently deleted (${count})`,

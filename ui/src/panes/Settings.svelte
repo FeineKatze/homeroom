@@ -83,6 +83,14 @@
   const startTabs = $derived(layout.phone ? PHONE_START_TABS : PC_START_TABS);
   const tabName = (tab: (typeof PC_START_TABS | typeof PHONE_START_TABS)[number]) =>
     tab === "lists" ? i18n.t.phone.tasks : i18n.t.tabs[tab].title;
+
+  /** Asked for once already: the next press erases. */
+  let erasing = $state(false);
+
+  function erase() {
+    erasing = false;
+    void act((c) => c.eraseAll());
+  }
 </script>
 
 <!-- The sections and their titles are the same on phone and PC. Only settings that
@@ -258,9 +266,35 @@
 
   {@render group(i18n.t.settings.advanced)}
   {@render advanced()}
+
+  {@render group(i18n.t.settings.groups.danger)}
+  <p class="muted">{i18n.t.erase.explained}</p>
+  {#if erasing}
+    <p class="problem" role="alert">{i18n.t.erase.warning}</p>
+    <div class="confirm">
+      <button onclick={() => (erasing = false)}>{i18n.t.common.cancel}</button>
+      <button class="danger" onclick={erase}>{i18n.t.erase.confirm}</button>
+    </div>
+  {:else}
+    <button class="danger" onclick={() => (erasing = true)}>{i18n.t.erase.button}</button>
+  {/if}
 </div>
 
 <style>
+  .confirm {
+    display: flex;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+  }
+  .danger {
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+  }
+  .danger:hover {
+    border-color: var(--color-danger);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+  }
   /* A row for each setting: its name on the left, the control in a column of
      its own on the right, the same width for all. */
   label {

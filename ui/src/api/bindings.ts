@@ -47,6 +47,11 @@ export const commands = {
 	deleteImport: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_import", { id }, options),
 	/** Remove what one import added, given the `ids` it returned. */
 	undoImport: (ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("undo_import", { ids }, options),
+	/**
+	 * Remove all tasks, events, notes and color presets for good, on this and,
+	 * once synced, every paired device. Devices, settings and logins stay.
+	 */
+	eraseAll: (options?: InvokeOptions) => __TAURI_INVOKE<null>("erase_all", undefined, options),
 	getTrashDays: (options?: InvokeOptions) => __TAURI_INVOKE<number>("get_trash_days", undefined, options),
 	setTrashDays: (days: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_trash_days", { days }, options),
 	listPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ColorPreset_Serialize[]>("list_presets", undefined, options),

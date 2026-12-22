@@ -23,7 +23,7 @@ use crate::{Kind, ics::Entry, now_ms, recur};
 pub(super) const UID_FIELD: &str = "uid";
 /// The field with the id of the import group.
 pub(super) const IMPORT_FIELD: &str = "import";
-const IMPORT_PREFIX: &str = "import:";
+pub(super) const IMPORT_PREFIX: &str = "import:";
 
 /// How to add what a file holds.
 #[cfg_attr(feature = "specta", derive(specta::Type))]

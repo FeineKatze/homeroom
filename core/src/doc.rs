@@ -173,6 +173,7 @@ pub enum Kind {
     Event,
 }
 
+mod erase;
 mod import;
 mod note;
 mod preset;

@@ -54,6 +54,7 @@ macro_rules! commands {
             list_imports,
             delete_import,
             undo_import,
+            erase_all,
             get_trash_days,
             set_trash_days,
             list_presets,
@@ -888,6 +889,14 @@ async fn delete_import(state: State<'_, AppState>, id: String) -> Result<(), App
 async fn undo_import(state: State<'_, AppState>, ids: Vec<String>) -> Result<(), AppError> {
     let device = state.running()?.device.clone();
     blocking(move || device.undo_import(&ids)).await
+}
+
+/// Remove all tasks, events, notes and color presets for good, on this and,
+/// once synced, every paired device. Devices, settings and logins stay.
+#[tauri::command]
+async fn erase_all(state: State<'_, AppState>) -> Result<(), AppError> {
+    let device = state.running()?.device.clone();
+    blocking(move || device.erase_all()).await
 }
 
 /// Add a color preset for each of one's own WebUntis subjects that has none yet.

@@ -211,6 +211,11 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   the data, also a synced one, and the app only shows the bar then. The text of the
   notification is the date and time. Done, deleted and switched off are cancelled.
 
+## Erasing all data
+
+The last section of Settings, "Danger zone" (the same on PC and phone): **Erase all data…**
+says what goes and asks once more, naming that it reaches all paired devices.
+
 ## Importing a calendar
 
 The calendar's header has **Import** (an icon on a phone), opening a dialog titled

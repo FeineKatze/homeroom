@@ -295,6 +295,11 @@ impl Device {
         self.edit(|doc| doc.import(name, entries, options))
     }
 
+    /// See [`TaskDoc::erase_all`].
+    pub fn erase_all(&self) -> Result<()> {
+        self.edit(|doc| doc.erase_all())
+    }
+
     /// See [`TaskDoc::imports`].
     pub fn imports(&self) -> Vec<ImportGroup> {
         self.doc().doc.imports()

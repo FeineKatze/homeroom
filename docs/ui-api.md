@@ -366,6 +366,12 @@ The result's `recolored` counts them and `ids` lists what was added.
 
 A group left empty is removed, with the preset the import made if nothing else follows it.
 
+#### `erase_all() → null`
+
+Removes all tasks, events, notes, color presets and import groups for good, "Recently
+deleted" included, **on every paired device** once synced. Paired devices, settings and
+the WebUntis login stay. Ask before calling it.
+
 #### `get_notify_on_start() → boolean`, `set_notify_on_start(on) → null`
 
 Whether the forms tick "Also notify when it starts" for new items. Kept with the data, so

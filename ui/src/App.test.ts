@@ -1734,3 +1734,20 @@ test("an imported calendar is grouped and can be deleted", async () => {
   await waitFor(() => expect(dialog.queryByText("Imported calendars")).toBeNull());
   expect(app.presets.map((p) => p.name)).not.toContain("School holidays");
 });
+
+test("erasing all data asks first", async () => {
+  render(App);
+  await screen.findByText("Sign the excursion form");
+  await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+  const erase = vi.spyOn(api.commands, "eraseAll").mockResolvedValue(null);
+  try {
+    await fireEvent.click(screen.getByRole("button", { name: "Erase all data…" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(erase).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button", { name: "Erase all data…" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Erase everything" }));
+    expect(erase).toHaveBeenCalledOnce();
+  } finally {
+    erase.mockRestore();
+  }
+});
