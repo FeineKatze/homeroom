@@ -9,6 +9,51 @@ Related: [ui-design.md](ui-design.md) (how the UI should look and behave),
 [testing-homeroom.md](testing-homeroom.md) (testing on real devices),
 [plans/](plans/) (research and steps for single items).
 
+## Where it stands (2026-12-22)
+
+**Built:** tasks, events, notes, sync and pairing, WebUntis, reminders (also with the app
+closed), the PC tray and start at login, Android background sync, calendar import with
+groups, "Delete all" in Recently deleted, "Erase all data". Data format 13: all devices
+need a build from today.
+
+### Built, not yet confirmed by the owner
+
+Added 2026-12-22:
+- "Erase all data" (Settings, Danger zone): for good and on all paired devices, so try
+  only the first press unless the data may go.
+- "Delete all" in both Recently deleted lists.
+- "Notify when new items start" (Settings, Reminders), shared by all devices.
+- Timetable: line at the current time with the past faded; hover on changed and cancelled
+  lessons.
+
+Older:
+- The restart session and overnight/battery: list in
+  [plans/background-and-notifications.md](plans/background-and-notifications.md).
+- The exact-time reminder fix on PC, the newer Settings looks, QR scanning, phone polish.
+
+### Known issues
+
+- Android: a native crash (`pthread_mutex_lock called on a destroyed mutex`) seen right
+  after a dev install and in logs since 2026-12-15; no data loss seen. Left alone by the
+  owner. Look into it if it happens in normal use.
+- schulferienplaner.de writes the download time into each entry's `UID`, so a fresh
+  download imports as duplicates. Delete the old import first. Matching on title and date
+  was offered, not decided.
+- Erasing all data: what a device made but had not synced yet survives and comes back.
+
+### Next
+
+Suggested order (the owner has not chosen yet):
+1. Release builds for Linux, Windows and Android (`scripts/build-all.sh`); Windows and
+   Android release builds are far behind.
+2. Check a release build on the phone (permissions, icon, menus).
+3. WebUntis fully optional: hide its tab when unused (a publish was mentioned as "maybe").
+4. Update [testing-homeroom.md](testing-homeroom.md) for what is new; decide how friends
+   get the app.
+
+Smaller: resizable panes on PC, keep one of the two time selectors, refresh an imported
+calendar from its link. Bigger, undecided: cloud sync, custom layout, macOS and iOS.
+
 ## Accepted / Planned
 
 The questions in the plan files were answered on 2026-12-16; each plan file has a
@@ -43,14 +88,13 @@ own account.
 
 ### ICS imports for the calendar
 
-Research, mapping and steps: [plans/ics-import.md](plans/ics-import.md). Open
-decisions there: file import or subscription, how to avoid importing twice (may
-raise the data format version), where imported entries live, how to pick a file.
+**Built (2026-12-22):** import from a link or pasted text, groups, delete and undo.
+Details and what is open: [plans/ics-import.md](plans/ics-import.md).
 
 ### Background runners + notifications
 
-**Begun (2026-12-20):** system notifications while the app is open are built. Next:
-scheduled reminders on Android.
+**Built (2026-12-21):** reminders with the app closed, the Android sync service (also
+after the process is killed), the PC tray and start at login. Open: the tests above.
 
 Research, decisions and steps: [plans/background-and-notifications.md](plans/background-and-notifications.md).
 Reminders ringing with the app closed comes first; background sync (an Android

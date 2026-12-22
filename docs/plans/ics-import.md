@@ -57,24 +57,6 @@ as events (and to-dos as tasks).
 
 The list below is what was open before; the answers above settle 1–4.
 
-## Decisions needed
-
-1. **One-time import or subscription?** A file import is simple and offline. A
-   subscription (an `https://…ics` link, refreshed now and then) is what school
-   and holiday calendars want, but needs a network fetch, a refresh schedule,
-   and a rule for entries that disappear at the source.
-2. **Importing twice**: the model has no field for the source `UID`, so the same
-   file imported again would double everything. Options: remember the UID and the
-   source on imported items (a new field: **the data format version goes up from
-   11, all devices must be updated together**), or tell the user and offer
-   "remove what this import added". Which one decides whether subscribing is
-   possible at all.
-3. **Where imports end up**: the normal calendar (mixed with own events), or a
-   separate, removable "imported calendar" shown with its own color.
-4. **How to pick a file**: Android and Linux/Windows file pickers need the Tauri
-   dialog plugin (a new dependency: ask first); a pasted link or pasted text needs
-   nothing new.
-
 ## Decided (2026-12-22)
 
 - Parser: `icalendar` 0.17.18, used only to split the file into its parts; dates, zones
@@ -96,16 +78,12 @@ Imported items without an alarm in the file **do not remind**, unless "standard
 reminders" is chosen for the import. Deleted items (also in "Recently deleted") count as
 already imported until they are removed for good.
 
-## Steps
+## Open
 
-1. Decide 1–4 above. Collect 4–5 real `.ics` files as test samples (keep personal
-   ones out of git, like `untis-lab/samples`).
-2. Core (Rust): a parser/mapper module with tests on the samples, with a preview
-   result (what will be added, what is skipped and why). No UI yet.
-3. Backend command(s): preview and import, in [../ui-api.md](../ui-api.md).
-4. UI: import entry in the calendar (both layouts, same sections and titles
-   rule as Settings), a preview with counts and problems, the result.
-5. If subscribing: refresh schedule, shown in Settings; depends on the
-   background work in [background-and-notifications.md](background-and-notifications.md).
-6. Tests: the samples, repeats with exceptions, time zones around daylight
-   saving, all-day entries, importing twice.
+All steps are built. Confirmed by the owner: the screen on PC and phone, grouping, delete
+and undo, with a holiday calendar from a file.
+
+- Try more real calendars (Google, Outlook, a school export), and a link.
+- Not built: refreshing from the link (would need the link to be remembered and a rule
+  for entries that vanish), a file picker (needs the dialog plugin: ask first).
+- Duplicates when a site makes new `UID`s for every download (see the roadmap).

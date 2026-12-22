@@ -165,6 +165,9 @@ send it again. Scheduled reminders (step 3) must not send these a second time.
 
 - Phone restart: a scheduled reminder still rings afterwards.
 - PC: log out and in with "Start at login" and "Keep running" on.
+- Phone restart with "Sync in the background" on: the service comes back by itself.
+- Overnight: does the service stay, and what does it cost in battery?
+- A swiped-away sync notification does not come back with the 15 minute check.
 
 ## Plan for (d): the core without a window (approved 2026-12-21)
 
