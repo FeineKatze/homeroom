@@ -55,7 +55,6 @@ as events (and to-dos as tasks).
 - **Pick by pasting text or a link first**, no new dependency; the dialog plugin
   (file picker) can come later, with asking first.
 
-The list below is what was open before; the answers above settle 1–4.
 
 ## Decided (2026-12-22)
 
