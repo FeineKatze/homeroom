@@ -366,6 +366,11 @@ The result's `recolored` counts them and `ids` lists what was added.
 
 A group left empty is removed, with the preset the import made if nothing else follows it.
 
+#### `empty_trash({ notes: boolean }) → null`
+
+Deletes for good everything in "Recently deleted": the notes, or else the tasks and
+events. Single skipped dates of series stay.
+
 #### `erase_all() → null`
 
 Removes all tasks, events, notes, color presets and import groups for good, "Recently

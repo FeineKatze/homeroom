@@ -52,6 +52,11 @@ export const commands = {
 	 * once synced, every paired device. Devices, settings and logins stay.
 	 */
 	eraseAll: (options?: InvokeOptions) => __TAURI_INVOKE<null>("erase_all", undefined, options),
+	/**
+	 * Remove for good everything in "Recently deleted": that of the notes, or that
+	 * of tasks and events.
+	 */
+	emptyTrash: (notes: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("empty_trash", { notes }, options),
 	getTrashDays: (options?: InvokeOptions) => __TAURI_INVOKE<number>("get_trash_days", undefined, options),
 	setTrashDays: (days: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_trash_days", { days }, options),
 	listPresets: (options?: InvokeOptions) => __TAURI_INVOKE<ColorPreset_Serialize[]>("list_presets", undefined, options),

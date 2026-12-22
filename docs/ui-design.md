@@ -211,6 +211,11 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   the data, also a synced one, and the app only shows the bar then. The text of the
   notification is the date and time. Done, deleted and switched off are cancelled.
 
+## Recently deleted
+
+Opened, each of the two lists (tasks/events, notes) has **Delete all** above its entries;
+like "Delete" for one entry it asks with a second click ("Sure?").
+
 ## Erasing all data
 
 The last section of Settings, "Danger zone" (the same on PC and phone): **Erase all data…**

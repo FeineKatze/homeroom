@@ -501,6 +501,11 @@ impl Device {
         self.edit(|doc| doc.untrash(id))
     }
 
+    /// See [`TaskDoc::empty_trash`].
+    pub fn empty_trash(&self, notes: bool) -> Result<()> {
+        self.edit(|doc| doc.empty_trash(notes))
+    }
+
     pub fn purge_item(&self, id: &str) -> Result<()> {
         self.edit(|doc| doc.purge(id))
     }

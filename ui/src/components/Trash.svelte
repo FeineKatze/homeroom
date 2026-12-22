@@ -3,8 +3,9 @@
   import type { Trashed } from "../api";
   import { details } from "../format";
   import { i18n } from "../i18n/index.svelte";
-  import { act, app, hideTrashed } from "../state.svelte";
+  import { act, app, hideAllTrashed, hideTrashed } from "../state.svelte";
 
+  const ALL = "all";
   /** Clicked once, and waiting for the second. */
   let armed = $state<string>();
 
@@ -13,6 +14,15 @@
   function restore({ item: { id, date } }: Trashed) {
     hideTrashed(id, date);
     void act((c) => (date ? c.restoreOccurrence(id, date) : c.restoreItem(id)), "items");
+  }
+
+  function purgeAll() {
+    if (armed !== ALL) armed = ALL;
+    else {
+      armed = undefined;
+      hideAllTrashed();
+      void act((c) => c.emptyTrash(false), "items");
+    }
   }
 
   function purge(id: string) {
@@ -27,6 +37,11 @@
 <details>
   <summary>{i18n.t.trash.heading(app.trash.length)}</summary>
   {#if app.trashDays}<p class="muted small">{i18n.t.trash.emptied(app.trashDays)}</p>{/if}
+  {#if app.trash.some((t) => !t.item.date)}
+    <button class="purge all" onclick={purgeAll} onblur={() => (armed = undefined)}>
+      {armed === ALL ? i18n.t.item.sure : i18n.t.trash.purgeAll}
+    </button>
+  {/if}
   <ul>
     {#each app.trash as t (key(t))}
       <li style:--bar={t.item.color}>
@@ -91,6 +106,10 @@
   }
   .small {
     font-size: 0.9em;
+  }
+  .all {
+    width: 100%;
+    margin-top: var(--space-2);
   }
   .purge:hover:not(:disabled) {
     border-color: var(--color-danger);

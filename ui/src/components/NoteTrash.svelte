@@ -2,12 +2,22 @@
 <script lang="ts">
   import { i18n } from "../i18n/index.svelte";
   import type { NoteInfo } from "../api";
-  import { act, app, hideDeletedNote } from "../state.svelte";
+  import { act, app, hideAllDeletedNotes, hideDeletedNote } from "../state.svelte";
 
+  const ALL = "all";
   /** Clicked once, and waiting for the second. */
   let armed = $state<string>();
 
   const title = (n: NoteInfo) => n.name ?? (n.preview || i18n.t.notes.empty);
+
+  function purgeAll() {
+    if (armed !== ALL) armed = ALL;
+    else {
+      armed = undefined;
+      hideAllDeletedNotes();
+      void act((c) => c.emptyTrash(true), "notes");
+    }
+  }
 
   function purge(id: string) {
     if (armed !== id) armed = id;
@@ -21,6 +31,11 @@
 <details>
   <summary>{i18n.t.trash.heading(app.deletedNotes.length)}</summary>
   {#if app.trashDays}<p class="muted small">{i18n.t.trash.emptied(app.trashDays)}</p>{/if}
+  {#if app.deletedNotes.length}
+    <button class="purge all" onclick={purgeAll} onblur={() => (armed = undefined)}>
+      {armed === ALL ? i18n.t.item.sure : i18n.t.trash.purgeAll}
+    </button>
+  {/if}
   <ul>
     {#each app.deletedNotes as n (n.id)}
       <li style:--bar={n.color}>
@@ -82,6 +97,10 @@
   }
   .small {
     font-size: 0.9em;
+  }
+  .all {
+    width: 100%;
+    margin-top: var(--space-2);
   }
   .purge:hover:not(:disabled) {
     border-color: var(--color-danger);

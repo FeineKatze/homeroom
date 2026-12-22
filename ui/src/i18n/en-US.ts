@@ -397,6 +397,7 @@ export const enUS = {
     oneDate: "one date",
     restoreLabel: (title: string) => `Restore ${title}`,
     purgeLabel: (title: string) => `Delete ${title} for good`,
+    purgeAll: "Delete all",
   },
   untis: {
     explain: "Optional. Shows your school timetable. Your password stays on this device, in the system keystore, and is never synced.",

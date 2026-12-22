@@ -265,6 +265,16 @@ export function hideTrashed(id: string, date?: string | null) {
   app.trash = app.trash.filter((t) => t.item.id !== id || (date != null && t.item.date !== date));
 }
 
+/** Empty one of the "Recently deleted" lists at once, as [`hideItem`] does.
+    Single dates of series can only be restored, so they stay. */
+export function hideAllTrashed() {
+  app.trash = app.trash.filter((t) => t.item.date);
+}
+
+export function hideAllDeletedNotes() {
+  app.deletedNotes = [];
+}
+
 export function hideDeletedNote(id: string) {
   app.deletedNotes = app.deletedNotes.filter((n) => n.id !== id);
 }

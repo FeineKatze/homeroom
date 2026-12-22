@@ -55,6 +55,7 @@ macro_rules! commands {
             delete_import,
             undo_import,
             erase_all,
+            empty_trash,
             get_trash_days,
             set_trash_days,
             list_presets,
@@ -897,6 +898,14 @@ async fn undo_import(state: State<'_, AppState>, ids: Vec<String>) -> Result<(),
 async fn erase_all(state: State<'_, AppState>) -> Result<(), AppError> {
     let device = state.running()?.device.clone();
     blocking(move || device.erase_all()).await
+}
+
+/// Remove for good everything in "Recently deleted": that of the notes, or that
+/// of tasks and events.
+#[tauri::command]
+async fn empty_trash(state: State<'_, AppState>, notes: bool) -> Result<(), AppError> {
+    let device = state.running()?.device.clone();
+    blocking(move || device.empty_trash(notes)).await
 }
 
 /// Add a color preset for each of one's own WebUntis subjects that has none yet.

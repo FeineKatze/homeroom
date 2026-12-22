@@ -738,6 +738,12 @@ const handlers = {
     changed();
     return null;
   },
+  async emptyTrash(notes: boolean) {
+    if (notes) state.notes = state.notes.filter((n) => n.deleted_at === null);
+    else state.trash = [];
+    changed();
+    return null;
+  },
   async listImports() {
     return state.imports.map(({ id, name }) => {
       const count = [...state.imported.values()].filter((r) => r.group === id && state.events.some((e) => e.id === r.record));

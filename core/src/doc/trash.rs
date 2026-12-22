@@ -120,6 +120,33 @@ impl TaskDoc {
         Ok(())
     }
 
+    /// Remove for good everything deleted: the notes, or the tasks and events.
+    /// Single dates of a series stay, as they can only be restored.
+    pub fn empty_trash(&mut self, notes: bool) -> Result<()> {
+        let prefixes: &[&str] = if notes {
+            &[NOTE_PREFIX]
+        } else {
+            &[TASK_PREFIX, EVENT_PREFIX]
+        };
+        for prefix in prefixes {
+            for key in self.keys_with(prefix) {
+                let id = &key[prefix.len()..];
+                if !self
+                    .record(prefix, id)
+                    .is_ok_and(|obj| self.is_trashed(&obj))
+                {
+                    continue;
+                }
+                if notes {
+                    self.purge_note(id)?;
+                } else {
+                    self.purge(id)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Deleted records, last deleted first, then the deleted dates of the
     /// series that are still there.
     pub fn trashed(&self) -> Vec<Trashed> {
@@ -184,6 +211,26 @@ mod tests {
             ..NewTask::default()
         };
         doc.add(new).unwrap().id
+    }
+
+    #[test]
+    fn emptying_takes_one_list_and_only_what_is_deleted() {
+        let mut doc = TaskDoc::new();
+        let add = |doc: &mut TaskDoc, title| {
+            let new = crate::NewTask {
+                title,
+                ..Default::default()
+            };
+            doc.add(new).unwrap().id
+        };
+        let gone = add(&mut doc, "gone");
+        add(&mut doc, "kept");
+        doc.trash(&gone).unwrap();
+        doc.empty_trash(true).unwrap();
+        assert_eq!(doc.trashed().len(), 1);
+        doc.empty_trash(false).unwrap();
+        assert!(doc.trashed().is_empty());
+        assert_eq!(doc.tasks().len(), 1);
     }
 
     #[test]
