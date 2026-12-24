@@ -40,7 +40,8 @@ and a backup of the signing key.
 ### Next
 
 In this order:
-1. An extensive automatic testing session ([testing-session.md](testing-session.md)).
+1. Choose what to fix from the automatic testing session of 2026-12-24
+   ([testing/findings.md](testing/findings.md)); first A26, which overwrites notes.
 2. Go through [testing-homeroom.md](testing-homeroom.md).
 3. Decide how friends get the app.
 

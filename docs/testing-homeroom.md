@@ -86,6 +86,24 @@ Parts marked **(erases)** delete data for good: do them last, or on spare data.
 | 38 | Revoke a device | It no longer syncs, everywhere | |
 | 39 | Settings, **Erase all data** | Tasks, events, notes and colors gone on all; devices stay | |
 
+## From the automatic tests
+
+What those could not try ([testing/findings.md](testing/findings.md)). The first is a known
+failure: use notes that do not matter.
+
+| # | Do | Expect | Result |
+|---|---|---|---|
+| 40 | Phone: type into a note, go back **at once** with the gesture, open another one | Both notes have their own text (known to fail: A19, A26) | |
+| 41 | PC: type into a long note, click another one while still typing | The same | |
+| 42 | Phone: a reminder for later today, then change the time zone, app closed | A timed one rings at the same moment; a whole-day one at the new local time | |
+| 43 | Phone: set the clock an hour ahead and back, app closed | Reminders still ring once, on time | |
+| 44 | Phone: a reminder in 2 hours, screen off, phone lying still | Rings within a minute or so | |
+| 45 | Phone: battery saver on, then the same | Rings | |
+| 46 | Phone: "Force stop" the app, then open it | Later reminders ring again | |
+| 47 | Import a real calendar from Outlook, Google and Apple each | Times, whole days and left-out dates match the original | |
+| 48 | A week with a holiday in WebUntis | The days are empty; is it clear why? | |
+| 49 | Windows: fill in 1 to 12, restart Windows in between | Nothing lost | |
+
 ## Live development on a phone
 
 Phone on USB with USB debugging on, on the same Wi-Fi as the computer, then:
