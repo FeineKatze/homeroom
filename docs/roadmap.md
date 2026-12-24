@@ -44,8 +44,8 @@ In this order:
 1. From the automatic testing session of 2026-12-24
    ([testing/findings.md](testing/findings.md)): fixed are the notes, double adds, doubled
    imports, the WebUntis password retry, the crashing calendar file and rules ending before
-   2027, and series edited on two devices (A7–A9). Next the clock-change reminders
-   (D13, D14), before March.
+   2027, and series edited on two devices (A7–A9). Also the reminders at
+   clock changes and when travelling (D13–D15). The rest of the findings is open.
 2. Go through [testing-homeroom.md](testing-homeroom.md).
 3. Decide how friends get the app.
 

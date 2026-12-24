@@ -68,13 +68,11 @@ test("D19 when reminders ring", () => {
   }
 });
 
-// Known failure: 8 hours after midnight is 9:00 or 7:00 on these days.
-test.fails("D13 whole days ring at 8, also when the clock changes", () => {
+test("D13 whole days ring at 8, also when the clock changes", () => {
   expect([rings("2027-03-28", null), rings("2027-10-31", null)]).toEqual(["2027-03-28T08:00", "2027-10-31T08:00"]);
 });
 
-// Known failure: 1440 minutes are not a day when the clock changes.
-test.fails("D14 a day before is the same time of day, also when the clock changes", () => {
+test("D14 a day before is the same time of day, also when the clock changes", () => {
   expect(rings("2027-03-28T10:00", "1440")).toBe("2027-03-27T10:00");
 });
 

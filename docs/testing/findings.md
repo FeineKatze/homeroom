@@ -18,6 +18,9 @@ run as normal ones. Their sections below describe the app as it was. Still open:
 [../plans/series-two-devices.md](../plans/series-two-devices.md). Still open there: a rename
 of the whole series reaches only the earlier part.
 
+**And (2026-12-25):** D13, D14, D15: reminders count days on this device's calendar, and a
+whole day ends on this device. Android still recalculates its alarms only when the app runs.
+
 When tested, **42 lines of the list failed**, shown by 61 tests (48 core, 13 UI) that stay in the
 suite. 56 more new tests pass.
 

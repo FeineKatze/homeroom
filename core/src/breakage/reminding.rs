@@ -41,7 +41,6 @@ fn d19_when_reminders_ring() {
 }
 
 #[test]
-#[ignore = "known failure D13: counted as 8 hours after midnight"]
 fn d13_whole_days_ring_at_8_also_when_the_clock_changes() {
     for day in ["2027-03-28", "2027-10-31"] {
         assert_eq!(rings(day, None, BERLIN), format!("{day}T08:00"));
@@ -56,7 +55,6 @@ fn d14_a_day_before_a_whole_day_is_8_also_when_the_clock_changes() {
 }
 
 #[test]
-#[ignore = "known failure D14: a day is counted as 1440 minutes"]
 fn d14_a_day_before_is_the_same_time_of_day_also_when_the_clock_changes() {
     assert_eq!(
         rings("2027-03-28T10:00", Some("1440"), BERLIN),
@@ -66,7 +64,6 @@ fn d14_a_day_before_is_the_same_time_of_day_also_when_the_clock_changes() {
 
 /// A date stays the same date when travelling; so should 08:00 stay 08:00.
 #[test]
-#[ignore = "known failure D13: midnight of the entry's own zone"]
 fn d13_whole_days_ring_at_8_on_a_device_that_travels() {
     for there in ["America/New_York", "Asia/Tokyo"] {
         assert_eq!(
@@ -111,7 +108,6 @@ fn plan(planner: &mut Planner, doc: &TaskDoc, now: &str, there: &str, clock: &mu
 }
 
 #[test]
-#[ignore = "known failure D15: the day ends in the entry's own zone"]
 fn d15_an_evening_reminder_rings_on_a_device_far_to_the_west() {
     let mut doc = TaskDoc::new();
     let id = event(&mut doc, "Pack", when("2027-02-10"), None);

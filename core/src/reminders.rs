@@ -8,7 +8,11 @@
 use std::collections::HashSet;
 
 use anyhow::Result;
-use jiff::{Span, Timestamp, civil::Date, tz::TimeZone};
+use jiff::{
+    Span, Timestamp,
+    civil::{Date, DateTime},
+    tz::TimeZone,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{Device, Item, PageRequest, TaskStatus, When, query::MAX_PAGE, time};
@@ -37,37 +41,60 @@ pub fn split_remind(remind: Option<&str>) -> (Option<&str>, bool) {
     }
 }
 
+/// The date of something without a time. It stays the same in every zone, so it
+/// is read in the zone it was written in.
+fn date_of_day(start: &When, tz: &TimeZone) -> Option<Date> {
+    let zone = TimeZone::get(&start.tz).unwrap_or_else(|_| tz.clone());
+    let at = Timestamp::from_millisecond(start.utc_ms).ok()?;
+    Some(at.to_zoned_datetime(zone).date())
+}
+
+/// What a clock in `tz` shows as `local`, in Unix milliseconds.
+fn on_the_clock(local: DateTime, tz: &TimeZone) -> Option<i64> {
+    let at = local.to_zoned_datetime(tz.clone()).ok()?;
+    Some(at.timestamp().as_millisecond())
+}
+
 /// When to remind of something, or `None` for never. `tz` is this device's zone.
 /// The setting may end in [`AND_AT_START`], which does not change this time.
+///
+/// Days are days of the calendar, also when the clocks change: a whole day is
+/// reminded of by this device's clock, and whole days before a time are the
+/// same time of day.
 pub fn remind_at(start: &When, remind: Option<&str>, tz: &TimeZone) -> Option<i64> {
     let remind = split_remind(remind).0.filter(|r| !r.is_empty());
     if remind == Some("off") {
         return None;
     }
     if let Some((days, hour, minute)) = remind.and_then(custom) {
-        // A date without a time stays the same date in every zone.
-        let zone = if start.all_day {
-            TimeZone::get(&start.tz).unwrap_or_else(|_| tz.clone())
+        let date = if start.all_day {
+            date_of_day(start, tz)?
         } else {
-            tz.clone()
+            Timestamp::from_millisecond(start.utc_ms)
+                .ok()?
+                .to_zoned_datetime(tz.clone())
+                .date()
         };
-        let date = Timestamp::from_millisecond(start.utc_ms)
-            .ok()?
-            .to_zoned_datetime(zone)
-            .date();
-        let day = date.checked_sub(Span::new().days(days)).ok()?;
-        let at = day
-            .at(hour, minute, 0, 0)
-            .to_zoned_datetime(tz.clone())
-            .ok()?;
-        return Some(at.timestamp().as_millisecond());
+        let day = date.checked_sub(Span::new().try_days(days).ok()?).ok()?;
+        return on_the_clock(day.at(hour, minute, 0, 0), tz);
     }
     let minutes = match remind {
         Some(minutes) => minutes.parse::<i64>().ok()?,
         None if start.all_day => -STANDARD_ALL_DAY_HOUR * 60,
         None => STANDARD_MINUTES,
     };
-    Some(start.utc_ms - minutes * MINUTE)
+    if start.all_day {
+        let midnight = date_of_day(start, tz)?.at(0, 0, 0, 0);
+        let span = Span::new().try_minutes(minutes).ok()?;
+        return on_the_clock(midnight.checked_sub(span).ok()?, tz);
+    }
+    if minutes != 0 && minutes % (24 * 60) == 0 {
+        let at = Timestamp::from_millisecond(start.utc_ms).ok()?;
+        let local = at.to_zoned_datetime(tz.clone()).datetime();
+        let span = Span::new().try_days(minutes / (24 * 60)).ok()?;
+        return on_the_clock(local.checked_sub(span).ok()?, tz);
+    }
+    start.utc_ms.checked_sub(minutes.checked_mul(MINUTE)?)
 }
 
 /// `d2@18:00`: so many days before, at a time of day.
@@ -85,9 +112,17 @@ fn custom(remind: &str) -> Option<(i64, i8, i8)> {
     (hour < 24 && minute < 60).then_some((days.parse().ok()?, hour, minute))
 }
 
-/// The end of the time in which it is still worth saying.
-fn say_until(start: &When) -> i64 {
-    start.utc_ms + if start.all_day { DAY } else { LATE }
+/// The end of the time in which it is still worth saying: for a whole day, the
+/// end of that day on this device.
+fn say_until(start: &When, tz: &TimeZone) -> i64 {
+    let day_ends = || {
+        let next = date_of_day(start, tz)?.tomorrow().ok()?;
+        on_the_clock(next.at(0, 0, 0, 0), tz)
+    };
+    match start.all_day {
+        true => day_ends().unwrap_or(start.utc_ms + DAY),
+        false => start.utc_ms + LATE,
+    }
 }
 
 /// One date of one item; moving it makes it a new one.
@@ -138,7 +173,7 @@ fn reminders<'a>(items: &'a [Item], tz: &TimeZone) -> impl Iterator<Item = Remin
     items.iter().flat_map(move |item| {
         let mut found = Vec::new();
         if let Some(start) = item.when.as_ref().filter(|_| !item.done) {
-            let until = say_until(start);
+            let until = say_until(start, tz);
             let before = remind_at(start, item.remind.as_deref(), tz);
             if let Some(at) = before {
                 found.push(Reminder {
