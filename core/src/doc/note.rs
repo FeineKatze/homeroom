@@ -113,7 +113,7 @@ impl TaskDoc {
 
     pub fn note(&mut self, id: &str) -> Result<Note> {
         let (info, text) = self.note_info(id)?;
-        let version = self.version();
+        let version = self.version(id);
         Ok(Note {
             info,
             text,
@@ -121,15 +121,20 @@ impl TaskDoc {
         })
     }
 
-    fn version(&mut self) -> String {
+    /// Names the note and a state of the data, so that what was written for
+    /// one note cannot be saved over another.
+    fn version(&mut self, id: &str) -> String {
         let heads: Vec<String> = self.doc.get_heads().iter().map(|h| h.to_string()).collect();
-        heads.join(",")
+        format!("{id}:{}", heads.join(","))
     }
 
     /// The changes a version names, if this document has them all.
-    fn parse_version(&mut self, version: &str) -> Result<Vec<ChangeHash>> {
+    fn parse_version(&mut self, id: &str, version: &str) -> Result<Vec<ChangeHash>> {
         let unknown = || fail(ErrorCode::InvalidInput, "unknown version of the note");
         version
+            .strip_prefix(id)
+            .and_then(|rest| rest.strip_prefix(':'))
+            .ok_or_else(unknown)?
             .split(',')
             .map(|hex| {
                 let hash: ChangeHash = hex.parse().map_err(|_| unknown())?;
@@ -184,10 +189,10 @@ impl TaskDoc {
     pub fn save_note(&mut self, id: &str, text: &str, version: &str) -> Result<SavedNote> {
         // Fails early for an unknown note or version.
         self.record(NOTE_PREFIX, id)?;
-        let at = self.parse_version(version)?;
+        let at = self.parse_version(id, version)?;
         self.doc.isolate(&at);
         let written = self.write_text(id, text);
-        let base = self.version();
+        let base = self.version(id);
         self.doc.integrate();
         if written? {
             let obj = self.record(NOTE_PREFIX, id)?;
@@ -319,7 +324,7 @@ mod tests {
     fn names_colors_and_bad_saves() {
         let mut doc = TaskDoc::new();
         let preset = doc.add_preset(None, "#112233").unwrap();
-        let early = doc.note_version_for_tests();
+        let before = doc.version("");
         let id = doc
             .add_note(Some(" Plan "), None, Some(&preset.id))
             .unwrap();
@@ -336,6 +341,8 @@ mod tests {
         );
         assert_eq!(info.preset, None);
 
+        // Of this note, but from before there was one.
+        let early = format!("{id}{before}");
         for version in ["", "nonsense", &"0".repeat(64), &early] {
             let error = doc.save_note(&id, "x", version).unwrap_err();
             assert_eq!(code_of(&error), ErrorCode::InvalidInput, "{version}");
@@ -343,11 +350,5 @@ mod tests {
         // A refused save leaves the document as usable as before.
         write(&mut doc, &id, |_| "works".into());
         assert_eq!(doc.note(&id).unwrap().text, "works");
-    }
-
-    impl TaskDoc {
-        fn note_version_for_tests(&mut self) -> String {
-            self.version()
-        }
     }
 }

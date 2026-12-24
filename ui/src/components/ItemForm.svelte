@@ -41,6 +41,8 @@
   let initial = $state(emptyFields());
   let ready = $state(!target);
   let problem = $state("");
+  /** Being saved: a second press must not add it twice. */
+  let saving = false;
   /** The start date before the last change of it, for moving the end along. */
   let startDate = "";
 
@@ -150,6 +152,7 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
+    if (saving) return;
     problem = "";
     let start: string, end: string, before: [string, string];
     let reminder: string | null = null;
@@ -179,6 +182,9 @@
     const [from, to] = moved ? [start, kind === "event" ? end : null] : [null, null];
     const tz = moved ? timeZone() : null;
     let done = false;
+    /** Added, though not all of it could be saved. */
+    let partly = false;
+    saving = true;
     const rrule = fields.rrule;
 
     const failed = await attempt(async (c) => {
@@ -188,7 +194,10 @@
           kind === "task"
             ? await c.addTask(title, start || null, rrule || null, timeZone(), ...rest)
             : await c.addEvent(title, start, end || null, rrule || null, timeZone(), ...rest);
+        // It is there now: a failure from here on must not add it again.
+        done = partly = true;
         if (reminder !== null) await c.setReminder(id, reminder);
+        partly = false;
       } else {
         const { id, date } = target.item;
         const name = changed(title, initial.title);
@@ -203,11 +212,15 @@
       done = true;
     }, "items");
 
+    saving = false;
     problem = failed ?? "";
+    if (partly && failed) problem = i18n.t.form.addedWithoutReminder(failed);
     if (!done) return;
     if (target) closeEdit();
     else {
       fill(emptyFields());
+      // What went wrong is said here, so stay.
+      if (partly) return;
       // Added from the calendar: back there.
       if (view.adding) showTab("calendar");
       // On a phone the form has a screen of its own, which is left once done.

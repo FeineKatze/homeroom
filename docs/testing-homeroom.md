@@ -88,12 +88,12 @@ Parts marked **(erases)** delete data for good: do them last, or on spare data.
 
 ## From the automatic tests
 
-What those could not try ([testing/findings.md](testing/findings.md)). The first is a known
-failure: use notes that do not matter.
+What those could not try ([testing/findings.md](testing/findings.md)). 40 and 41 were
+failures that are fixed now; they are not yet confirmed in the running app.
 
 | # | Do | Expect | Result |
 |---|---|---|---|
-| 40 | Phone: type into a note, go back **at once** with the gesture, open another one | Both notes have their own text (known to fail: A19, A26) | |
+| 40 | Phone: type into a note, go back **at once** with the gesture, open another one | Both notes have their own text, the last words too | |
 | 41 | PC: type into a long note, click another one while still typing | The same | |
 | 42 | Phone: a reminder for later today, then change the time zone, app closed | A timed one rings at the same moment; a whole-day one at the new local time | |
 | 43 | Phone: set the clock an hour ahead and back, app closed | Reminders still ring once, on time | |

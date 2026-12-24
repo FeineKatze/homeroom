@@ -70,7 +70,9 @@
       if (asked !== login) return;
       const { code, message } = toAppError(error);
       const reason = (i18n.t.errors as Partial<Record<string, string>>)[code] ?? message;
-      weeks.set(key, { table: weeks.get(key)?.table, problem: reason, restricted: code === "untis_not_allowed" });
+      // It is not sent again, so say what helps.
+      const problem = code === "untis_login_failed" ? `${reason} ${t.loginAgain}` : reason;
+      weeks.set(key, { table: weeks.get(key)?.table, problem, restricted: code === "untis_not_allowed" });
     }
   }
 

@@ -4,6 +4,8 @@
 use std::sync::Mutex;
 
 use anyhow::Result;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use serde_json::{Value, json};
 
 use super::model::{Identity, UntisConfig};
@@ -32,6 +34,8 @@ pub(crate) struct Rpc<T> {
     config: UntisConfig,
     password: String,
     session: Mutex<Option<Session>>,
+    /// WebUntis said no to this password.
+    refused: AtomicBool,
 }
 
 impl<T: Transport> Rpc<T> {
@@ -48,6 +52,7 @@ impl<T: Transport> Rpc<T> {
             config,
             password,
             session: Mutex::new(None),
+            refused: AtomicBool::new(false),
         })
     }
 
@@ -59,7 +64,24 @@ impl<T: Transport> Rpc<T> {
     fn with_session<R>(&self, f: impl FnOnce(&Session) -> R) -> Result<R> {
         let mut session = self.session.lock().unwrap();
         if session.is_none() {
-            *session = Some(self.login().map_err(map_failure)?);
+            // A refused password is not sent again: schools lock accounts after
+            // some wrong ones. Logging in anew makes a new client.
+            let refused = || Failure::Rpc {
+                code: BAD_CREDENTIALS,
+                message: String::new(),
+            };
+            if self.refused.load(Ordering::Relaxed) {
+                return Err(map_failure(refused()));
+            }
+            *session = Some(
+                self.login()
+                    .inspect_err(|e| {
+                        if matches!(e, Failure::Rpc { code, .. } if *code == BAD_CREDENTIALS) {
+                            self.refused.store(true, Ordering::Relaxed);
+                        }
+                    })
+                    .map_err(map_failure)?,
+            );
         }
         Ok(f(session.as_ref().unwrap()))
     }

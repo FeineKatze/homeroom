@@ -242,8 +242,7 @@ async function addForm() {
 const called = async (title: string) =>
   (await api.commands.listTasks(today(), null, null, "all", 0, 500)).items.filter((i) => i.title === title).length;
 
-// Known failure: Add stays usable while the backend works.
-test.fails("A25 pressing Add twice quickly adds one task", async () => {
+test("A25 pressing Add twice quickly adds one task", async () => {
   const { set, add, title } = await addForm();
   await set("Title", "Atlas");
   void add();
@@ -253,8 +252,7 @@ test.fails("A25 pressing Add twice quickly adds one task", async () => {
   expect(await called("Atlas")).toBe(1);
 });
 
-// Known failure: the task is there, but the form says it failed.
-test.fails("A24 a second try after an error does not add the task again", async () => {
+test("A24 a second try after an error does not add the task again", async () => {
   const { form, set, add, title } = await addForm();
   await set("Title", "Atlas");
   await set("Due date", today());
@@ -317,8 +315,7 @@ const noteText = async () => {
   return (await api.commands.getNote(note.id)).text;
 };
 
-// Known failure: see A26.
-test.fails("A19 the last words are kept when a note is left at once", async () => {
+test("A19 the last words are kept when a note is left at once", async () => {
   const { pane, area, type } = await openNote(/Pack for Friday/);
   await type(`${area.value}last words`);
   await fireEvent.click(pane.getByRole("button", { name: /Locker code/ }));
@@ -331,8 +328,7 @@ const allNotes = async () => {
   return Promise.all(list.map(async (n) => (await api.commands.getNote(n.id)).text));
 };
 
-// Known failure: the editor asks for the id of the note chosen next.
-test.fails("A26 leaving a note at once does not write its text into the next one", async () => {
+test("A26 leaving a note at once does not write its text into the next one", async () => {
   const { pane, area, type } = await openNote(/Pack for Friday/);
   await type(`${area.value}last words`);
   await fireEvent.click(pane.getByRole("button", { name: /Locker code/ }));
@@ -342,8 +338,7 @@ test.fails("A26 leaving a note at once does not write its text into the next one
 
 /** As with a mouse: the text field loses the focus first, which saves; but the
     save before that is still under way. */
-// Known failure: as above.
-test.fails("A26 nor while an earlier save is still under way", async () => {
+test("A26 nor while an earlier save is still under way", async () => {
   const { pane, area, type } = await openNote(/Pack for Friday/);
   const pack = (await api.commands.listNotes(false)).find((n) => n.name === "Pack for Friday")!.id;
   const saves = vi.spyOn(api.commands, "saveNote");
@@ -368,8 +363,7 @@ test("A19 the last words are kept when the text field loses the focus first", as
   expect(await allNotes()).toContain("Locker code is with Jonas\n");
 });
 
-// Known failure: there is no note any more whose id could be read.
-test.fails("A19 on a phone the last words are kept when going back at once", async () => {
+test("A19 on a phone the last words are kept when going back at once", async () => {
   layout.phone = true;
   try {
     const { pane, area, type } = await openNote(/Pack for Friday/);
@@ -402,8 +396,7 @@ test("A19 typing during a slow save loses nothing", async () => {
   expect(area.value).toBe(`${before}one two three`);
 });
 
-// Known failure: only typing again or leaving the field tries again.
-test.fails("A19 a save that failed is tried again by itself", async () => {
+test("A19 a save that failed is tried again by itself", async () => {
   const { area, type } = await openNote(/Pack for Friday/);
   controls.failNext("saveNote", "storage");
   await type(`${area.value}last words`);
@@ -411,8 +404,7 @@ test.fails("A19 a save that failed is tried again by itself", async () => {
   await waitFor(async () => expect(await noteText()).toContain("last words"), { timeout: 3500 });
 }, 10_000);
 
-// Known failure: the message was in the editor, which is gone.
-test.fails("A19 leaving a note whose save fails says so", async () => {
+test("A19 leaving a note whose save fails says so", async () => {
   const { pane, area, type } = await openNote(/Pack for Friday/);
   controls.failNext("saveNote", "storage");
   await type(`${area.value}last words`);

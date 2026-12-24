@@ -317,7 +317,8 @@ test("switching notes keeps what was typed; a deleted note can be restored", asy
   const { pane, open } = await notes();
   const area = await open("Locker code");
   await type(area, "Locker code is 4711\n");
-  await open("Pack for Friday");
+  const pack = await open("Pack for Friday");
+  await waitFor(() => expect(pack.value).not.toContain("4711"));
   expect(await pane.findByRole("button", { name: /4711/ })).toBeTruthy();
 
   await open("4711");
@@ -327,7 +328,7 @@ test("switching notes keeps what was typed; a deleted note can be restored", asy
   );
   await fireEvent.click(pane.getByText(/Recently deleted/));
   await fireEvent.click(
-    await pane.findByRole("button", { name: /^Restore Pack for Friday/ }),
+    await pane.findByRole("button", { name: /^Restore Locker code/ }),
   );
   expect(await pane.findByRole("button", { name: /4711/ })).toBeTruthy();
 });

@@ -26,7 +26,6 @@ fn a1_a_file_imported_twice_on_one_device_adds_nothing() {
 }
 
 #[test]
-#[ignore = "known failure A1: imported entries get random ids"]
 fn a1_a_file_imported_on_two_devices_before_they_sync_is_there_once() {
     let mut a = TaskDoc::new();
     let mut b = a.fork();
@@ -38,7 +37,6 @@ fn a1_a_file_imported_on_two_devices_before_they_sync_is_there_once() {
 }
 
 #[test]
-#[ignore = "known failure A1: groups and presets get random ids"]
 fn a1_a_file_imported_on_two_devices_makes_one_group_and_one_preset() {
     let mut a = TaskDoc::new();
     let mut b = a.fork();
@@ -49,7 +47,6 @@ fn a1_a_file_imported_on_two_devices_makes_one_group_and_one_preset() {
 }
 
 #[test]
-#[ignore = "known failure A2: imported entries get random ids"]
 fn a2_a_calendar_refreshed_on_two_devices_gains_an_entry_once() {
     let mut a = TaskDoc::new();
     let options = ImportOptions {
@@ -297,7 +294,6 @@ fn helper_reads_a_deeply_nested_file() {
 }
 
 #[test]
-#[ignore = "known failure B5: the parser runs out of stack"]
 fn b5_a_deeply_nested_file_does_not_end_the_app() {
     let mut ended = Vec::new();
     for depth in [100, 1_000, 10_000, 100_000] {
@@ -368,7 +364,6 @@ fn b5_random_damage_never_panics() {
 }
 
 #[test]
-#[ignore = "known failure D1: rules are checked against a start in 2027"]
 fn d1_a_series_that_ended_before_2027_is_read() {
     let found = read(&calendar(&vevent(
         "UID:1\r\nSUMMARY:Course\r\nDTSTART;TZID=Europe/Berlin:20260907T150000\r\n\

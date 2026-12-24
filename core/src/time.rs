@@ -142,7 +142,9 @@ fn rule_parts(rule: &str) -> Result<()> {
         bail!("an RRULE needs FREQ=DAILY, WEEKLY, MONTHLY or YEARLY");
     }
     // Let the expansion library judge the rest.
-    let start = When::parse("2027-01-01", Some("UTC"))?;
+    // A start before any rule's end: the entry's own start is not known here,
+    // and a series may well have ended already.
+    let start = When::parse("1970-01-01", Some("UTC"))?;
     crate::recur::rule_set(&start, rule)?;
     Ok(())
 }

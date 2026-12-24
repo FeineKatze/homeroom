@@ -279,7 +279,6 @@ fn b2_the_password_is_in_no_file_no_event_and_not_in_the_settings() {
 
 /// Schools lock an account after some wrong passwords.
 #[test]
-#[ignore = "known failure B8: every week shown logs in again"]
 fn b8_a_password_that_was_refused_is_not_sent_again_and_again() {
     let dir = tempfile::TempDir::new().unwrap();
     let changed = Arc::new(Mutex::new(false));

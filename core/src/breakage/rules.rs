@@ -26,14 +26,12 @@ fn within<T: Send + 'static>(name: &str, f: impl FnOnce() -> T + Send + 'static)
 }
 
 #[test]
-#[ignore = "known failure D1: rules are checked against a start in 2027"]
 fn d1_a_rule_may_end_before_2027() {
     check_rrule("FREQ=WEEKLY;UNTIL=20261231").unwrap();
     check_rrule("FREQ=WEEKLY;UNTIL=20260630T220000Z").unwrap();
 }
 
 #[test]
-#[ignore = "known failure D1: rules are checked against a start in 2027"]
 fn d1_a_series_of_this_year_can_be_added_and_split() {
     let mut doc = TaskDoc::new();
     let id = event(

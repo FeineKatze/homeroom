@@ -21,6 +21,8 @@ use crate::{
 
 /// Far more than a calendar of many years needs.
 const MAX_BYTES: usize = 10 * 1024 * 1024;
+/// Parts inside parts: an alarm in an event in a calendar is three.
+const MAX_DEPTH: usize = 10;
 
 /// The text of a calendar from what was pasted: a link to one (`https://` or
 /// `webcal://`), which is downloaded, or else the text itself.
@@ -210,6 +212,9 @@ pub fn read(text: &str, device_zone: &str, now: Timestamp) -> Result<Preview> {
         return Err(not_a_calendar());
     }
     let text = unfold(text);
+    if nested_too_deep(&text) {
+        return Err(not_a_calendar());
+    }
     let calendar = read_calendar(&text).map_err(|_| not_a_calendar())?;
 
     let calendar_zone = calendar
@@ -295,6 +300,26 @@ pub fn read(text: &str, device_zone: &str, now: Timestamp) -> Result<Preview> {
         }
     }
     Ok(preview)
+}
+
+/// The parser takes one level of the stack for each part inside another, so a
+/// file made for it could end the app. Real calendars nest two or three deep.
+fn nested_too_deep(text: &str) -> bool {
+    let mut open: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let line = line.trim().to_ascii_uppercase();
+        if let Some(name) = line.strip_prefix("BEGIN:") {
+            open.push(name.to_string());
+        } else if let Some(name) = line.strip_prefix("END:")
+            && open.last().is_some_and(|last| last == name)
+        {
+            open.pop();
+        }
+        if open.len() > MAX_DEPTH {
+            return true;
+        }
+    }
+    false
 }
 
 /// [`read`] with this device's zone and time.

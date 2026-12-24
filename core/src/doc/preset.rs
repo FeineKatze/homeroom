@@ -61,9 +61,18 @@ impl TaskDoc {
     }
 
     pub fn add_preset(&mut self, name: Option<&str>, color: &str) -> Result<ColorPreset> {
+        self.add_preset_as(None, name, color)
+    }
+
+    pub(super) fn add_preset_as(
+        &mut self,
+        wanted: Option<&str>,
+        name: Option<&str>,
+        color: &str,
+    ) -> Result<ColorPreset> {
         let color = hex_color(color)?;
         let name = name.map(str::trim).filter(|n| !n.is_empty());
-        let (id, obj, created_at) = self.create(PRESET_PREFIX)?;
+        let (id, obj, created_at) = self.create_as(PRESET_PREFIX, wanted)?;
         self.doc.put(&obj, "color", color.as_str())?;
         if let Some(name) = name {
             self.doc.put(&obj, "name", name)?;

@@ -17,6 +17,7 @@ use anyhow::Result;
 use automerge::{ROOT, ScalarValue, transaction::Transactable};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use super::{
     DEFAULT_COLOR, EVENT_PREFIX, EXCEPTION_PREFIX, Span, TASK_PREFIX, TaskDoc, note::NOTE_PREFIX,
@@ -32,6 +33,16 @@ pub(super) const IMPORT_PREFIX: &str = "import:";
 const LINK_FIELD: &str = "link";
 const LINK_COLOR_FIELD: &str = "link_color";
 const LINK_REMINDERS_FIELD: &str = "link_reminders";
+
+/// An id that is the same on every device for the same `parts`.
+fn derived_id(parts: &[&str]) -> String {
+    let mut hash = Sha256::new();
+    for part in parts {
+        hash.update(part.as_bytes());
+        hash.update([0]);
+    }
+    data_encoding::HEXLOWER.encode(&hash.finalize()[..8])
+}
 
 /// How to add what a file holds.
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -197,6 +208,7 @@ impl TaskDoc {
             .and_then(|v| v.as_bool())
             == Some(true);
 
+        let name = self.string(&obj, "name").unwrap_or_default();
         let mut known = self.known_in(Some(group), entries);
         let mut result = Imported::default();
         for entry in entries {
@@ -206,7 +218,7 @@ impl TaskDoc {
                 result.past += 1;
             } else {
                 known.insert(entry.uid.clone());
-                let id = self.put_entry(entry, color.as_deref(), reminders)?;
+                let id = self.put_entry(&name, entry, color.as_deref(), reminders)?;
                 let obj = match entry.kind {
                     Kind::Task => self.record(TASK_PREFIX, &id)?,
                     Kind::Event => self.record(EVENT_PREFIX, &id)?,
@@ -372,7 +384,8 @@ impl TaskDoc {
                 None => {
                     made_preset = true;
                     let color = picked.as_deref().unwrap_or(DEFAULT_COLOR);
-                    self.add_preset(Some(name), color)?.id
+                    self.add_preset_as(Some(&derived_id(&["preset", name])), Some(name), color)?
+                        .id
                 }
             };
             let color = self.new_color(None, None, Some(&id))?.flatten();
@@ -384,7 +397,8 @@ impl TaskDoc {
         let group = match group {
             Some(id) => id,
             None => {
-                let (id, obj, _) = self.create(IMPORT_PREFIX)?;
+                let wanted = derived_id(&["group", name]);
+                let (id, obj, _) = self.create_as(IMPORT_PREFIX, Some(&wanted))?;
                 self.doc.put(&obj, "name", name)?;
                 id
             }
@@ -414,7 +428,7 @@ impl TaskDoc {
             }
         }
         for entry in new {
-            let id = self.put_entry(entry, color.as_deref(), options.standard_reminders)?;
+            let id = self.put_entry(name, entry, color.as_deref(), options.standard_reminders)?;
             let obj = match entry.kind {
                 Kind::Task => self.record(TASK_PREFIX, &id)?,
                 Kind::Event => self.record(EVENT_PREFIX, &id)?,
@@ -543,9 +557,10 @@ impl TaskDoc {
             })
     }
 
-    /// Write one entry, without committing.
+    /// Write one entry of the calendar `calendar`, without committing.
     fn put_entry(
         &mut self,
+        calendar: &str,
         entry: &Entry,
         color: Option<&str>,
         standard_reminders: bool,
@@ -554,7 +569,12 @@ impl TaskDoc {
             Kind::Task => TASK_PREFIX,
             Kind::Event => EVENT_PREFIX,
         };
-        let (id, obj, _) = self.create(prefix)?;
+        // Made from what the entry is, so that two devices which import a
+        // calendar before they sync write the same records, not two of each.
+        // Not from the `UID`: some sites make new ones for every download.
+        let start = serde_json::to_string(&entry.start)?;
+        let wanted = derived_id(&[calendar, prefix, &entry.title, &start]);
+        let (id, obj, _) = self.create_as(prefix, Some(&wanted))?;
         self.doc.put(&obj, "title", entry.title.as_str())?;
         self.put_details(&obj, Some(color), Some(entry.description.as_deref()))?;
         self.doc.put(&obj, UID_FIELD, entry.uid.as_str())?;

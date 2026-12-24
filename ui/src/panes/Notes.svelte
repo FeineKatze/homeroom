@@ -80,7 +80,7 @@
       />
       <button class="danger" title={i18n.t.notes.trashHint} onclick={() => trash(note.id)}>{i18n.t.notes.trash}</button>
     </div>
-    <NoteEditor id={note.id} focus={note.id === fresh} ondiscard={() => discard(note.id)} />
+    <NoteEditor id={note.id} focus={note.id === fresh} ondiscard={discard} />
   {/key}
 {/snippet}
 

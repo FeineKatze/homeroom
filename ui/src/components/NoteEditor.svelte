@@ -6,7 +6,7 @@
 
   import { api, toAppError, type Note } from "../api";
   import { moveCursor } from "../cursor";
-  import { load } from "../state.svelte";
+  import { app, load } from "../state.svelte";
 
   let {
     id,
@@ -16,14 +16,19 @@
     id: string;
     focus?: boolean;
     /** A note just made (`focus`) was left with nothing written in it. */
-    ondiscard?: () => void;
+    ondiscard?: (id: string) => void;
   } = $props();
 
+  /** The note of this editor. `id` itself must not be read later: it is the
+      chosen note's, which by the last save may be another one. */
+  const noteId = untrack(() => id);
   /** Whether this note was only just made, which is when it is typed into at once. */
   const created = untrack(() => focus);
 
   /** How long typing has to pause before saving. */
   const PAUSE_MS = 800;
+  /** How long after a failed save it is tried again. */
+  const RETRY_MS = 2000;
 
   let area = $state<HTMLTextAreaElement>();
   let loaded = $state(false);
@@ -34,6 +39,9 @@
   let saved = "";
   let version = "";
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The note has been left: what goes wrong is said across the top. */
+  let gone = false;
+  let said = "";
   // One exchange with the backend at a time, so that answers stay in order.
   let queue = Promise.resolve();
 
@@ -58,7 +66,7 @@
     try {
       if (!loaded) return;
       if (sent !== saved) {
-        const answer = await api.commands.saveNote(id, sent, version);
+        const answer = await api.commands.saveNote(noteId, sent, version);
         if (text === sent) show(answer.note);
         else {
           // Typed on meanwhile: the next save starts from what was sent.
@@ -67,15 +75,21 @@
         }
         await load("notes");
       } else {
-        const note = await api.commands.getNote(id);
+        const note = await api.commands.getNote(noteId);
         // Text typed during the call still belongs to the old version.
         if (text === sent) show(note);
       }
       problem = "";
+      if (said && app.notice?.message === said) app.notice = undefined;
     } catch (e) {
       const error = toAppError(e);
       // Gone for good on another device; the list is about to drop it.
-      if (error.code !== "not_found") problem = i18n.t.notes.notSaved(error.message);
+      if (error.code === "not_found") return;
+      problem = i18n.t.notes.notSaved(error.message);
+      if (gone && sent !== saved) app.notice = { code: error.code, message: (said = problem) };
+      clearTimeout(timer);
+      // Nothing to keep trying for once it is left with all of it saved.
+      if (!gone || sent !== saved) timer = setTimeout(sync, RETRY_MS);
     }
   }
 
@@ -94,7 +108,7 @@
     const stop = api.events.onTasksChanged(() => sync());
     queue = queue.then(async () => {
       try {
-        const note = await api.commands.getNote(id);
+        const note = await api.commands.getNote(noteId);
         loaded = true;
         show(note);
         if (focus) queueMicrotask(() => area?.focus());
@@ -106,8 +120,9 @@
     document.addEventListener("visibilitychange", hidden);
     return () => {
       // Whatever was typed last is saved on the way out.
+      gone = true;
       sync();
-      if (created && !text.trim()) ondiscard?.();
+      if (created && !text.trim()) ondiscard?.(noteId);
       document.removeEventListener("visibilitychange", hidden);
       void stop.then((s) => s());
     };

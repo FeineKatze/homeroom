@@ -320,9 +320,23 @@ impl TaskDoc {
 
     /// Create `<prefix><id>` with the fields every record has.
     fn create(&mut self, prefix: &str) -> Result<(String, ObjId, u64)> {
-        let mut random = [0u8; 8];
-        getrandom::fill(&mut random).map_err(|e| anyhow!("random: {e}"))?;
-        let id = HEXLOWER.encode(&random);
+        self.create_as(prefix, None)
+    }
+
+    /// A new record under the id `wanted`, unless that is taken already.
+    fn create_as(&mut self, prefix: &str, wanted: Option<&str>) -> Result<(String, ObjId, u64)> {
+        let free = match wanted {
+            Some(id) => self.doc.get(ROOT, format!("{prefix}{id}"))?.is_none(),
+            None => false,
+        };
+        let id = match wanted {
+            Some(id) if free => id.to_string(),
+            _ => {
+                let mut random = [0u8; 8];
+                getrandom::fill(&mut random).map_err(|e| anyhow!("random: {e}"))?;
+                HEXLOWER.encode(&random)
+            }
+        };
         let now = now_ms();
         let obj = self
             .doc

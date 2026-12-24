@@ -353,7 +353,6 @@ fn a20_text_typed_into_a_note_on_two_devices_is_all_kept() {
 /// The version names a state of all the data, so that of one note is accepted
 /// for another. A mix-up in the UI then replaces the whole text (A26).
 #[test]
-#[ignore = "known failure A26: versions name the whole document"]
 fn a26_a_version_read_from_another_note_is_refused() {
     let mut doc = TaskDoc::new();
     let one = doc.add_note(Some("One"), None, None).unwrap();

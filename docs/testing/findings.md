@@ -4,7 +4,17 @@
 the same. Nothing in the app's behaviour was changed. All of it was tested on Linux: the
 core directly, the UI against its stand-in backend.
 
-**42 lines of the list fail**, shown by 61 tests (48 core, 13 UI) that stay in the
+**Fixed since (2026-12-24):** A26, A19, A25, A24, A1, A2, B8, B5 and D1; their tests now
+run as normal ones. Their sections below describe the app as it was. Still open: the rest.
+
+- A1/A2: ids are made from the calendar's name and the entry's kind, title and start, not
+  from the `UID` (some sites change it on every download). Copies that are doubled already
+  stay. If both devices import before syncing and one edits an entry before the sync,
+  that edit can be lost. Two entries of one file with the same title and start still
+  double.
+- B8: once per start of the app, a refused password can be sent again.
+
+When tested, **42 lines of the list failed**, shown by 61 tests (48 core, 13 UI) that stay in the
 suite. 56 more new tests pass.
 
 ```sh
