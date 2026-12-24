@@ -1,6 +1,6 @@
 # Resizable left and right panes (PC)
 
-Part of the [roadmap](../roadmap.md), under "Need to look at". Research only.
+Part of the [roadmap](../roadmap.md), under "Optional". Research only.
 Written 2026-12-15.
 
 ## Now

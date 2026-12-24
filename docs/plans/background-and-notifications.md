@@ -1,10 +1,10 @@
 # Background runners + notifications
 
-Part of the [roadmap](../roadmap.md). Research notes and steps; nothing is built.
-Written 2026-12-15. Reminders today: [../ui-design.md](../ui-design.md)
-("Reminders"), a per-device setting, **off** by default, shown only inside the
-open app (`ui/src/platform/notify.ts` is a stub and the place for the real thing).
-Adding any plugin needs asking first.
+Part of the [roadmap](../roadmap.md). **Built** (2026-12-21); this is the record of the
+research and steps, written from 2026-12-15 on, so notes such as "not yet tried" are of
+their day. How it behaves: [../ui-design.md](../ui-design.md) ("Reminders"). What is
+still to be tried: [../testing-homeroom.md](../testing-homeroom.md). Adding any plugin
+needs asking first.
 
 ## Two different needs
 

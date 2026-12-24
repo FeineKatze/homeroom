@@ -1,10 +1,10 @@
 # Customizable tabs and layouts
 
-Part of the [roadmap](../roadmap.md), under "Uncertain". Research only; the idea is
-broad, so the first job is to cut it down to what is worth having. Written
-2026-12-15.
+Part of the [roadmap](../roadmap.md), under "Optional". Research only, written
+2026-12-15. Since then (2026-12-24) the tabs can be arranged ([../ui-design.md](../ui-design.md),
+"Arranging the tabs"); what follows about free-form layouts is still open.
 
-## Now (what is fixed today)
+## As it was when this was written
 
 - **PC:** two panels. Left: Manage, Calendar, WebUntis, Notes, Settings (gear).
   Right: Tasks/Events, Devices ([../ui-design.md](../ui-design.md)). `App.svelte`

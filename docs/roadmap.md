@@ -40,8 +40,9 @@ and a backup of the signing key.
 ### Next
 
 In this order:
-1. Go through [testing-homeroom.md](testing-homeroom.md).
-2. Decide how friends get the app.
+1. An extensive automatic testing session ([testing-session.md](testing-session.md)).
+2. Go through [testing-homeroom.md](testing-homeroom.md).
+3. Decide how friends get the app.
 
 Later: cloud sync, mainly for friends (researched and prototyped, [plans/cloud-sync.md](plans/cloud-sync.md)). Undecided: macOS and iOS; a build without any WebUntis code, if the
 app is published.

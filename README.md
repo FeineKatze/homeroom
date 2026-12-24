@@ -1,16 +1,22 @@
 # Homeroom
 
-A school app (tasks and calendar) with no server and no account: paired devices
-sync directly, over the LAN or Tailscale. Built on a sync prototype whose results
-are in [docs/prototype/](docs/prototype/). Device checks: [docs/testing-api-update.md](docs/testing-api-update.md). What is planned: [docs/roadmap.md](docs/roadmap.md).
+A school app with no server and no account: paired devices sync directly, over the LAN
+or Tailscale. Tasks, events, notes and a calendar with `.ics` import, reminders, and an
+optional WebUntis timetable, on Linux, Windows and Android.
+
+What it does and what is next: [docs/roadmap.md](docs/roadmap.md). Testing on real
+devices: [docs/testing-homeroom.md](docs/testing-homeroom.md). Design:
+[docs/ui-design.md](docs/ui-design.md). It began as a sync prototype
+([docs/prototype/](docs/prototype/)).
 
 | Directory | What it is |
 |---|---|
-| `core/` | All logic: identity, pairing, discovery, transport, sync, storage. No UI dependencies. |
+| `core/` | All logic: identity, pairing, discovery, transport, sync, storage, reminders, imports, WebUntis. No UI dependencies. |
 | `cli/` | `homeroom-cli`, a headless front end for testing. |
-| `app/` | The Tauri 2 shell (desktop + Android). |
-| `ui/` | The new frontend (Svelte, TypeScript). A placeholder for now. |
-| `legacy-ui/` | The old plain HTML/TypeScript frontend, kept for reference. `UI=legacy scripts/build-all.sh` builds the app with it. |
+| `app/` | The Tauri 2 shell (desktop + Android), with the app's own Kotlin code. |
+| `ui/` | The frontend (Svelte, TypeScript). |
+| `legacy-ui/` | The first, plain HTML/TypeScript frontend. Frozen. |
+| `cloud-lab/`, `untis-lab/` | Experiments apart from the app: folder sync, the WebUntis API. |
 
 ## Quick start: two instances on one machine
 
@@ -88,13 +94,13 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
   too, if a peer is still unconnected 5 s after startup, or at once after a
   connection drops (LAN addresses are tried slightly first). *Always try known
   addresses*: both immediately.
-- **Data.** Records are root keys, `task:<id>` and `event:<id>`. Times are a UTC
-  instant plus an IANA zone, with an all-day flag for plain dates.
+- **Data.** Records are root keys (`task:<id>`, `event:<id>`, notes, color presets,
+  import groups). Times are a UTC instant plus an IANA zone, with an all-day flag for
+  plain dates. The data format has a version; an older build does not edit newer data.
 - **Recurrence.** A series is one record with an RRULE (daily at most). It is
   expanded when shown, in wall-clock time. A change to one date is its own
   record, `except:<id>:<date>`, and so is ticking off one date of a task,
-  `done:<id>:<date>`. The app can skip a date; moving or renaming one is done
-  with the CLI. Monthly on the 31st skips shorter months, as RFC 5545 says.
+  `done:<id>:<date>`. Monthly on the 31st skips shorter months, as RFC 5545 says.
 - **At rest.** The document file is encrypted (ChaCha20-Poly1305) with a random
   per-device key kept in the OS keystore. With a locked keystore the app does not
   start, and leaves the data alone. Without any keystore the key is a file next
@@ -179,7 +185,7 @@ Windows firewall when asked, on private networks.
 For an installer, build natively on Windows (MSVC build tools, Rust, Node):
 `npm run tauri build -- --bundles nsis`. The CI workflow does this.
 
-### Android (debug APK)
+### Android
 
 1. Toolchain:
    ```sh
@@ -204,24 +210,15 @@ For an installer, build natively on Windows (MSVC build tools, Rust, Node):
    ```
    Or, with a phone connected over USB: `npm run tauri android dev`.
 
-**Signing.** Debug APKs are signed automatically with the key in
-`~/.android/debug.keystore` (Gradle creates it), so they install as they are. A
-release APK needs your own key:
-
-```sh
-keytool -genkeypair -v -keystore ~/app.jks -alias app \
-    -keyalg RSA -keysize 2048 -validity 10000
-npm run tauri android build -- --apk --target aarch64
-"$ANDROID_HOME"/build-tools/*/apksigner sign --ks ~/app.jks --out homeroom.apk \
-    src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
-```
+**Signing and the release APK:** [docs/android-release.md](docs/android-release.md).
 
 Android specifics, in `app/src-tauri/gen/android/`:
 - `MainActivity.kt` holds a `WifiManager.MulticastLock` while in the foreground.
 - On Android 17+ the app asks for the local network permission. If you deny it,
   LAN sync cannot work. After granting it for the first time, restart the app if
   the peer does not appear.
-- Sync runs only while the app is in the foreground.
+- Sync runs while the app is open; with "Sync in the background" also when it is
+  closed (a foreground service).
 
 ### CI
 
@@ -229,7 +226,7 @@ Android specifics, in `app/src-tauri/gen/android/`:
 `release.yml` publishes CLI binaries on `v*` tags through the shared
 `release-workflows` repo (replace `YOUR_GH_USER` first).
 
-## Test plan
+## Network scenarios
 
 Use two real devices. The app's debug log and Devices panel show what happens;
 on the CLI, use `run`.
@@ -285,7 +282,8 @@ devices agree on which. Deleting a task wins over editing it.
 
 ## Automated tests
 
-`cargo test` runs unit tests (pairing handshake, merge behaviour, address
+`scripts/build-all.sh test` runs the Rust tests and the UI's lint and tests (which use a
+stand-in backend, `ui/src/api/mock/`). `cargo test` runs unit tests (pairing handshake, merge behaviour, address
 parsing) and integration tests that start real nodes with separate data
 directories and ports: LAN discovery, known address with mDNS disabled, auto
 fallback, offline merge across restarts, and TLS rejection of unpaired or
@@ -319,6 +317,7 @@ pairings survive a rename. Internal names in `core/` still say `schoolsync`.
 
 ## Known limits
 
+- "Erase all data" does not reach what another device made and had not synced yet.
 - Unpairing is one-sided: the other device keeps the entry and gets refused.
   Use *Revoke* for a lost or stolen device.
 - There is no owner device. A stolen device that has not been revoked yet can

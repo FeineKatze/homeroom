@@ -23,24 +23,22 @@ name stays at the top, above pairing.
   colored, days of the neighboring months are grayed. A whole day is a filled
   chip, a time in one day an outlined one with a thick left edge, several days
   one strip. Weeks grow with what is in them.
-- **WebUntis:** placeholder for now. The owner's screenshot of the real WebUntis
-  timetable is the model for **this pane only**: week from Monday to Friday,
-  arrows and "Heute", lesson periods down the side.
+- **WebUntis:** the school timetable; the tab is there once logged in (below).
 - **Notes:** several synced notes, each with an optional name
   (else its first line) and an optional color from the presets. A list with
   "+ New" beside a plain-text editor that saves by itself. Deleted notes can be
   restored from "Recently deleted". Markdown, if ever, needs asking first.
-- **Devices:** pairing buttons, device list, name, discovery mode.
-- **Settings:** debug log.
+- **Devices:** pairing buttons, device list, name.
+- **Settings:** grouped; discovery mode and the debug log are under Advanced.
 - Warnings (networking off, weak key storage) are a strip across the top.
 - Panels keep roughly the sketch's proportions and stay side by side down to a
   minimum window size.
-- The phone layout is designed later.
+- The phone layout: below.
 
 ## Colors and themes
 
 - Color picker: pick a preset or a custom color. Preset names are optional.
-  WebUntis subjects are added as presets once that integration exists.
+  WebUntis subjects can be added as presets.
 - **Light and dark from the start**, and more themes must be easy to add: no
   component names a color, all come from theme variables.
 - Adding a theme: a file in `ui/src/styles/themes/`, its import in
@@ -65,8 +63,8 @@ name stays at the top, above pairing.
   08:00 on the day without a time), none, 1 day before, or custom: up to 60 days
   before, at a time of day or some hours or minutes before.
 - A setting of each device, **off** until turned on.
-- They show as a bar in the app and as system notifications (see below). Later: the
-  desktop tray, so the PC reminds with the window closed.
+- They show as a bar in the app and as system notifications. On Android they ring with
+  the app closed; on a PC while it runs, in the tray too.
 
 - "Keep running when closed" (PC only, off by default): closing hides the window and a
   tray icon (Open Homeroom, Quit) stays.
@@ -132,8 +130,8 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
 - "Recently deleted" for notes works like the one for tasks and events, on the PC
   too: a list at the bottom with Restore and a two click "Delete for good".
 - Settings: the same sections and titles on phone and PC, one list under small
-  headings (General, Calendar, Reminders, Deleted items, Colors on the phone,
-  Advanced), Advanced always open. **Keep it so: a change to Settings goes into
+  headings (General, Tabs, Calendar, Reminders, WebUntis, Deleted items, Colors on the
+  phone, Advanced, Danger zone), Advanced always open. **Keep it so: a change to Settings goes into
   both**, except for a setting that only makes sense on one platform (the
   "tap on an empty calendar day" setting is phone only; the color presets are in
   Settings on the phone and in Manage on the PC). On a phone each setting is a

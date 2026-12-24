@@ -1,7 +1,7 @@
 # WebUntis
 
 Part of the [roadmap](../roadmap.md). Research: [../../untis-lab/RESULTS.md](../../untis-lab/RESULTS.md)
-(use the JSON-RPC API alone). Plan written 2026-12-16; nothing in the app is built.
+(use the JSON-RPC API alone). Plan written 2026-12-16; **built** (2026-12-20), this is the record.
 
 ## Decided
 
