@@ -39,8 +39,8 @@ polish). `scripts/build-all.sh` builds Linux, Windows and Android.
 ### Next
 
 Suggested order (the owner has not chosen yet):
-1. Real release builds for Android: `build-all.sh` makes debug APKs (very large);
-   a release APK needs a signing key.
+1. Signed Android release APK: set up, not yet built or tried
+   ([android-release.md](android-release.md)).
 2. Try the built programs (Windows too) and the APK on the phone.
 3. WebUntis fully optional: hide its tab when unused (a publish was mentioned as "maybe").
 4. Update [testing-homeroom.md](testing-homeroom.md) for what is new; decide how friends

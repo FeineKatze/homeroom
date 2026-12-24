@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Rust calls into these by name (reminders, background sync, the plugin), so a
+# release build must neither remove nor rename them.
+-keep class io.github.feinekatze.schoolapp.** { *; }

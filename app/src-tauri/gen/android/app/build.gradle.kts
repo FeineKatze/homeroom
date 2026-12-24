@@ -14,6 +14,15 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// The release key, kept outside the project (docs/android-release.md). Without the
+// file, debug builds use Android's own debug key and release builds are unsigned.
+val keyFile = File(System.getProperty("user.home"), ".android/homeroom-keystore.properties")
+val keyProperties = Properties().apply {
+    if (keyFile.isFile) {
+        keyFile.reader().use { load(it) }
+    }
+}
+
 android {
     compileSdk = 37
     namespace = "io.github.feinekatze.schoolapp"
@@ -25,8 +34,21 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    // Debug builds are signed with it too: they and the release app can then be
+    // installed over each other without losing the app's data.
+    val ownKey = if (keyFile.isFile) {
+        signingConfigs.create("homeroom") {
+            storeFile = File(keyProperties.getProperty("storeFile"))
+            storePassword = keyProperties.getProperty("password")
+            keyAlias = "homeroom"
+            keyPassword = keyProperties.getProperty("password")
+        }
+    } else {
+        null
+    }
     buildTypes {
         getByName("debug") {
+            ownKey?.let { signingConfig = it }
             manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true
@@ -39,6 +61,7 @@ android {
             }
         }
         getByName("release") {
+            ownKey?.let { signingConfig = it }
             optimization {
                enable = true
             }

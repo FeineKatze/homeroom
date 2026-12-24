@@ -81,10 +81,16 @@ build_android() {
         need "nothing, but stop 'tauri android dev' first: it holds the build lock" || return
     fi
     frontend || return
-    (cd app && npm run tauri android build -- --debug --apk --target aarch64 "${config[@]}") || return
+    # A release app needs our own key to be installable (docs/android-release.md).
+    local variant=release name="homeroom$suffix.apk" flags=()
+    if [ ! -f "$HOME/.android/homeroom-keystore.properties" ]; then
+        echo "  no release key: building a debug APK (docs/android-release.md)"
+        variant=debug name="homeroom$suffix-debug.apk" flags=(--debug)
+    fi
+    (cd app && npm run tauri android build -- "${flags[@]}" --apk --target aarch64 "${config[@]}") || return
     mkdir -p out/android
-    cp app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk \
-        "out/android/homeroom$suffix-debug.apk"
+    cp "app/src-tauri/gen/android/app/build/outputs/apk/universal/$variant/app-universal-$variant.apk" \
+        "out/android/$name"
 }
 
 results=()
