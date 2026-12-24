@@ -94,6 +94,10 @@ closed nothing happens, unless the background work in
 
 The list below is what was open before.
 
+**Decided (2026-12-24):** cloud sync is mainly for **friends**, and waits for later. Going
+by the research below, that points to the app talking to a cloud itself rather than to a
+synced folder, which would replace "folder first"; which cloud is open.
+
 ## Prototype (built 2026-12-24, [../../cloud-lab](../../cloud-lab/))
 
 A local folder as the "cloud", one encrypted file per device. Its tests show:
