@@ -94,6 +94,55 @@ closed nothing happens, unless the background work in
 
 The list below is what was open before.
 
+## Prototype (built 2026-12-24, [../../cloud-lab](../../cloud-lab/))
+
+A local folder as the "cloud", one encrypted file per device. Its tests show:
+
+- Devices that are never on together converge; deletions stay deleted although an old
+  file still has the entry.
+- Half-written files, old versions, conflict copies and lost files do no harm.
+- Nothing is written when nothing changed.
+- **Revocation needs a new key.** With the old key a revoked device can still read, and
+  what it writes is merged. After a new key it can do neither. A device that has not got
+  the new key yet waits and loses nothing.
+- Sizes are small: 1000 similar tasks are 18 KB (real text compresses less).
+
+Not tried: a real sync tool between real devices, Android, handing over the key.
+
+Proposed answer to the open question: revoking a device makes a new key, handed to the
+others over the direct connection (not in the cloud). Not decided.
+
+## Research (2026-12-24, from web searches: check before building on it)
+
+A synced folder is easy on a PC and awkward on Android:
+
+- Google Drive does not show up in Android's folder picker (forum answers, not Google),
+  and there is no official Drive client for Linux.
+- Nextcloud's own documentation says its Android app has no full two-way sync.
+- The official Syncthing app for Android is discontinued. The community fork
+  (Syncthing-Fork) is maintained, but changed hands in November 2025.
+- FolderSync (third party) does keep a phone folder in sync with many clouds.
+
+So on a phone the folder way needs one more app: fine for the owner, too much for
+friends. For them the app would have to talk to a cloud itself:
+
+- **Dropbox, app folder:** sees only its own folder. After 50 users, production approval
+  must be applied for within two weeks, or no more can join.
+- **Google Drive, `drive.appdata`:** a non-sensitive scope (basic verification). While
+  the OAuth app is in "Testing", logins expire after 7 days (forum posts).
+- **WebDAV:** simple, but the user needs a server or a Nextcloud.
+
+The prototype's files would be the same over any of these.
+
+Sources: [Syncthing-Fork releases](https://github.com/researchxxl/syncthing-android/releases),
+[Syncthing forum](https://forum.syncthing.net/t/does-anyone-know-why-syncthing-fork-is-no-longer-available-on-github/25661),
+[official app, archived](https://github.com/syncthing/syncthing-android),
+[Nextcloud manual](https://docs.nextcloud.com/server/stable/user_manual/en/files/desktop_mobile_sync.html),
+[Nextcloud folder picking](https://github.com/nextcloud/android/issues/303),
+[Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth),
+[7-day expiry](https://forum.rclone.org/t/7-day-reconnect-of-google-drive-oauth/50148),
+[Dropbox developer guide](https://www.dropbox.com/developers/reference/developer-guide).
+
 ## Decisions needed
 
 1. Which first: A (folder, cheapest, power users), C (WebDAV), or one of B?

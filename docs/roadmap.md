@@ -43,7 +43,7 @@ In this order:
 1. Go through [testing-homeroom.md](testing-homeroom.md).
 2. Decide how friends get the app.
 
-Later, undecided: cloud sync; macOS and iOS; a build without any WebUntis code, if the
+Later, undecided: cloud sync (researched and prototyped, [plans/cloud-sync.md](plans/cloud-sync.md)); macOS and iOS; a build without any WebUntis code, if the
 app is published.
 
 Optional, after those: resizable panes on PC, keeping only one of the two time

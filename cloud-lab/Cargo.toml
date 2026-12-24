@@ -1,0 +1,14 @@
+# A prototype of syncing through a folder, apart from the app: see README.md.
+[package]
+name = "cloud-lab"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+getrandom = "0.4"
+ring = "0.17"
+schoolsync-core = { path = "../core" }
+
+[workspace]
