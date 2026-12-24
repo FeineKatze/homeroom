@@ -9,27 +9,22 @@ Related: [ui-design.md](ui-design.md) (how the UI should look and behave),
 [testing-homeroom.md](testing-homeroom.md) (testing on real devices),
 [plans/](plans/) (research and steps for single items).
 
-## Where it stands (2026-12-22)
+## Where it stands (2026-12-24)
 
 **Built:** tasks, events, notes, sync and pairing, WebUntis, reminders (also with the app
 closed), the PC tray and start at login, Android background sync, calendar import with
 groups, "Delete all" in Recently deleted, "Erase all data". Data format 13: all devices
-need a build from today.
+need the same build.
 
-### Built, not yet confirmed by the owner
+**Confirmed by the owner (2026-12-24):** what was added on 2026-12-22, and the older
+open items (the exact-time reminder fix on PC, Settings looks, QR scanning, phone
+polish). `scripts/build-all.sh` builds Linux, Windows and Android.
 
-Added 2026-12-22:
-- "Erase all data" (Settings, Danger zone): for good and on all paired devices, so try
-  only the first press unless the data may go.
-- "Delete all" in both Recently deleted lists.
-- "Notify when new items start" (Settings, Reminders), shared by all devices.
-- Timetable: line at the current time with the past faded; hover on changed and cancelled
-  lessons.
+### Not confirmed
 
-Older:
+- No line on today's timetable column without lessons (changed 2026-12-24).
 - The restart session and overnight/battery: list in
   [plans/background-and-notifications.md](plans/background-and-notifications.md).
-- The exact-time reminder fix on PC, the newer Settings looks, QR scanning, phone polish.
 
 ### Known issues
 
@@ -44,9 +39,9 @@ Older:
 ### Next
 
 Suggested order (the owner has not chosen yet):
-1. Release builds for Linux, Windows and Android (`scripts/build-all.sh`); Windows and
-   Android release builds are far behind.
-2. Check a release build on the phone (permissions, icon, menus).
+1. Real release builds for Android: `build-all.sh` makes debug APKs (very large);
+   a release APK needs a signing key.
+2. Try the built programs (Windows too) and the APK on the phone.
 3. WebUntis fully optional: hide its tab when unused (a publish was mentioned as "maybe").
 4. Update [testing-homeroom.md](testing-homeroom.md) for what is new; decide how friends
    get the app.

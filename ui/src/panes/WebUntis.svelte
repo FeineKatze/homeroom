@@ -125,10 +125,12 @@
   const clock = $derived(now.toTimeString().slice(0, 5));
 
   /** What of a day is over: how much to gray from the top, and whether the line
-      of the current time ends it. */
-  function past(day: string, grid: TimeUnit[]) {
+      of the current time ends it. A day without lessons (a holiday) has no time
+      running: nothing is drawn on it until it is over. */
+  function past(day: string, lessons: Lesson[], grid: TimeUnit[]) {
     if (day > today) return;
     if (day < today) return { height: "100%", line: false };
+    if (!lessons.length) return;
     const at = dayProgress(grid, clock);
     if (at === "before") return;
     if (at === "after") return { height: "100%", line: false };
@@ -225,7 +227,7 @@
   {@const shown = loaded?.table}
   {#each shown?.days ?? emptyDays(first) as day (day.date)}
     {@const slots = placeDay(day.lessons, grid, max)}
-    {@const over = past(day.date, grid)}
+    {@const over = past(day.date, day.lessons, grid)}
     <div class="day" class:today={day.date === today}>
       <div class="head">
         <span>{date(day.date, { weekday: "short" })}</span>

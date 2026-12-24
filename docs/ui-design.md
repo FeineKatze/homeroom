@@ -241,6 +241,7 @@ On today's column a line marks the current time and what is above it is faded; d
 before today are faded as a whole, later days not at all. Before the first period there
 is no line and nothing faded, after the last the whole day is. A period's row stands for
 its whole time (`dayProgress` in `untisWeek.ts`). It moves every 30 seconds while open.
+Today without any lesson (a holiday) has no line and nothing faded.
 
 ## Keeping the lists current
 
