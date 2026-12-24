@@ -11,6 +11,8 @@
 //! can be wrapped by UniFFI or flutter_rust_bridge later.
 
 pub mod addr;
+#[cfg(test)]
+mod breakage;
 mod device;
 pub mod discovery;
 pub mod doc;

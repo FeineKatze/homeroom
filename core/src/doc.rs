@@ -267,6 +267,35 @@ impl TaskDoc {
         self.doc.commit();
     }
 
+    /// Write a number into a task or event as another device might have.
+    #[cfg(test)]
+    pub(crate) fn set_field_for_test(&mut self, id: &str, field: &str, value: i64) {
+        let obj = self
+            .record(TASK_PREFIX, id)
+            .or_else(|_| self.record(EVENT_PREFIX, id))
+            .unwrap();
+        self.doc.put(&obj, field, value).unwrap();
+        self.doc.commit();
+    }
+
+    /// Write any text at the root as a faulty device might.
+    #[cfg(test)]
+    pub(crate) fn set_root_for_test(&mut self, key: &str, value: &str) {
+        self.doc.put(ROOT, key, value).unwrap();
+        self.doc.commit();
+    }
+
+    /// Like [`TaskDoc::set_field_for_test`], with a text.
+    #[cfg(test)]
+    pub(crate) fn set_text_for_test(&mut self, id: &str, field: &str, value: &str) {
+        let obj = self
+            .record(TASK_PREFIX, id)
+            .or_else(|_| self.record(EVENT_PREFIX, id))
+            .unwrap();
+        self.doc.put(&obj, field, value).unwrap();
+        self.doc.commit();
+    }
+
     /// Allowed even on a document from a newer build: it is about safety.
     pub fn add_revocation(&mut self, revocation: &Revocation) -> Result<()> {
         let key = format!("{REVOKE_PREFIX}{}", revocation.key_suffix()?);
