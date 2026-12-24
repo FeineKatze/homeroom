@@ -17,7 +17,7 @@ use crate::{
 };
 
 /// How far ahead to look for the date a change starts at.
-const YEARS_AHEAD: i64 = 10;
+pub(super) const YEARS_AHEAD: i64 = 10;
 /// Reminders further off than this are surely a mistake.
 const MAX_MINUTES: i64 = 60 * 24 * 366;
 
@@ -32,7 +32,7 @@ fn at_a_time(text: &str) -> bool {
 }
 
 /// `rule` ending on `last`, whatever ended it before.
-fn ending_on(rule: &str, last: Date) -> String {
+pub(super) fn ending_on(rule: &str, last: Date) -> String {
     let mut parts: Vec<&str> = rule
         .split(';')
         .filter(|p| !p.starts_with("UNTIL=") && !p.starts_with("COUNT="))
@@ -106,7 +106,7 @@ impl TaskDoc {
 
         let (new_id, new_obj) = if earlier {
             // The same on every device, so that two doing this make one series.
-            let new_id = format!("{id}.{}", pivot.to_string().replace('-', ""));
+            let new_id = self.part_id(prefix, id, pivot)?;
             let new_obj = self
                 .doc
                 .put_object(ROOT, format!("{prefix}{new_id}"), ObjType::Map)?;
@@ -190,12 +190,18 @@ impl TaskDoc {
                         .put(&new_obj, "time", serde_json::to_string(&span)?)?;
                 }
                 // Only dates from here on go; earlier ones are still a series.
-                for (key, date) in self.date_keys(id) {
+                let mut parts = vec![id.to_string()];
+                parts.extend(self.earlier_parts(id, pivot));
+                let keys: Vec<_> = parts.iter().flat_map(|p| self.date_keys(p)).collect();
+                for (key, date) in keys {
                     if date >= pivot {
                         self.doc.delete(ROOT, key)?;
                     }
                 }
             }
+        }
+        if earlier {
+            self.remember_split(&new_obj)?;
         }
         self.touch(&new_obj)?;
         Ok(new_id)
@@ -216,16 +222,20 @@ impl TaskDoc {
     }
 
     fn move_dates(&mut self, from: &str, to: &str, since: Date) -> Result<()> {
-        for (key, date) in self.date_keys(from) {
-            if date < since {
-                continue;
+        let mut parts = vec![from.to_string()];
+        parts.extend(self.earlier_parts(from, since));
+        for part in parts {
+            for (key, date) in self.date_keys(&part) {
+                if date < since {
+                    continue;
+                }
+                let Some(value) = self.scalar(&ROOT, &key) else {
+                    continue;
+                };
+                let moved = key.replacen(&format!(":{part}:"), &format!(":{to}:"), 1);
+                self.doc.put(ROOT, moved, value)?;
+                self.doc.delete(ROOT, key)?;
             }
-            let Some(value) = self.scalar(&ROOT, &key) else {
-                continue;
-            };
-            let moved = key.replacen(&format!(":{from}:"), &format!(":{to}:"), 1);
-            self.doc.put(ROOT, moved, value)?;
-            self.doc.delete(ROOT, key)?;
         }
         Ok(())
     }

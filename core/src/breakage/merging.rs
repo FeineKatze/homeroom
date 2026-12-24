@@ -1,7 +1,9 @@
 //! Changes made on several devices at once: nothing may be lost, and all
 //! devices must end up with the same.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use jiff::ToSpan;
 
 use super::*;
 use crate::{Change, code_of, error::ErrorCode};
@@ -22,7 +24,6 @@ fn done(doc: &TaskDoc) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "known failure A7: per-date records stay with the old series"]
 fn a7_a_tick_survives_a_split_made_on_another_device() {
     let mut a = TaskDoc::new();
     let id = task(&mut a, "Vocabulary", "2027-03-01", WEEKLY);
@@ -35,7 +36,6 @@ fn a7_a_tick_survives_a_split_made_on_another_device() {
 }
 
 #[test]
-#[ignore = "known failure A7: per-date records stay with the old series"]
 fn a7_a_cancelled_date_survives_a_split_made_on_another_device() {
     let mut a = TaskDoc::new();
     let id = event(&mut a, "Chess", when("2027-03-01T15:00"), WEEKLY);
@@ -50,7 +50,6 @@ fn a7_a_cancelled_date_survives_a_split_made_on_another_device() {
 }
 
 #[test]
-#[ignore = "known failure A7: per-date records stay with the old series"]
 fn a7_a_moved_date_survives_a_split_made_on_another_device() {
     let mut a = TaskDoc::new();
     let id = event(&mut a, "Chess", when("2027-03-01T15:00"), WEEKLY);
@@ -69,7 +68,7 @@ fn a7_a_moved_date_survives_a_split_made_on_another_device() {
 }
 
 #[test]
-#[ignore = "known failure A7: the new part has a title of its own"]
+#[ignore = "known limit A7: the new part has a title of its own"]
 fn a7_a_new_title_of_the_series_reaches_the_part_split_off_elsewhere() {
     let mut a = TaskDoc::new();
     let id = event(&mut a, "Chess", when("2027-03-01T15:00"), WEEKLY);
@@ -111,7 +110,6 @@ fn a8_the_same_split_on_two_devices_makes_one_series() {
 
 /// Both split at the same date, then each goes on changing its own copy.
 #[test]
-#[ignore = "known failure A8: one of the two new parts is hidden"]
 fn a8_edits_after_the_same_split_on_two_devices_are_both_kept() {
     let mut a = TaskDoc::new();
     let id = event(&mut a, "Chess", when("2027-03-01T15:00"), WEEKLY);
@@ -137,7 +135,6 @@ fn a8_edits_after_the_same_split_on_two_devices_are_both_kept() {
 }
 
 #[test]
-#[ignore = "known failure A8: both new parts are shown"]
 fn a8_splits_at_different_dates_do_not_double_any_date() {
     let mut a = TaskDoc::new();
     let id = event(&mut a, "Chess", when("2027-03-01T15:00"), WEEKLY);
@@ -152,7 +149,6 @@ fn a8_splits_at_different_dates_do_not_double_any_date() {
 }
 
 #[test]
-#[ignore = "known failure A9: the same id is written over"]
 fn a9_splitting_twice_at_the_same_date_keeps_the_part_split_off_first() {
     let mut doc = TaskDoc::new();
     let id = event(&mut doc, "Chess", when("2027-03-01T15:00"), WEEKLY);
@@ -591,4 +587,113 @@ fn random_use(seed: u64) {
     let shown: Vec<String> = devices.iter_mut().map(everything).collect();
     assert!(shown[0] == shown[1], "seed {seed}: 0 and 1 differ");
     assert!(shown[1] == shown[2], "seed {seed}: 1 and 2 differ");
+}
+
+/// One weekly task, split, ticked and cancelled on three devices in any order:
+/// every date stays listed once, and no tick or cancel is lost.
+#[test]
+fn a8_random_splits_lose_and_double_nothing() {
+    for seed in 0..200 {
+        let mut rng = Rng::new(seed + 7000);
+        let mut first = TaskDoc::new();
+        task(&mut first, "Vocabulary", "2027-03-01", WEEKLY);
+        let (b, c) = (first.fork(), first.fork());
+        let mut devices = vec![first, b, c];
+        let (mut ticked, mut cancelled) = (BTreeSet::new(), BTreeSet::new());
+        for _ in 0..40 {
+            let who = rng.below(3);
+            if rng.chance(20) {
+                let other = (who + 1 + rng.below(2)) % 3;
+                let (low, high) = (who.min(other), who.max(other));
+                let (left, right) = devices.split_at_mut(high);
+                sync_by_messages(&mut left[low], &mut right[0]);
+                continue;
+            }
+            let doc = &mut devices[who];
+            let shown = tasks(doc, "2027-03-01", "2027-04-30");
+            if shown.is_empty() {
+                continue;
+            }
+            let item = rng.pick(&shown).clone();
+            let on = date(item.date.as_deref().unwrap());
+            match rng.below(3) {
+                0 => {
+                    // Both give every Monday, and differ, so that it is a change.
+                    let rule = match item.rrule.as_deref() {
+                        Some("FREQ=WEEKLY") => "FREQ=WEEKLY;INTERVAL=1",
+                        _ => "FREQ=WEEKLY",
+                    };
+                    doc.set_repeat(&item.id, Some(on), rule).unwrap();
+                }
+                1 => {
+                    doc.set_occurrence_done(&item.id, on, true).unwrap();
+                    ticked.insert(on.to_string());
+                }
+                _ => {
+                    doc.set_cancelled(&item.id, on, true).unwrap();
+                    cancelled.insert(on.to_string());
+                }
+            }
+        }
+        converge(&mut devices, seed);
+        let shown = tasks(&devices[0], "2027-03-01", "2027-04-30");
+        let found: Vec<String> = shown.iter().filter_map(|i| i.date.clone()).collect();
+        let expected: Vec<String> = (0..9)
+            .map(|week| {
+                date("2027-03-01")
+                    .saturating_add((week * 7).days())
+                    .to_string()
+            })
+            .filter(|day| !cancelled.contains(day))
+            .collect();
+        assert_eq!(found, expected, "seed {seed}");
+        for item in shown {
+            let day = item.date.unwrap();
+            assert_eq!(item.done, ticked.contains(&day), "seed {seed}, {day}");
+        }
+    }
+}
+
+/// A part that is deleted takes its dates along.
+#[test]
+fn a9_deleting_the_later_part_does_not_bring_its_dates_back() {
+    let mut a = TaskDoc::new();
+    let id = event(&mut a, "Chess", when("2027-03-01T15:00"), WEEKLY);
+    let mut b = a.fork();
+    split_at(&mut a, &id, "2027-03-08", "FREQ=WEEKLY;COUNT=2");
+    let later = split_at(&mut b, &id, "2027-03-22", "FREQ=WEEKLY;COUNT=2");
+    merge(&mut a, &mut b);
+    a.trash(&later).unwrap();
+    assert_eq!(
+        starts(&events(&a, "2027-03-01", "2027-04-30")),
+        ["2027-03-01T15:00", "2027-03-08T15:00", "2027-03-15T15:00"]
+    );
+    a.purge(&later).unwrap();
+    assert_eq!(starts(&events(&a, "2027-03-01", "2027-04-30")).len(), 3);
+}
+
+/// Deleted, split again at the same date, then restored: two series from that
+/// date, each complete.
+#[test]
+fn a9_restoring_a_part_that_was_replaced_breaks_nothing() {
+    let mut doc = TaskDoc::new();
+    let id = event(&mut doc, "Chess", when("2027-03-01T15:00"), WEEKLY);
+    let first = split_at(&mut doc, &id, "2027-03-15", "FREQ=WEEKLY;COUNT=3");
+    doc.trash(&first).unwrap();
+    doc.set_repeat(&id, None, "FREQ=WEEKLY").unwrap();
+    let second = split_at(&mut doc, &id, "2027-03-15", "FREQ=WEEKLY;COUNT=2");
+    assert_ne!(first, second);
+    doc.untrash(&first).unwrap();
+    assert_eq!(
+        starts(&events(&doc, "2027-03-01", "2027-03-31")),
+        [
+            "2027-03-01T15:00",
+            "2027-03-08T15:00",
+            "2027-03-15T15:00",
+            "2027-03-15T15:00",
+            "2027-03-22T15:00",
+            "2027-03-22T15:00",
+            "2027-03-29T15:00"
+        ]
+    );
 }

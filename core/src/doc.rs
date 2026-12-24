@@ -54,7 +54,9 @@ const SCHEMA_KEY: &str = "schema_version";
 /// * 11: "Recently deleted" for tasks and events.
 /// * 12: the `UID` of what was imported from a calendar file.
 /// * 13: import groups.
-pub const SCHEMA_VERSION: u32 = 13;
+/// * 14: a part of a split series ends where the next begins, and reads what
+///   earlier parts hold for its dates.
+pub const SCHEMA_VERSION: u32 = 14;
 
 /// What a task or event without a color of its own reads as: a neutral gray.
 pub const DEFAULT_COLOR: &str = "#808080";
@@ -174,6 +176,7 @@ pub enum Kind {
 }
 
 mod erase;
+mod family;
 mod import;
 mod note;
 mod preset;
@@ -214,7 +217,11 @@ impl TaskDoc {
     pub fn merge(&mut self, other: &mut TaskDoc) -> Result<bool> {
         let before = self.heads();
         self.doc.merge(&mut other.doc)?;
-        Ok(self.heads() != before)
+        let changed = self.heads() != before;
+        if changed {
+            self.mend_parts()?;
+        }
+        Ok(changed)
     }
 
     /// An independent copy, as if on another device.
@@ -453,6 +460,7 @@ impl TaskDoc {
 
     fn remove(&mut self, prefix: &str, id: &str) -> Result<()> {
         self.record(prefix, id)?;
+        self.close_earlier(prefix, id)?;
         self.doc.delete(ROOT, format!("{prefix}{id}"))?;
         let per_date = [
             format!("{EXCEPTION_PREFIX}{id}:"),
@@ -509,12 +517,13 @@ impl TaskDoc {
                 }
                 let span: Span = serde_json::from_str(&self.string(&obj, "time")?).ok()?;
                 let (color, preset) = self.paint(&obj);
+                let rrule = self.rule_of(EVENT_PREFIX, id, &obj, Some(&span.start));
                 Some(CalendarEvent {
                     id: id.to_string(),
                     title: self.string(&obj, "title").unwrap_or_default(),
                     start: span.start,
                     end: span.end,
-                    rrule: self.string(&obj, "rrule"),
+                    rrule,
                     color,
                     preset,
                     description: self.string(&obj, "description"),
@@ -531,13 +540,15 @@ impl TaskDoc {
     /// The first occurrence time and rule of a repeating task or event.
     fn series(&self, id: &str) -> Result<(When, String)> {
         let task = self.record(TASK_PREFIX, id).ok().and_then(|obj| {
-            let rule = self.string(&obj, "rrule")?;
-            Some((self.due(&obj)?, rule))
+            let due = self.due(&obj)?;
+            let rule = self.rule_of(TASK_PREFIX, id, &obj, Some(&due))?;
+            Some((due, rule))
         });
         let event = || {
             let obj = self.record(EVENT_PREFIX, id).ok()?;
             let span: Span = serde_json::from_str(&self.string(&obj, "time")?).ok()?;
-            Some((span.start, self.string(&obj, "rrule")?))
+            let rule = self.rule_of(EVENT_PREFIX, id, &obj, Some(&span.start))?;
+            Some((span.start, rule))
         };
         task.or_else(event).ok_or_else(|| {
             fail(
@@ -728,6 +739,12 @@ impl TaskDoc {
             format!("{EXCEPTION_PREFIX}{id}:{date}:{field}"),
             value,
         )?;
+        for other in self.earlier_parts(id, date) {
+            let key = format!("{EXCEPTION_PREFIX}{other}:{date}:{field}");
+            if self.scalar(&ROOT, &key).is_some() {
+                self.doc.delete(ROOT, key)?;
+            }
+        }
         Ok(())
     }
 
@@ -867,6 +884,12 @@ impl TaskDoc {
         // Unticking writes `false`, so that it wins over an older tick.
         self.doc
             .put(ROOT, format!("{DONE_PREFIX}{id}:{date}"), done)?;
+        for other in self.earlier_parts(id, date) {
+            let key = format!("{DONE_PREFIX}{other}:{date}");
+            if self.scalar(&ROOT, &key).is_some() {
+                self.doc.delete(ROOT, key)?;
+            }
+        }
         self.stamp_schema()?;
         self.doc.commit();
         Ok(())
@@ -921,7 +944,7 @@ impl TaskDoc {
                     title: self.string(&obj, "title").unwrap_or_default(),
                     done: matches!(self.scalar(&obj, "done"), Some(ScalarValue::Boolean(true))),
                     due: self.due(&obj),
-                    rrule: self.string(&obj, "rrule"),
+                    rrule: self.rule_of(TASK_PREFIX, id, &obj, self.due(&obj).as_ref()),
                     color,
                     preset,
                     description: self.string(&obj, "description"),
@@ -969,23 +992,39 @@ impl TaskDoc {
         let message = sync::Message::decode(bytes)?;
         let before = self.heads();
         self.doc.sync().receive_sync_message(state, message)?;
-        Ok(self.heads() != before)
+        let changed = self.heads() != before;
+        if changed {
+            self.mend_parts()?;
+        }
+        Ok(changed)
     }
 }
 
 impl Records for TaskDoc {
     fn exceptions(&self, id: &str) -> Vec<(Date, Exception)> {
-        let prefix = format!("{EXCEPTION_PREFIX}{id}:");
         let mut found: BTreeMap<Date, Exception> = BTreeMap::new();
+        // Its own records, then those of earlier parts, which override them.
+        let mut parts = vec![id.to_string()];
+        parts.extend(self.earlier_parts(id, Date::MAX));
         // A date's old single value sorts before its fields, which override it.
-        for key in self.keys_with(&prefix) {
-            let Some(rest) = key.strip_prefix(&prefix) else {
+        let keys = parts.iter().flat_map(|part| {
+            let prefix = format!("{EXCEPTION_PREFIX}{part}:");
+            let keys = self.keys_with(&prefix);
+            keys.into_iter()
+                .map(move |key| (part.as_str(), prefix.len(), key))
+        });
+        for (part, skip, key) in keys {
+            let Some(rest) = key.get(skip..) else {
                 continue;
             };
             let (date, field) = rest.split_once(':').unwrap_or((rest, ""));
             let Ok(date) = date.parse::<Date>() else {
                 continue;
             };
+            // An earlier part's record counts only for the dates of this one.
+            if part != id && !self.earlier_parts(id, date).iter().any(|p| p == part) {
+                continue;
+            }
             let Some(value) = self.scalar(&ROOT, &key) else {
                 continue;
             };
@@ -1020,8 +1059,14 @@ impl Records for TaskDoc {
     }
 
     fn done_on(&self, id: &str, date: Date) -> bool {
-        self.scalar(&ROOT, &format!("{DONE_PREFIX}{id}:{date}"))
-            .and_then(|v| v.as_bool())
+        let read = |part: &str| {
+            self.scalar(&ROOT, &format!("{DONE_PREFIX}{part}:{date}"))
+                .and_then(|v| v.as_bool())
+        };
+        let mut older = self.earlier_parts(id, date).into_iter().rev();
+        older
+            .find_map(|part| read(&part))
+            .or_else(|| read(id))
             .unwrap_or(false)
     }
 }

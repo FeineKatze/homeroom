@@ -103,6 +103,7 @@ failures that are fixed now; they are not yet confirmed in the running app.
 | 47 | Import a real calendar from Outlook, Google and Apple each | Times, whole days and left-out dates match the original | |
 | 48 | A week with a holiday in WebUntis | The days are empty; is it clear why? | |
 | 49 | Windows: fill in 1 to 12, restart Windows in between | Nothing lost | |
+| 50 | Both devices apart: on one change a weekly series from a date on, on the other tick or delete a later date; then sync | No date twice, and the tick or deletion is there | |
 
 ## Live development on a phone
 

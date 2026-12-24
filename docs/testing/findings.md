@@ -14,6 +14,10 @@ run as normal ones. Their sections below describe the app as it was. Still open:
   double.
 - B8: once per start of the app, a refused password can be sent again.
 
+**Fixed too (2026-12-25):** A7, A8 and A9, as in
+[../plans/series-two-devices.md](../plans/series-two-devices.md). Still open there: a rename
+of the whole series reaches only the earlier part.
+
 When tested, **42 lines of the list failed**, shown by 61 tests (48 core, 13 UI) that stay in the
 suite. 56 more new tests pass.
 

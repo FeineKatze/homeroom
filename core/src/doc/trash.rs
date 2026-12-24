@@ -40,6 +40,11 @@ impl TaskDoc {
     /// Move a task or event to "Recently deleted".
     pub fn trash(&mut self, id: &str) -> Result<()> {
         let obj = self.any_record(id)?;
+        let prefix = match self.record(TASK_PREFIX, id) {
+            Ok(_) => TASK_PREFIX,
+            Err(_) => EVENT_PREFIX,
+        };
+        self.close_earlier(prefix, id)?;
         self.doc.put(&obj, "deleted_at", now_ms() as i64)?;
         self.commit()
     }

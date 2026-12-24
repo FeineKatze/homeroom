@@ -1,9 +1,9 @@
 # Series changed on two devices (A7–A9)
 
-Plan, 2026-12-24. Nothing of it is built yet. Numbers as in
+Plan of 2026-12-24, built on 2026-12-25 (`core/src/doc/family.rs`). Numbers as in
 [../testing/findings.md](../testing/findings.md).
 
-## How it works now
+## How it worked before
 
 "Change the rule from this date on" (`core/src/doc/repeat.rs`) splits a series in two:
 
@@ -25,7 +25,9 @@ In short, a **part** is one of those records, and the **family** is all parts of
   Series that are doubled today are put right by this too.
 - Only parts that are not deleted count. Deleting a part first writes that end into the
   earlier ones, so that their dates do not come back.
-- A split never writes over an existing id: it takes `<id>.<date>-2`, `-3`, ….
+- A split never writes over an existing id: it takes `<id>.<date>-2`, `-3`, …. Parts are
+  named `<series>.<date>`, also when a part is split again. Restoring a deleted part that
+  was replaced this way gives two series from that date.
 
 ### 2. Ticks, cancels and moved dates follow their date (A7)
 
@@ -38,7 +40,8 @@ In short, a **part** is one of those records, and the **family** is all parts of
 
 Both make `<id>.<date>`; only one of the two records is shown, and edits to the other are
 hidden. After a sync, fields that were changed only in the hidden one are copied onto the
-shown one, once. "Changed" means: different from the earlier part's value. If both changed
+shown one, once. "Changed" means: different from what the part held when it was split
+off, which it notes. If both changed
 the same field, the shown one stays, as with any other entry.
 
 This is the most intricate step and the rarest case: the same change from the same date on
@@ -61,7 +64,7 @@ both devices, then different edits, all before a sync.
 
 ## Data format
 
-No new fields apart from a mark for step 3, but older builds would list other dates from
+No new fields apart from that note for step 3, but older builds would list other dates from
 the same data. So the format goes from 13 to 14, and all devices need the new build.
 
 ## Order

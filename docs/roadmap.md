@@ -13,7 +13,7 @@ Related: [ui-design.md](ui-design.md) (how the UI should look and behave),
 
 **Built:** tasks, events, notes, sync and pairing, WebUntis, reminders (also with the app
 closed), the PC tray and start at login, Android background sync, calendar import with
-groups, "Delete all" in Recently deleted, "Erase all data". Data format 13: all devices
+groups, "Delete all" in Recently deleted, "Erase all data". Data format 14: all devices
 need the same build.
 
 **Also built (2026-12-24):** the signed release APK, the single-day timetable, arranging
@@ -26,7 +26,7 @@ and a backup of the signing key.
 ### Not confirmed
 
 - Refreshing an imported calendar.
-- The fixes of 2026-12-24, in the running app.
+- The fixes of 2026-12-24 and 25, in the running app.
 - No line on today's timetable column without lessons.
 - Reminders, background sync, restarts and overnight, and Windows: in the walkthrough,
   [testing-homeroom.md](testing-homeroom.md).
@@ -44,8 +44,8 @@ In this order:
 1. From the automatic testing session of 2026-12-24
    ([testing/findings.md](testing/findings.md)): fixed are the notes, double adds, doubled
    imports, the WebUntis password retry, the crashing calendar file and rules ending before
-   2027. Next a plan for series edited on two devices (A7–A9), and the clock-change
-   reminders (D13, D14) before March.
+   2027, and series edited on two devices (A7–A9). Next the clock-change reminders
+   (D13, D14), before March.
 2. Go through [testing-homeroom.md](testing-homeroom.md).
 3. Decide how friends get the app.
 
