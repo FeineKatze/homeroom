@@ -19,7 +19,7 @@
     type Fields,
     type Reminder,
   } from "../itemForm";
-  import { app, attempt, closeEdit, view, type Editing } from "../state.svelte";
+  import { app, attempt, closeEdit, view, type Editing, showTab } from "../state.svelte";
   import ColorPicker from "./ColorPicker.svelte";
   import DateField from "./DateField.svelte";
   import ReminderFields from "./ReminderFields.svelte";
@@ -209,7 +209,7 @@
     else {
       fill(emptyFields());
       // Added from the calendar: back there.
-      if (view.adding) view.left = "calendar";
+      if (view.adding) showTab("calendar");
       // On a phone the form has a screen of its own, which is left once done.
       else if (layout.phone) closeEdit();
     }

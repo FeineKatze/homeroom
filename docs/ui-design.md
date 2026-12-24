@@ -10,7 +10,8 @@ name stays at the top, above pairing.
 
 - Two independent panels. Left: **Manage**, **Calendar**, **WebUntis**,
   **Notes**, and
-  **Settings** as a gear icon. Right: **Tasks/Events**, **Devices**.
+  **Settings** as a gear icon. Right: **Tasks/Events**, **Devices**. This is the
+  default: see "Arranging the tabs".
 - **Manage:** add forms for tasks and events. Title, optional date and `HH:MM`
   time (empty: no time), description with a gray placeholder, color picker.
 - **Editing:** click an item in a list or the calendar; it fills the Manage form
@@ -97,6 +98,7 @@ not by system, so a narrow browser window shows it too. Mockup: the "Homeroom
 phone layout" artifact. Everything one tap away, no side or burger menu:
 
 - Bottom tabs: Tasks, Calendar, WebUntis, Notes. Top right: Devices and Settings.
+  This is the default: see "Arranging the tabs".
 - A + button on Tasks opens the add forms on a screen of its own; so does tapping
   an item. A back arrow in the top bar, and Android's back button, leave it, and
   Devices and Settings, for the tab they were opened from.
@@ -164,9 +166,7 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   Connect, which logs in and only then keeps the settings; connected, it shows who and
   where, with Disconnect (two clicks). The school is suggested from the server's first
   part. The password field is emptied after every try and never shown again. Nothing is
-  filled in by default. Until it is set up, the WebUntis tab says so and has a button
-  to Settings; the timetable itself is the next step of
-  [plans/webuntis.md](plans/webuntis.md).
+  filled in by default. The WebUntis tab is only there once it is set up.
 - WebUntis week (`panes/WebUntis.svelte`, layout in `untisWeek.ts`), after `Layout.png`
   and the look of WebUntis itself: user name, week with `<` `>` and Today; Monday to
   Friday with the school's periods down the side and a small gap at longer breaks. A
@@ -193,8 +193,8 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   button for every paired device that is online (`UntisSend.svelte`). The other device
   shows a bar at the top of the app with Accept and Decline (`UntisOffer.svelte`).
 - "Startup tab" (Settings, General; kept per device, `startTab.svelte.ts`): the tab the
-  app opens on. PC: Manage (default), Calendar, WebUntis or Notes on the left panel.
-  Phone: Tasks (default), Calendar, WebUntis or Notes.
+  app opens on, among those of the main panel (PC) or the bottom bar (phone), except
+  Settings. Without a choice, the first of them.
 - Settings rows look the same on PC and phone: name left, control right, all controls
   the same width; on a PC a row is at most 32rem wide.
 - "Add my subjects from WebUntis", with the color presets (Manage on a PC, Settings on a
@@ -237,6 +237,18 @@ In that dialog "Group under one color" is ticked by default: the entries follow 
 named after the calendar, edited where the other colors are. Its first page lists
 "Imported calendars", each with **Delete** (asks again: it is for good), and the result of
 an import offers **Undo**.
+
+## Arranging the tabs
+
+Settings, "Tabs" (`components/TabEditor.svelte`, kept per device in `tabs.svelte.ts`):
+three lists, on a PC side by side (Hidden, Main panel, Side panel), on a phone stacked
+(Hidden, Bottom bar, Top bar). A tab is dragged between them (a phone: by its handle),
+or moved with the arrow keys on the handle; "Reset tabs" goes back to the default.
+
+Settings cannot be hidden, nor Manage on a PC, nor Tasks on a phone (its + adds). The
+main panel and the bottom bar need a tab; an empty side panel gives the main one the
+whole width. A phone has room for five tabs at the bottom and three at the top.
+WebUntis shows only with a login, wherever it is. Manage is not a tab on a phone.
 
 ## Timetable: what is over
 

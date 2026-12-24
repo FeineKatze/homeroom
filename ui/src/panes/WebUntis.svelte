@@ -10,7 +10,7 @@
   import LessonDetails from "../components/LessonDetails.svelte";
   import { i18n } from "../i18n/index.svelte";
   import { layout } from "../layout.svelte";
-  import { app, view } from "../state.svelte";
+  import { app, isShown } from "../state.svelte";
   import { dragX } from "../swipe";
   import { breaksBefore, currentMonday, dayProgress, placeDay, schoolDay, shiftDay, weekNumber } from "../untisWeek";
 
@@ -27,7 +27,7 @@
   }
 
   const t = $derived(i18n.t.untis);
-  const open = $derived(view.left === "webuntis");
+  const open = $derived(isShown("webuntis"));
   /** Whose timetable the loaded weeks are. */
   const login = $derived(app.untis ? `${app.untis.server}/${app.untis.school}/${app.untis.user}` : "");
 
@@ -341,13 +341,8 @@
   {/if}
 {/snippet}
 
-{#if !app.untis}
-  <div class="not-set-up">
-    <p>{t.setUp}</p>
-    <p class="muted">{t.setUpHint}</p>
-    <button onclick={() => (view.left = "settings")}>{t.openSettings}</button>
-  </div>
-{:else}
+<!-- The tab is only there with a login. -->
+{#if app.untis}
   <div class="untis" class:phone={layout.phone}>
     <header>
       <span class="who muted">{app.untis.user}</span>
@@ -423,9 +418,6 @@
 {/if}
 
 <style>
-  .not-set-up {
-    padding: var(--space-4);
-  }
   .untis {
     --row: 4rem;
     --break: 0.75rem;

@@ -25,6 +25,7 @@ import { chooseTapAdds } from "./calendarSettings.svelte";
 import { layout } from "./layout.svelte";
 import * as back from "./platform/back";
 import { chooseStartTab } from "./startTab.svelte";
+import { moveTab, resetTabs } from "./tabs.svelte";
 import { load, view } from "./state.svelte";
 import { chooseSelector } from "./timeSelector.svelte";
 import { chooseDateFormat } from "./i18n/index.svelte";
@@ -46,7 +47,7 @@ test("the two panels switch tabs on their own", async () => {
   await fireEvent.click(tab("Devices"));
   expect(chosen("Calendar") && chosen("Devices")).toBe(true);
   await fireEvent.keyDown(tab("Calendar"), { key: "ArrowRight" });
-  expect(chosen("WebUntis") && chosen("Devices")).toBe(true);
+  expect(chosen("Notes") && chosen("Devices")).toBe(true);
 });
 
 test("warnings show while something is wrong", async () => {
@@ -880,7 +881,6 @@ test("on a phone: tabs below, Devices and Settings above, + adds, back returns",
     expect(bar.getAllByRole("tab").map((t) => t.textContent?.trim())).toEqual([
       "Tasks",
       "Calendar",
-      "WebUntis",
       "Notes",
     ]);
     expect(screen.getByRole("tabpanel", { name: "Tasks" })).toBeTruthy();
@@ -1250,11 +1250,10 @@ async function fillUntis(server: string, user: string, password: string) {
   });
 }
 
-test("WebUntis is optional: the tab asks to set it up, Settings logs in and out", async () => {
+test("WebUntis is optional: its tab is there once Settings has logged in", async () => {
   render(App);
-  await fireEvent.click(await screen.findByRole("tab", { name: "WebUntis" }));
-  expect(await screen.findByText("WebUntis is not set up.")).toBeTruthy();
-  await fireEvent.click(screen.getByRole("button", { name: "Open Settings" }));
+  await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+  expect(screen.queryByRole("tab", { name: "WebUntis" })).toBeNull();
   expect(await screen.findByRole("heading", { name: "WebUntis" })).toBeTruthy();
 
   await fillUntis("my-school.webuntis.com", "anna", "wrong");
@@ -1281,6 +1280,7 @@ test("WebUntis is optional: the tab asks to set it up, Settings logs in and out"
     ),
   ).toBeTruthy();
   expect(screen.queryByLabelText("Password")).toBeNull();
+  expect(tab("WebUntis")).toBeTruthy();
 
   // Disconnecting takes two clicks.
   await fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
@@ -1289,19 +1289,16 @@ test("WebUntis is optional: the tab asks to set it up, Settings logs in and out"
   ).toBeTruthy();
   await fireEvent.click(screen.getByRole("button", { name: "Sure?" }));
   expect(await screen.findByLabelText("Server")).toBeTruthy();
+  expect(screen.queryByRole("tab", { name: "WebUntis" })).toBeNull();
 });
 
-test("on a phone Settings has the same WebUntis section, and the tab leads to it", async () => {
+test("on a phone Settings has the same WebUntis section", async () => {
   layout.phone = true;
   try {
     render(App);
-    await fireEvent.click(await screen.findByRole("tab", { name: "WebUntis" }));
-    await fireEvent.click(
-      await screen.findByRole("button", { name: "Open Settings" }),
-    );
-    const pane = within(
-      await screen.findByRole("tabpanel", { name: "Settings" }),
-    );
+    await fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    expect(screen.queryByRole("tab", { name: "WebUntis" })).toBeNull();
+    const pane = within(await screen.findByRole("tabpanel", { name: "Settings" }));
     expect(pane.getByRole("heading", { name: "WebUntis" })).toBeTruthy();
     expect(pane.getByLabelText("Server")).toBeTruthy();
   } finally {
@@ -1793,5 +1790,100 @@ test("recently deleted can be emptied at once, after asking", async () => {
     expect(empty).toHaveBeenCalledWith(false);
   } finally {
     empty.mockRestore();
+  }
+});
+
+test("a tab moved to the other panel stays open, and editing finds Manage there", async () => {
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "Calendar" }));
+  const panel = (name: string) => within(screen.getByRole("tablist", { name }));
+  try {
+    expect(moveTab(false, "manage", "second", 0)).toBeUndefined();
+    await waitFor(() => expect(panel("Overview").getByRole("tab", { name: "Manage" })).toBeTruthy());
+    expect(panel("Planning").queryByRole("tab", { name: "Manage" })).toBeNull();
+    // It is the first of its panel, but Tasks/Events is what was chosen there.
+    await fireEvent.click(tab("Devices"));
+    await fireEvent.click(tab("Tasks/Events"));
+    const lists = within(screen.getByRole("tabpanel", { name: "Tasks/Events" }));
+    await fireEvent.click(await lists.findByText("Sign the excursion form"));
+    await waitFor(() => expect(chosen("Manage")).toBe(true));
+    expect(chosen("Calendar")).toBe(true);
+  } finally {
+    resetTabs(false);
+  }
+});
+
+test("without a side panel the main one is alone", async () => {
+  render(App);
+  await screen.findByRole("tab", { name: "Manage" });
+  try {
+    moveTab(false, "lists", "hidden", 0);
+    moveTab(false, "devices", "first", 0);
+    await waitFor(() => expect(screen.queryByRole("tablist", { name: "Overview" })).toBeNull());
+    expect(screen.queryByRole("tab", { name: "Tasks/Events" })).toBeNull();
+    expect(tab("Devices")).toBeTruthy();
+  } finally {
+    resetTabs(false);
+  }
+});
+
+test("tabs are arranged in Settings with the keys on their handles", async () => {
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+  const press = (name: string, key: string) =>
+    fireEvent.keyDown(screen.getByRole("button", { name: `Move ${name}` }), { key });
+  try {
+    await press("Notes", "ArrowRight");
+    const side = within(screen.getByRole("tablist", { name: "Overview" }));
+    expect(side.getByRole("tab", { name: "Notes" })).toBeTruthy();
+
+    await press("Settings", "ArrowLeft");
+    expect(screen.getByRole("alert").textContent).toBe("Settings cannot be hidden.");
+    await press("Notes", "ArrowLeft");
+    await press("Notes", "ArrowLeft");
+    expect(screen.queryByRole("tab", { name: "Notes" })).toBeNull();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Reset tabs" }));
+    expect(tab("Notes")).toBeTruthy();
+  } finally {
+    resetTabs(false);
+  }
+});
+
+test("a tab is dragged to another list", async () => {
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+  const list = screen.getByRole("list", { name: "Hidden" });
+  const at = { button: 0, pointerId: 1, isPrimary: true };
+  document.elementFromPoint = () => list;
+  try {
+    const item = screen.getByRole("button", { name: "Move Calendar" }).closest("li")!;
+    await fireEvent.pointerDown(item, { ...at, clientX: 0, clientY: 0 });
+    await fireEvent.pointerMove(window, { ...at, clientX: 50, clientY: 50 });
+    await fireEvent.pointerUp(window, { ...at, clientX: 50, clientY: 50 });
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Calendar" })).toBeNull());
+    expect(within(list).getByText("Calendar")).toBeTruthy();
+  } finally {
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+    resetTabs(false);
+  }
+});
+
+test("a phone's bars are arranged, and keep their room", async () => {
+  layout.phone = true;
+  try {
+    render(App);
+    await screen.findByRole("tab", { name: "Tasks" });
+    expect(moveTab(true, "notes", "second", 0)).toBeUndefined();
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Notes" })).toBeNull());
+    await fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(chosen("Tasks")).toBe(true);
+    // Three are in the top bar now.
+    expect(moveTab(true, "calendar", "second", 0)).toBe("full");
+    expect(moveTab(true, "lists", "hidden", 0)).toBe("fixed");
+  } finally {
+    layout.phone = false;
+    resetTabs(true);
   }
 });

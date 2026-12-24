@@ -1,10 +1,8 @@
 // Which tab the app opens on, on this device.
 
-const KEY = "startTab";
+import { arrangement, type TabId } from "./tabs.svelte";
 
-/** The first of each is what opens if nothing was chosen. */
-export const PC_START_TABS = ["manage", "calendar", "webuntis", "notes"] as const;
-export const PHONE_START_TABS = ["lists", "calendar", "webuntis", "notes"] as const;
+const KEY = "startTab";
 
 export const startTab = $state({
   chosen: globalThis.localStorage?.getItem(KEY) ?? undefined,
@@ -15,8 +13,10 @@ export function chooseStartTab(tab: string) {
   startTab.chosen = tab;
 }
 
-/** The chosen tab, if this layout has it. */
-export function startingTab(phone: boolean): string | undefined {
-  const tabs: readonly string[] = phone ? PHONE_START_TABS : PC_START_TABS;
-  return tabs.find((t) => t === startTab.chosen);
+/** What can be chosen: the main panel's tabs, or the bottom bar's. */
+export const startTabs = (phone: boolean): TabId[] => arrangement(phone).first.filter((t) => t !== "settings");
+
+/** The chosen tab, if it is among those. Without one, the first tab opens. */
+export function startingTab(phone: boolean): TabId | undefined {
+  return startTabs(phone).find((t) => t === startTab.chosen);
 }

@@ -12,7 +12,9 @@
   import { allowNotifications, notify, type NotifyState } from "../platform/notify";
   import { sendReminderOptions } from "../reminderOptions";
   import { storeReminders } from "../reminders";
-  import { chooseStartTab, PC_START_TABS, PHONE_START_TABS, startingTab } from "../startTab.svelte";
+  import TabEditor from "../components/TabEditor.svelte";
+  import { available, type TabId } from "../tabs.svelte";
+  import { chooseStartTab, startingTab, startTabs } from "../startTab.svelte";
   import { chooseSelector, SELECTORS, timeSelector, type Selector } from "../timeSelector.svelte";
   import { act, app } from "../state.svelte";
   import { chooseDateFormat, chooseLanguage, DATE_FORMATS, LANGUAGES, type DateFormat, type LanguageChoice } from "../i18n/index.svelte";
@@ -80,9 +82,8 @@
     storeKeepRunning(app.keepRunning);
   }
 
-  const startTabs = $derived(layout.phone ? PHONE_START_TABS : PC_START_TABS);
-  const tabName = (tab: (typeof PC_START_TABS | typeof PHONE_START_TABS)[number]) =>
-    tab === "lists" ? i18n.t.phone.tasks : i18n.t.tabs[tab].title;
+  const starts = $derived(available(startTabs(layout.phone), !!app.untis));
+  const tabName = (tab: TabId) => (tab === "lists" && layout.phone ? i18n.t.phone.tasks : i18n.t.tabs[tab].title);
 
   /** Asked for once already: the next press erases. */
   let erasing = $state(false);
@@ -159,8 +160,8 @@
   </label>
   <label>
     {i18n.t.settings.startTab}
-    <select value={startingTab(layout.phone) ?? startTabs[0]} onchange={(e) => chooseStartTab(e.currentTarget.value)}>
-      {#each startTabs as tab (tab)}
+    <select value={starts.find((t) => t === startingTab(layout.phone)) ?? starts[0]} onchange={(e) => chooseStartTab(e.currentTarget.value)}>
+      {#each starts as tab (tab)}
         <option value={tab}>{tabName(tab)}</option>
       {/each}
     </select>
@@ -193,6 +194,9 @@
       <button class="test" onclick={() => void api.commands.openAppSettings()}>{i18n.t.sync.openSettings}</button>
     {/if}
   {/if}
+
+  {@render group(i18n.t.settings.groups.tabs)}
+  <TabEditor />
 
   {@render group(i18n.t.settings.groups.calendar)}
   <label>

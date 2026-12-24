@@ -8,7 +8,7 @@
   import NoteTrash from "../components/NoteTrash.svelte";
   import { layout } from "../layout.svelte";
   import { onBack } from "../platform/back";
-  import { act, app, hideNote, view } from "../state.svelte";
+  import { act, app, hideNote, isShown } from "../state.svelte";
 
   let selected = $state<string>();
   /** The note just made, so that typing can start at once. */
@@ -54,7 +54,7 @@
   }
 
   $effect(() => {
-    if (layout.phone && view.left === "notes" && note) return onBack(() => (selected = undefined));
+    if (layout.phone && isShown("notes") && note) return onBack(() => (selected = undefined));
   });
 </script>
 

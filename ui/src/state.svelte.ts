@@ -1,5 +1,7 @@
 // What the backend says, kept current for every component.
 
+import { layout } from "./layout.svelte";
+import { arrangement, available, type TabId } from "./tabs.svelte";
 import {
   api,
   toAppError,
@@ -93,7 +95,10 @@ export interface Editing {
 
 /** What the panels show, where one has a say in the other. */
 export const view = $state<{
+  /** The tab chosen in the left panel (on a phone, the one tab), and in the
+      right one. See `shown` for what is on screen. */
   left?: string;
+  right?: string;
   editing?: Editing;
   /** The left tab that was open before something was opened for editing. */
   from?: string;
@@ -101,32 +106,61 @@ export const view = $state<{
   adding?: { date: string };
 }>({});
 
+export type Side = "left" | "right";
+
+/** The tabs that can be open on a side. A phone has one, with all its tabs. */
+export function panel(side: Side): TabId[] {
+  const { first, second } = arrangement(layout.phone);
+  const ids: TabId[] = !layout.phone
+    ? side === "left" ? first : second
+    : side === "left" ? [...first, ...second, "manage"] : [];
+  return available(ids, !!app.untis);
+}
+
+const sideOf = (id: TabId): Side => (!layout.phone && arrangement(false).second.includes(id) ? "right" : "left");
+
+/** The tab on screen: the chosen one, if it is (still) there, else the first. */
+export function shown(side: Side): TabId | undefined {
+  const tabs = panel(side);
+  return tabs.find((t) => t === view[side]) ?? tabs[0];
+}
+
+export const isShown = (id: TabId) => shown(sideOf(id)) === id;
+
+export function showTab(id: TabId) {
+  view[sideOf(id)] = id;
+}
+
+/** To the add forms, remembering what they cover. */
+function openManage() {
+  const side = sideOf("manage");
+  if (!isShown("manage")) view.from = shown(side);
+  view[side] = "manage";
+}
+
 /** Done with what was being edited: back to where it was opened from. */
 export function closeEdit() {
   view.editing = undefined;
   // Unless another tab has been chosen meanwhile.
-  if (view.left === "manage") view.left = view.from;
+  if (isShown("manage")) view[sideOf("manage")] = view.from;
 }
 
 /** Open the add forms, to come back to where this was asked for. */
 export function startAdd() {
   view.editing = undefined;
   view.adding = undefined;
-  if (view.left !== "manage") view.from = view.left;
-  view.left = "manage";
+  openManage();
 }
 
 export function addOn(date: string) {
   view.editing = undefined;
-  if (view.left !== "manage") view.from = view.left;
-  view.left = "manage";
+  openManage();
   view.adding = { date };
 }
 
 export function edit(kind: Editing["kind"], item: Item) {
-  if (!view.editing || (view.left ?? "manage") !== "manage")
-    view.from = view.left;
-  view.left = "manage";
+  if (!view.editing || !isShown("manage")) view.from = shown(sideOf("manage"));
+  view[sideOf("manage")] = "manage";
   const open = view.editing?.item;
   // Clicking the open row again keeps what has been typed.
   if (open?.id !== item.id || open.date !== item.date)
@@ -337,6 +371,7 @@ export function start(): () => void {
   app.keepRunning = keepRunningStored();
   Object.assign(view, {
     left: undefined,
+    right: undefined,
     editing: undefined,
     from: undefined,
     adding: undefined,

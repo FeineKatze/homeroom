@@ -13,7 +13,7 @@
   import { onBack } from "../platform/back";
   import { dragX, dragY, swipe } from "../swipe";
   import { layout } from "../layout.svelte";
-  import { addOn, app, edit, view } from "../state.svelte";
+  import { addOn, app, edit, view, isShown } from "../state.svelte";
 
   const PAGE = 500;
   const firstOf = (date: Date) => new Date(date.getFullYear(), date.getMonth(), 1);
@@ -76,7 +76,7 @@
 
   // Back (button or gesture) puts the pulled up month down again, before it leaves the app.
   $effect(() => {
-    if (layout.phone && split && view.left === "calendar") return onBack(() => setSplit(false));
+    if (layout.phone && split && isShown("calendar")) return onBack(() => setSplit(false));
   });
 
   /** Where the months are dragged to, in pixels, and whether they are coming to rest. */

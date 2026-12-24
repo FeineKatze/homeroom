@@ -19,31 +19,23 @@
   import { layout } from "./layout.svelte";
   import { startingTab } from "./startTab.svelte";
   import { limitWindowSize } from "./platform/window";
-  import { app, retry, start, view } from "./state.svelte";
+  import { app, isShown, panel, retry, shown, start, view } from "./state.svelte";
 
-  const left = $derived([
-    { id: "manage", ...i18n.t.tabs.manage, pane: Manage, flush: true },
-    { id: "calendar", ...i18n.t.tabs.calendar, pane: Calendar, flush: true },
-    { id: "webuntis", ...i18n.t.tabs.webuntis, pane: WebUntis, flush: true },
-    { id: "notes", ...i18n.t.tabs.notes, pane: Notes, flush: true },
-    { id: "settings", ...i18n.t.tabs.settings, pane: Settings, icon: GearIcon },
-  ]);
-  const right = $derived([
-    { id: "lists", ...i18n.t.tabs.lists, pane: TasksEvents, flush: true },
-    { id: "devices", ...i18n.t.tabs.devices, pane: Devices },
-  ]);
-
-  // The panes of one layout are not all in the other: start over there.
-  $effect(() => {
-    const own = layout.phone
-      ? ["lists", "calendar", "webuntis", "notes", "manage", "devices", "settings"]
-      : ["manage", "calendar", "webuntis", "notes", "settings"];
-    if (view.left && !own.includes(view.left)) view.left = undefined;
+  const all = $derived({
+    manage: { ...i18n.t.tabs.manage, pane: Manage, flush: true },
+    calendar: { ...i18n.t.tabs.calendar, pane: Calendar, flush: true },
+    webuntis: { ...i18n.t.tabs.webuntis, pane: WebUntis, flush: true },
+    notes: { ...i18n.t.tabs.notes, pane: Notes, flush: true },
+    settings: { ...i18n.t.tabs.settings, pane: Settings, icon: GearIcon },
+    lists: { ...i18n.t.tabs.lists, pane: TasksEvents, flush: true },
+    devices: { ...i18n.t.tabs.devices, pane: Devices },
   });
+  const left = $derived(panel("left").map((id) => ({ id, ...all[id] })));
+  const right = $derived(panel("right").map((id) => ({ id, ...all[id] })));
 
   // What the calendar asked to be added is forgotten once Manage is left.
   $effect(() => {
-    if ((view.left ?? "manage") !== "manage") view.adding = undefined;
+    if (!isShown("manage")) view.adding = undefined;
   });
 
   onMount(() => {
@@ -62,9 +54,11 @@
     <Warnings />
     <Reminders />
     <UntisOffer />
-    <main>
-      <Tabs label={i18n.t.app.planning} tabs={left} bind:chosen={view.left} />
-      <Tabs label={i18n.t.app.overview} tabs={right} />
+    <main class:single={!right.length}>
+      <Tabs label={i18n.t.app.planning} tabs={left} bind:chosen={() => shown("left"), (id) => (view.left = id)} />
+      {#if right.length}
+        <Tabs label={i18n.t.app.overview} tabs={right} bind:chosen={() => shown("right"), (id) => (view.right = id)} />
+      {/if}
     </main>
   </div>
 {:else if app.status === "failed"}
@@ -91,7 +85,10 @@
     grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
     grid-template-rows: minmax(0, 1fr);
   }
-  main > :global(section:first-child) {
+  main.single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  main:not(.single) > :global(section:first-child) {
     border-right: 2px solid var(--color-border);
   }
   .message {

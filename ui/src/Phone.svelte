@@ -1,6 +1,6 @@
 <!-- The phone's frame: a top bar, one pane at a time, and tabs along the bottom.
-     Settings and Devices are one tap away in the top bar; adding and editing
-     take the whole screen, and Android's back button closes them. Panes stay
+     What is in the top bar (at first Devices and Settings) is one tap away; it,
+     adding and editing take the whole screen, and Android's back button closes them. Panes stay
      mounted, so that switching away from a half filled form does not empty it. -->
 <script lang="ts">
   import { i18n } from "./i18n/index.svelte";
@@ -19,35 +19,37 @@
   import WebUntis from "./panes/WebUntis.svelte";
   import { layout } from "./layout.svelte";
   import { onBack } from "./platform/back";
-  import { closeEdit, startAdd, view } from "./state.svelte";
+  import { app, closeEdit, shown, startAdd, view } from "./state.svelte";
+  import { arrangement, available, type TabId } from "./tabs.svelte";
 
   const t = $derived(i18n.t);
+  const all = $derived({
+    lists: { title: t.phone.tasks, hint: t.tabs.lists.hint, icon: "list" as const, pane: Start, flush: true },
+    calendar: { ...t.tabs.calendar, icon: "calendar" as const, pane: Calendar, flush: true },
+    webuntis: { ...t.tabs.webuntis, icon: "grid" as const, pane: WebUntis, flush: true },
+    notes: { ...t.tabs.notes, icon: "note" as const, pane: Notes, flush: true },
+    devices: { ...t.tabs.devices, icon: "devices" as const, pane: Devices, flush: false },
+    settings: { ...t.tabs.settings, icon: undefined, pane: Settings, flush: false },
+    manage: { title: manageTitle(), hint: "", icon: undefined, pane: Manage, flush: true },
+  });
+  const there = (ids: readonly TabId[]) => available(ids, !!app.untis).map((id) => ({ id, ...all[id] }));
   /** Along the bottom. */
-  const bottom = $derived([
-    { id: "lists", title: t.phone.tasks, icon: "list" as const, pane: Start, flush: true },
-    { id: "calendar", title: t.tabs.calendar.title, icon: "calendar" as const, pane: Calendar, flush: true },
-    { id: "webuntis", title: t.tabs.webuntis.title, icon: "grid" as const, pane: WebUntis, flush: true },
-    { id: "notes", title: t.tabs.notes.title, icon: "note" as const, pane: Notes, flush: true },
-  ]);
-  /** Opened from elsewhere, and left with the back arrow. */
-  const covering = $derived([
-    { id: "manage", pane: Manage, flush: true, title: manageTitle() },
-    { id: "devices", title: t.tabs.devices.title, pane: Devices },
-    { id: "settings", title: t.tabs.settings.title, pane: Settings },
-  ]);
-  const panes = $derived([...bottom, ...covering]);
+  const bottom = $derived(there(arrangement(true).first));
+  /** Opened from the top bar, and left with the back arrow; so is adding. */
+  const top = $derived(there(arrangement(true).second));
+  const panes = $derived([...bottom, ...top, ...there(["manage"])]);
 
   function manageTitle() {
     if (!view.editing) return t.phone.add;
     return view.editing.kind === "task" ? t.form.editTask : t.form.editEvent;
   }
 
-  const current = $derived(view.left ?? "lists");
-  const isCovering = $derived(covering.some((p) => p.id === current));
+  const current = $derived(shown("left"));
+  const isCovering = $derived(!bottom.some((p) => p.id === current));
   const title = $derived(panes.find((p) => p.id === current)?.title);
 
   /** The bottom tab that was open last: where the back arrow leads. */
-  let home = $state("lists");
+  let home = $state<string>();
   $effect(() => {
     if (bottom.some((p) => p.id === current)) home = current;
   });
@@ -78,12 +80,11 @@
     {/if}
     <h1>{title}</h1>
     {#if !isCovering}
-      <button class="icon" aria-label={t.tabs.devices.title} title={t.tabs.devices.hint} onclick={() => toggle("devices")}>
-        <Icon name="devices" />
-      </button>
-      <button class="icon" aria-label={t.tabs.settings.title} title={t.tabs.settings.hint} onclick={() => toggle("settings")}>
-        <GearIcon />
-      </button>
+      {#each top as p (p.id)}
+        <button class="icon" aria-label={p.title} title={p.hint} onclick={() => toggle(p.id)}>
+          {#if p.icon}<Icon name={p.icon} />{:else}<GearIcon />{/if}
+        </button>
+      {/each}
     {/if}
   </header>
 
@@ -115,7 +116,7 @@
         aria-controls="pane-{p.id}"
         onclick={() => (view.left = p.id)}
       >
-        <Icon name={p.icon} />
+        {#if p.icon}<Icon name={p.icon} />{:else}<GearIcon />{/if}
         {p.title}
       </button>
     {/each}
