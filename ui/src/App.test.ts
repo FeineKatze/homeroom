@@ -1887,3 +1887,19 @@ test("a phone's bars are arranged, and keep their room", async () => {
     resetTabs(true);
   }
 });
+
+test("a calendar from a link is refreshed, a pasted one cannot be", async () => {
+  const pasted = "BEGIN:VCALENDAR\r\nX-WR-CALNAME:Pasted\r\nBEGIN:VEVENT\r\nSUMMARY:Fair\r\nDTSTART:20991001\r\nEND:VEVENT\r\nEND:VCALENDAR";
+  for (const [text, link] of [[pasted, pasted], ["https://example.org/school.ics", "https://example.org/school.ics"]]) {
+    const found = await api.commands.previewCalendar(text!);
+    await api.commands.importCalendar(found.text, { color: null, preset: null, include_past: false, standard_reminders: false, group: true, link });
+  }
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "Calendar" }));
+  await fireEvent.click(screen.getByRole("button", { name: "Import calendar" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Import calendar" }));
+  await dialog.findByRole("button", { name: "Refresh School holidays" });
+  expect(dialog.queryByRole("button", { name: "Refresh Pasted" })).toBeNull();
+  await fireEvent.click(dialog.getByRole("button", { name: "Refresh School holidays" }));
+  expect(await dialog.findByText("Nothing new.")).toBeTruthy();
+});

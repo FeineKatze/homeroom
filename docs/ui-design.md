@@ -235,8 +235,9 @@ not close it, so that pasted text is not lost.
 
 In that dialog "Group under one color" is ticked by default: the entries follow a preset
 named after the calendar, edited where the other colors are. Its first page lists
-"Imported calendars", each with **Delete** (asks again: it is for good), and the result of
-an import offers **Undo**.
+"Imported calendars", each with **Delete** (asks again: it is for good) and, if it came
+from a link, **Refresh**, which adds what is new there. The result of an import or a
+refresh offers **Undo**.
 
 ## Arranging the tabs
 

@@ -28,7 +28,7 @@ interface State {
   notifyOnStart: boolean;
   /** Imported entries by their `UID`, and the calendars they came from. */
   imported: Map<string, { record: string; group: string }>;
-  imports: { id: string; name: string; preset: string | null; made?: boolean }[];
+  imports: { id: string; name: string; preset: string | null; made?: boolean; link?: string }[];
   trash: { kind: "task" | "event"; record: data.Task | data.CalendarEvent; deleted_at: number }[];
   tasks: data.Task[];
   events: data.CalendarEvent[];
@@ -688,8 +688,10 @@ const handlers = {
       include_past: boolean;
       standard_reminders: boolean;
       group?: boolean;
+      link?: string | null;
     },
   ) {
+    const link = /^\s*(https|webcals?):\/\/\S+\s*$/i.test(options.link ?? "") ? options.link!.trim() : null;
     let paint = details(options.color ?? null, options.preset ?? null, null);
     const result = { added: 0, known: 0, past: 0, recolored: 0, ids: [] as string[] };
     const found = readCalendar(text);
@@ -708,6 +710,7 @@ const handlers = {
     }
     group ??= { id: data.newId(), name, preset: null };
     if (options.group) group.preset = paint.preset ?? null;
+    if (link) group.link = link;
     if (made) group.made = true;
     for (const entry of found) {
       const before = state.imported.get(entry.uid);
@@ -732,6 +735,23 @@ const handlers = {
     if (result.added || result.recolored) changed();
     return result;
   },
+  async refreshImport(id: string) {
+    const group = state.imports.find((g) => g.id === id)!;
+    const result = { added: 0, known: 0, past: 0, recolored: 0, ids: [] as string[] };
+    for (const entry of readCalendar(group.link!)) {
+      if (state.imported.has(entry.uid)) result.known++;
+      else if (entry.past) result.past++;
+      else {
+        const added = data.newEvent(entry.title, entry.start!);
+        state.events.push(added);
+        state.imported.set(entry.uid, { record: added.id, group: id });
+        result.ids.push(added.id);
+        result.added++;
+      }
+    }
+    if (result.added) changed();
+    return result;
+  },
   async eraseAll() {
     [state.tasks, state.events, state.notes, state.presets, state.trash, state.imports] = [[], [], [], [], [], []];
     state.imported.clear();
@@ -745,9 +765,9 @@ const handlers = {
     return null;
   },
   async listImports() {
-    return state.imports.map(({ id, name }) => {
+    return state.imports.map(({ id, name, link }) => {
       const count = [...state.imported.values()].filter((r) => r.group === id && state.events.some((e) => e.id === r.record));
-      return { id, name, count: count.length };
+      return { id, name, count: count.length, linked: !!link };
     });
   },
   async deleteImport(id: string) {

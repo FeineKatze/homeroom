@@ -61,6 +61,15 @@
     busy = false;
   }
 
+  async function refresh(id: string) {
+    busy = true;
+    undone = false;
+    let result: Imported | undefined;
+    problem = (await attempt(async (c) => (result = await c.refreshImport(id)))) ?? "";
+    done = result;
+    busy = false;
+  }
+
   async function undo() {
     busy = true;
     const ids = done!.ids;
@@ -92,6 +101,8 @@
       include_past: includePast,
       standard_reminders: standardReminders,
       group,
+      // Kept if it is a link, to refresh the calendar later.
+      link: source,
     };
     let result: Imported | undefined;
     problem = (await attempt(async (c) => (result = await c.importCalendar(text, options)))) ?? "";
@@ -186,7 +197,12 @@
                   <button onclick={() => remove(g.id)} disabled={busy}>{t.deleteForGood}</button>
                 </span>
               {:else}
-                <button aria-label={t.deleteNamed(g.name)} onclick={() => (deleting = g.id)}>{t.delete}</button>
+                <span class="confirm">
+                  {#if g.linked}
+                    <button aria-label={t.refreshNamed(g.name)} onclick={() => refresh(g.id)} disabled={busy}>{t.refresh}</button>
+                  {/if}
+                  <button aria-label={t.deleteNamed(g.name)} onclick={() => (deleting = g.id)} disabled={busy}>{t.delete}</button>
+                </span>
               {/if}
             </li>
           {/each}

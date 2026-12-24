@@ -47,6 +47,8 @@ export const commands = {
 	deleteImport: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_import", { id }, options),
 	/** Remove what one import added, given the `ids` it returned. */
 	undoImport: (ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("undo_import", { ids }, options),
+	/** Download a calendar imported from a link again, and add what is new. */
+	refreshImport: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Imported>("refresh_import", { id }, options),
 	/**
 	 * Remove all tasks, events, notes and color presets for good, on this and,
 	 * once synced, every paired device. Devices, settings and logins stay.
@@ -363,6 +365,8 @@ export type ImportGroup = {
 	name: string,
 	/**  Tasks and events still here, without the recently deleted. */
 	count: number,
+	/**  It came from a link, so it can be refreshed. */
+	linked: boolean,
 };
 
 /**  How to add what a file holds. */
@@ -387,6 +391,11 @@ export type ImportOptions_Deserialize = {
 	 *  from it before.
 	 */
 	group?: boolean,
+	/**
+	 *  What the calendar was downloaded from, to refresh it later. Anything but
+	 *  a link (the calendar's text) is ignored.
+	 */
+	link?: string | null,
 };
 
 /**  How to add what a file holds. */
@@ -408,6 +417,11 @@ export type ImportOptions_Serialize = {
 	 *  from it before.
 	 */
 	group: boolean,
+	/**
+	 *  What the calendar was downloaded from, to refresh it later. Anything but
+	 *  a link (the calendar's text) is ignored.
+	 */
+	link: string | null,
 };
 
 export type Imported = {

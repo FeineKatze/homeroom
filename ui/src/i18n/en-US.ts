@@ -352,8 +352,10 @@ export const enUS = {
     close: "Close",
     add: (count: number) => `Import ${count}`,
     recolor: (count: number) => `Recolor ${count}`,
+    refresh: "Refresh",
+    refreshNamed: (name: string) => `Refresh ${name}`,
     done: (added: number, recolored: number) =>
-      [
+      !added && !recolored ? "Nothing new." : [
         added === 1 ? "1 entry imported." : `${added} entries imported.`,
         recolored ? `${recolored} moved to the group's color.` : "",
       ]

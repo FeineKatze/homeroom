@@ -259,9 +259,13 @@ impl Device {
         self.edit(|doc| doc.add_event(new))
     }
 
-    /// See [`TaskDoc::imported_uids`].
-    pub fn imported_uids(&self) -> std::collections::BTreeSet<String> {
-        self.doc().doc.imported_uids()
+    /// See [`TaskDoc::known_entries`].
+    pub fn known_entries(
+        &self,
+        name: &str,
+        entries: &[Entry],
+    ) -> std::collections::BTreeSet<String> {
+        self.doc().doc.known_entries(name, entries)
     }
 
     /// What a calendar, pasted or behind a link, would add. Downloads, so it
@@ -272,7 +276,7 @@ impl Device {
         let (known, group) = {
             let state = self.doc();
             (
-                state.doc.imported_uids(),
+                state.doc.known_entries(&found.name, &found.entries),
                 state.doc.group_plan(&found.name, &found.entries),
             )
         };
@@ -303,6 +307,13 @@ impl Device {
     /// See [`TaskDoc::imports`].
     pub fn imports(&self) -> Vec<ImportGroup> {
         self.doc().doc.imports()
+    }
+
+    /// Download a calendar again and add what is new in it, so it blocks.
+    pub fn refresh_import(&self, group: &str) -> Result<Imported> {
+        let link = self.doc().doc.import_link(group)?;
+        let found = ics::read_here(&ics::load(&link)?)?;
+        self.edit(|doc| doc.refresh_import(group, &found.entries))
     }
 
     pub fn delete_import(&self, group: &str) -> Result<()> {

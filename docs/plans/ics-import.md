@@ -79,10 +79,12 @@ already imported until they are removed for good.
 
 ## Open
 
-All steps are built. Confirmed by the owner: the screen on PC and phone, grouping, delete
+All steps are built, and refreshing from a link (2026-12-24): by hand, adding only what
+is new. Confirmed by the owner before that: the screen on PC and phone, grouping, delete
 and undo, with a holiday calendar from a file.
 
-- Try more real calendars (Google, Outlook, a school export), and a link.
-- Not built: refreshing from the link (would need the link to be remembered and a rule
-  for entries that vanish), a file picker (needs the dialog plugin: ask first).
-- Duplicates when a site makes new `UID`s for every download (see the roadmap).
+- Refreshing does not take over entries that were moved or removed at the source, and
+  brings back a deleted one once it is gone from "Recently deleted" too.
+- A calendar imported before 2026-12-24 has no link: delete it and import the link again.
+- Try more real calendars (Google, Outlook, a school export).
+- Not built: refreshing by itself, a file picker (needs the dialog plugin: ask first).

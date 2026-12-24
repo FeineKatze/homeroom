@@ -406,7 +406,7 @@ async fn main() -> Result<()> {
                 println!("skipped  {}  ({:?})", skipped.title, skipped.reason);
             }
             if dry_run {
-                let known = device.imported_uids();
+                let known = device.known_entries(&found.name, &found.entries);
                 for entry in &found.entries {
                     let mark = if known.contains(&entry.uid) {
                         "here"
@@ -425,6 +425,7 @@ async fn main() -> Result<()> {
                     include_past,
                     standard_reminders,
                     group,
+                    link: None,
                 };
                 let done = device.import(&found.name, &found.entries, &options)?;
                 println!(

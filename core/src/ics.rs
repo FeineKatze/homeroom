@@ -32,7 +32,7 @@ pub fn load(source: &str) -> Result<String> {
 }
 
 /// The address to download if `source` is a link rather than a calendar.
-fn link(source: &str) -> Result<Option<String>> {
+pub(crate) fn link(source: &str) -> Result<Option<String>> {
     let source = source.trim();
     let Some((scheme, rest)) = source.split_once("://") else {
         return Ok(None);

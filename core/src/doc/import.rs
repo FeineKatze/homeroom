@@ -5,7 +5,11 @@
 //! changed here since (but for the color, where grouping under one is asked).
 //!
 //! What came from one calendar also names its import group, so that it can be
-//! removed together.
+//! removed together. A group that came from a link remembers it, to be refreshed:
+//! that adds what is new in the calendar, and changes nothing that is here.
+//!
+//! Some sites make new `UID`s for every download, so within a group an entry of
+//! the same kind, title and start counts as here already too.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,13 +21,17 @@ use serde::{Deserialize, Serialize};
 use super::{
     DEFAULT_COLOR, EVENT_PREFIX, EXCEPTION_PREFIX, Span, TASK_PREFIX, TaskDoc, note::NOTE_PREFIX,
 };
-use crate::{Kind, ics::Entry, now_ms, recur};
+use crate::{Kind, ics::Entry, now_ms, recur, time::When};
 
 /// The field with the file's `UID`.
 pub(super) const UID_FIELD: &str = "uid";
 /// The field with the id of the import group.
 pub(super) const IMPORT_FIELD: &str = "import";
 pub(super) const IMPORT_PREFIX: &str = "import:";
+/// What a group from a link keeps for refreshing it.
+const LINK_FIELD: &str = "link";
+const LINK_COLOR_FIELD: &str = "link_color";
+const LINK_REMINDERS_FIELD: &str = "link_reminders";
 
 /// How to add what a file holds.
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -43,6 +51,10 @@ pub struct ImportOptions {
     /// from it before.
     #[serde(default)]
     pub group: bool,
+    /// What the calendar was downloaded from, to refresh it later. Anything but
+    /// a link (the calendar's text) is ignored.
+    #[serde(default)]
+    pub link: Option<String>,
 }
 
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -67,6 +79,8 @@ pub struct ImportGroup {
     pub name: String,
     /// Tasks and events still here, without the recently deleted.
     pub count: u32,
+    /// It came from a link, so it can be refreshed.
+    pub linked: bool,
 }
 
 /// What an import of a file would do to its group.
@@ -112,6 +126,100 @@ impl TaskDoc {
             .iter()
             .filter_map(|r| self.string(&r.obj, UID_FIELD))
             .collect()
+    }
+
+    /// Kind, title and start of what a group holds, deleted or not.
+    fn group_contents(&self, group: &str) -> Vec<(&'static str, String, When)> {
+        self.imported_records()
+            .into_iter()
+            .filter(|r| self.string(&r.obj, IMPORT_FIELD).as_deref() == Some(group))
+            .filter_map(|r| {
+                let title = self.string(&r.obj, "title")?;
+                let start = if r.prefix == TASK_PREFIX {
+                    serde_json::from_str(&self.string(&r.obj, "due_at")?).ok()?
+                } else {
+                    serde_json::from_str::<Span>(&self.string(&r.obj, "time")?)
+                        .ok()?
+                        .start
+                };
+                Some((r.prefix, title, start))
+            })
+            .collect()
+    }
+
+    /// The `UID`s of those `entries` that are here already.
+    fn known_in(&self, group: Option<&str>, entries: &[Entry]) -> BTreeSet<String> {
+        let uids = self.imported_uids();
+        let held = group.map(|g| self.group_contents(g)).unwrap_or_default();
+        entries
+            .iter()
+            .filter(|e| {
+                uids.contains(&e.uid)
+                    || held.iter().any(|(prefix, title, start)| {
+                        let kind = match e.kind {
+                            Kind::Task => TASK_PREFIX,
+                            Kind::Event => EVENT_PREFIX,
+                        };
+                        *prefix == kind && *title == e.title && Some(start) == e.start.as_ref()
+                    })
+            })
+            .map(|e| e.uid.clone())
+            .collect()
+    }
+
+    /// The `UID`s of what a file called `name` holds that is here already.
+    pub fn known_entries(&self, name: &str, entries: &[Entry]) -> BTreeSet<String> {
+        let uids = entries.iter().map(|e| e.uid.as_str()).collect();
+        self.known_in(self.group_of(name, &uids).as_deref(), entries)
+    }
+
+    /// The link a group was imported from.
+    pub fn import_link(&self, group: &str) -> Result<String> {
+        let obj = self.record(IMPORT_PREFIX, group)?;
+        match self.string(&obj, LINK_FIELD) {
+            Some(link) => Ok(link),
+            None => anyhow::bail!("this calendar was not imported from a link"),
+        }
+    }
+
+    /// Add what the calendar of a group has gained. What is here stays as it is.
+    pub fn refresh_import(&mut self, group: &str, entries: &[Entry]) -> Result<Imported> {
+        let obj = self.record(IMPORT_PREFIX, group)?;
+        let preset = self
+            .string(&obj, "preset")
+            .filter(|id| self.presets().iter().any(|p| p.id == *id));
+        let color = match &preset {
+            Some(id) => self.new_color(None, None, Some(id))?.flatten(),
+            None => self.string(&obj, LINK_COLOR_FIELD),
+        };
+        let reminders = self
+            .scalar(&obj, LINK_REMINDERS_FIELD)
+            .and_then(|v| v.as_bool())
+            == Some(true);
+
+        let mut known = self.known_in(Some(group), entries);
+        let mut result = Imported::default();
+        for entry in entries {
+            if known.contains(&entry.uid) {
+                result.known += 1;
+            } else if entry.past {
+                result.past += 1;
+            } else {
+                known.insert(entry.uid.clone());
+                let id = self.put_entry(entry, color.as_deref(), reminders)?;
+                let obj = match entry.kind {
+                    Kind::Task => self.record(TASK_PREFIX, &id)?,
+                    Kind::Event => self.record(EVENT_PREFIX, &id)?,
+                };
+                self.doc.put(&obj, IMPORT_FIELD, group)?;
+                result.ids.push(id);
+                result.added += 1;
+            }
+        }
+        if result.added > 0 {
+            self.commit()?;
+        }
+        Ok(result)
     }
 
     /// The group a calendar of this name and these `UID`s belongs to: that of
@@ -197,7 +305,11 @@ impl TaskDoc {
             .flatten();
 
         let records = self.imported_records();
-        let mut known = self.imported_uids();
+        let mut known = self.known_entries(name, entries);
+        let link = options
+            .link
+            .as_deref()
+            .and_then(|l| crate::ics::link(l).ok().flatten());
         let mut result = Imported::default();
         let mut new = Vec::new();
         for entry in entries {
@@ -227,6 +339,14 @@ impl TaskDoc {
             .filter(|r| options.group && self.outside(r, current.as_deref()))
             .collect();
         if new.is_empty() && move_over.is_empty() {
+            // Nothing to add, but the link may be new.
+            if let (Some(group), Some(link)) = (&group, &link) {
+                let obj = self.record(IMPORT_PREFIX, group)?;
+                if self.string(&obj, LINK_FIELD).as_ref() != Some(link) {
+                    self.put_link(&obj, link, painted.as_deref(), options.standard_reminders)?;
+                    self.commit()?;
+                }
+            }
             return Ok(result);
         }
 
@@ -269,6 +389,10 @@ impl TaskDoc {
                 id
             }
         };
+        if let Some(link) = &link {
+            let obj = self.record(IMPORT_PREFIX, &group)?;
+            self.put_link(&obj, link, color.as_deref(), options.standard_reminders)?;
+        }
         if let Some(preset) = preset {
             let obj = self.record(IMPORT_PREFIX, &group)?;
             if self.string(&obj, "preset").as_ref() != Some(&preset) {
@@ -303,6 +427,22 @@ impl TaskDoc {
         Ok(result)
     }
 
+    fn put_link(
+        &mut self,
+        group: &automerge::ObjId,
+        link: &str,
+        color: Option<&str>,
+        standard_reminders: bool,
+    ) -> Result<()> {
+        self.doc.put(group, LINK_FIELD, link)?;
+        if let Some(color) = color {
+            self.doc.put(group, LINK_COLOR_FIELD, color)?;
+        }
+        self.doc
+            .put(group, LINK_REMINDERS_FIELD, standard_reminders)?;
+        Ok(())
+    }
+
     /// The calendars something here was imported from, by name.
     pub fn imports(&self) -> Vec<ImportGroup> {
         let records = self.imported_records();
@@ -318,7 +458,13 @@ impl TaskDoc {
             .filter_map(|(id, (count, _))| {
                 let obj = self.record(IMPORT_PREFIX, &id).ok()?;
                 let name = self.string(&obj, "name").unwrap_or_default();
-                Some(ImportGroup { id, name, count })
+                let linked = self.string(&obj, LINK_FIELD).is_some();
+                Some(ImportGroup {
+                    id,
+                    name,
+                    count,
+                    linked,
+                })
             })
             .collect();
         groups.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
@@ -656,5 +802,62 @@ mod tests {
         };
         assert!(doc.import("School", &entries(), &options).is_err());
         assert!(doc.events().is_empty() && doc.tasks().is_empty());
+    }
+
+    /// The same calendar as a site sends it that makes new `UID`s every time,
+    /// with one date more.
+    fn downloaded_again() -> Vec<Entry> {
+        let mut again = entries();
+        for entry in &mut again {
+            entry.uid.push_str("-again");
+        }
+        let mut more = again[0].clone();
+        more.uid = "more".into();
+        more.title = "Sports day".into();
+        more.past = false;
+        again.push(more);
+        again
+    }
+
+    #[test]
+    fn a_link_is_refreshed_with_what_is_new_only() {
+        let mut doc = TaskDoc::new();
+        let options = ImportOptions {
+            color: Some("#ff0000".into()),
+            link: Some("webcal://example.org/school.ics".into()),
+            ..Default::default()
+        };
+        doc.import("School", &entries(), &options).unwrap();
+        let [group] = &doc.imports()[..] else {
+            panic!("{:?}", doc.imports())
+        };
+        assert!(group.linked);
+        let id = group.id.clone();
+        assert_eq!(
+            doc.import_link(&id).unwrap(),
+            "https://example.org/school.ics"
+        );
+
+        let done = doc.refresh_import(&id, &downloaded_again()).unwrap();
+        assert_eq!((done.added, done.known, done.past), (1, 2, 1));
+        assert!(doc.events().iter().all(|e| e.color == "#ff0000"));
+        let again = doc.refresh_import(&id, &downloaded_again()).unwrap();
+        assert_eq!(again.added, 0);
+        // Importing it by hand knows them too.
+        let done = doc.import("School", &downloaded_again(), &options).unwrap();
+        assert_eq!(done.added, 0);
+    }
+
+    #[test]
+    fn a_pasted_calendar_cannot_be_refreshed() {
+        let mut doc = TaskDoc::new();
+        let options = ImportOptions {
+            link: Some(FILE.into()),
+            ..Default::default()
+        };
+        doc.import("School", &entries(), &options).unwrap();
+        let group = &doc.imports()[0];
+        assert!(!group.linked);
+        assert!(doc.import_link(&group.id.clone()).is_err());
     }
 }

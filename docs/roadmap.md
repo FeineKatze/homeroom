@@ -16,38 +16,38 @@ closed), the PC tray and start at login, Android background sync, calendar impor
 groups, "Delete all" in Recently deleted, "Erase all data". Data format 13: all devices
 need the same build.
 
-**Confirmed by the owner (2026-12-24):** what was added on 2026-12-22, and the older
-open items (the exact-time reminder fix on PC, Settings looks, QR scanning, phone
-polish). `scripts/build-all.sh` builds Linux, Windows and Android.
+**Also built (2026-12-24):** the signed release APK, the single-day timetable, arranging
+the tabs (WebUntis has one only with a login), refreshing a calendar from its link.
+
+**Confirmed by the owner (2026-12-24):** what was added on 2026-12-22 and before, the
+release APK with QR scanning, the single-day view on PC and phone, the tab arranging,
+and a backup of the signing key.
 
 ### Not confirmed
 
-- No line on today's timetable column without lessons (changed 2026-12-24).
-- The restart session and overnight/battery: list in
-  [plans/background-and-notifications.md](plans/background-and-notifications.md).
+- Refreshing an imported calendar.
+- No line on today's timetable column without lessons.
+- Reminders, background sync, restarts and overnight, and Windows: in the walkthrough,
+  [testing-homeroom.md](testing-homeroom.md).
 
 ### Known issues
 
 - Android: a native crash (`pthread_mutex_lock called on a destroyed mutex`) seen right
   after a dev install and in logs since 2026-12-15; no data loss seen. Left alone by the
   owner. Look into it if it happens in normal use.
-- schulferienplaner.de writes the download time into each entry's `UID`, so a fresh
-  download imports as duplicates. Delete the old import first. Matching on title and date
-  was offered, not decided.
 - Erasing all data: what a device made but had not synced yet survives and comes back.
 
 ### Next
 
-Suggested order (the owner has not chosen yet):
-1. Signed Android release APK: set up, not yet built or tried
-   ([android-release.md](android-release.md)).
-2. Try the built programs (Windows too) and the APK on the phone.
-3. WebUntis fully optional: hide its tab when unused (a publish was mentioned as "maybe").
-4. Update [testing-homeroom.md](testing-homeroom.md) for what is new; decide how friends
-   get the app.
+In this order:
+1. Go through [testing-homeroom.md](testing-homeroom.md).
+2. Decide how friends get the app.
 
-Smaller: resizable panes on PC, keep one of the two time selectors, refresh an imported
-calendar from its link. Bigger, undecided: cloud sync, custom layout, macOS and iOS.
+Later, undecided: cloud sync; macOS and iOS; a build without any WebUntis code, if the
+app is published.
+
+Optional, after those: resizable panes on PC, keeping only one of the two time
+selectors, free-form layouts beyond arranging the tabs.
 
 ## Accepted / Planned
 
@@ -95,34 +95,22 @@ Research, decisions and steps: [plans/background-and-notifications.md](plans/bac
 Reminders ringing with the app closed comes first; background sync (an Android
 foreground service, the desktop tray) after. Adding a plugin needs asking first.
 
-### Open from before
-
-- A manual testing walkthrough in `docs/` (pairing, sync, trash, reminders,
-  calendar, scanning) for testing a build on all three platforms.
-- The full automated run (`scripts/build-all.sh test`).
-- Builds for Linux, Windows and Android (`scripts/build-all.sh`); Windows and
-  Android are older than the colors and presets work.
-- A release check on the phone: camera permission prompt, app icon and name, the
-  `base-select` menus. A release build behaves differently from the live dev
-  build ([testing-homeroom.md](testing-homeroom.md)).
-- Phone polish, checked by the owner on the phone (44px controls, keyboard room,
-  back button) and the scanner, debug log and Settings layout, which are built
-  but not yet confirmed.
-- Maybe later: keep only one of the two time selectors (clock or columns).
-
 ## Need to look at
 
 Research is in `plans/`; nothing is decided.
 
 - Cloud integration: a folder, one cloud's API, WebDAV or an own relay →
   [plans/cloud-sync.md](plans/cloud-sync.md)
-- Left and right pane resizable on the PC →
-  [plans/resizable-panes.md](plans/resizable-panes.md)
-
-## Uncertain
-
-- Completely customizable tabs and layouts (tab position and so on, from a simple
-  setting up to free docking) → [plans/custom-layout.md](plans/custom-layout.md)
 - macOS and iOS (not researched yet; the background-service notes in
   [plans/background-and-notifications.md](plans/background-and-notifications.md)
   say iOS background work differs)
+
+## Optional
+
+After the above.
+
+- Left and right pane resizable on the PC →
+  [plans/resizable-panes.md](plans/resizable-panes.md)
+- Keep only one of the two time selectors (clock or columns).
+- Free-form layouts (tab position, docking), beyond arranging the tabs →
+  [plans/custom-layout.md](plans/custom-layout.md)

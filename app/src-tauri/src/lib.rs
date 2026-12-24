@@ -54,6 +54,7 @@ macro_rules! commands {
             list_imports,
             delete_import,
             undo_import,
+            refresh_import,
             erase_all,
             empty_trash,
             get_trash_days,
@@ -876,6 +877,13 @@ async fn import_calendar(
 #[tauri::command]
 fn list_imports(state: State<'_, AppState>) -> Result<Vec<ImportGroup>, AppError> {
     Ok(state.running()?.device.imports())
+}
+
+/// Download a calendar imported from a link again, and add what is new.
+#[tauri::command]
+async fn refresh_import(state: State<'_, AppState>, id: String) -> Result<Imported, AppError> {
+    let device = state.running()?.device.clone();
+    blocking(move || device.refresh_import(&id)).await
 }
 
 /// Remove everything imported from one calendar, for good.

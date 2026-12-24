@@ -346,9 +346,12 @@ cannot hold, with a `reason`. Show `past` and `known` ones as left out.
 
 `import_calendar` takes the preview's `text`, so a link is not downloaded twice, and
 `options`: `color` or `preset` for all of them, `include_past`, and `standard_reminders`
-(without it, entries with no alarm of their own do not remind). It returns how many
-were `added`, `known` and `past`. Entries are matched by the file's `UID`, so importing
-again never overwrites; deleted ones count as known until removed for good.
+(without it, entries with no alarm of their own do not remind). `link` is the preview's
+`source`: if it is a link, the group keeps it for refreshing (pasted text is ignored).
+The link is synced to the paired devices like the entries. It returns how many
+were `added`, `known` and `past`. Entries are matched by the file's `UID`, or within a
+group by kind, title and start (some sites make new `UID`s for every download), so
+importing again never overwrites; deleted ones count as known until removed for good.
 
 Errors: `not_a_calendar`, `calendar_unavailable`, `invalid_input` (too large).
 
@@ -359,7 +362,10 @@ followed itself), and entries imported earlier move to it too:
 `preview.ungrouped` says how many, `group_color` the color the group has.
 The result's `recolored` counts them and `ids` lists what was added.
 
-- `list_imports() → ImportGroup[]` (`id`, `name`, `count`).
+- `list_imports() → ImportGroup[]` (`id`, `name`, `count`, `linked`).
+- `refresh_import({ id }) → Imported`: downloads a `linked` group's calendar again and
+  adds what is new and not past, in the group's color. It changes and removes nothing.
+  Errors as for the preview.
 - `delete_import({ id })`: removes the group's tasks and events **for good**, not to
   "Recently deleted", so that the file can be imported again.
 - `undo_import({ ids })`: the same for what one import added. Colors it changed stay.
