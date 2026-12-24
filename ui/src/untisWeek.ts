@@ -19,15 +19,42 @@ export interface Folded {
   lessons: Lesson[];
 }
 
+interface Span {
+  lesson: Lesson;
+  row: number;
+  end: number;
+}
+
+/** Puts overlapping lessons next to each other, at most `max`: the rest is `over`.
+    They come in the order of their first period. */
+function side(spans: Span[], max: number) {
+  const ends: number[] = [];
+  const shown: Placed[] = [];
+  const over: Span[] = [];
+  for (const span of spans) {
+    let lane = ends.findIndex((end) => end <= span.row);
+    if (lane < 0) lane = ends.length;
+    if (lane >= max) {
+      over.push(span);
+      continue;
+    }
+    ends[lane] = span.end;
+    shown.push({ lesson: span.lesson, row: span.row, rows: span.end - span.row, lane, lanes: 1 });
+  }
+  return { shown, over, lanes: ends.length };
+}
+
 /**
  * Lessons start and end on the school's periods, roughly: one that does not
  * takes every period it touches. Where several share a slot, cancelled ones
  * make way for those that take place, and no more than `max` stand side by side.
+ * Where there is room for all of them (`roomy`), cancelled ones stay beside.
  */
 export function placeDay(
   lessons: Lesson[],
   grid: TimeUnit[],
   max: number,
+  roomy = false,
 ): { placed: Placed[]; folded: Folded[] } {
   const placed: Placed[] = [];
   const folded: Folded[] = [];
@@ -49,29 +76,15 @@ export function placeDay(
       last = Math.max(last, spans[to]!.end);
     const cluster = spans.slice(from, to);
     const active = cluster.filter((s) => s.lesson.status !== "cancelled");
-    const hidden = active.length
-      ? cluster.filter((s) => s.lesson.status === "cancelled")
-      : [];
-
-    const ends: number[] = [];
-    const shown: Placed[] = [];
-    for (const span of active.length ? active : cluster) {
-      let lane = ends.findIndex((end) => end <= span.row);
-      if (lane < 0) lane = ends.length;
-      if (lane >= max) {
-        hidden.push(span);
-        continue;
-      }
-      ends[lane] = span.end;
-      shown.push({
-        lesson: span.lesson,
-        row: span.row,
-        rows: span.end - span.row,
-        lane,
-        lanes: 1,
-      });
+    let laid = roomy ? side(cluster, max) : undefined;
+    // Not all of them fit: the cancelled ones make way.
+    if (!laid || laid.over.length) {
+      laid = side(active.length ? active : cluster, max);
+      if (active.length)
+        laid.over.unshift(...cluster.filter((s) => s.lesson.status === "cancelled"));
     }
-    for (const p of shown) p.lanes = ends.length;
+    const { shown, over: hidden, lanes } = laid;
+    for (const p of shown) p.lanes = lanes;
     placed.push(...shown);
     if (hidden.length) {
       const row = Math.min(...hidden.map((s) => s.row));
@@ -132,4 +145,11 @@ export function currentMonday(now = new Date()): string {
   const weekday = now.getDay();
   const off = weekday === 0 ? 1 : weekday === 6 ? 2 : 1 - weekday;
   return shiftDay(now.toLocaleDateString("sv"), off);
+}
+
+/** The school day `by` days (1 or -1) from `day`: weekends are stepped over. */
+export function schoolDay(day: string, by: number): string {
+  let next = shiftDay(day, by);
+  while ([0, 6].includes(new Date(`${next}T00:00`).getDay())) next = shiftDay(next, by);
+  return next;
 }

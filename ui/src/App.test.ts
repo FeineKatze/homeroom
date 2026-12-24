@@ -1443,6 +1443,30 @@ test("an offered WebUntis login is taken over only on Accept", async () => {
   await waitFor(async () => expect((await api.commands.getUntis())?.user).toBe("anna"), { timeout: 3000 });
 });
 
+test("a day's head shows that day alone, and again the week", async () => {
+  await api.commands.connectUntis("my-school.webuntis.com", "my-school", "anna", "secret");
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "WebUntis" }));
+  const pane = within(await screen.findByRole("tabpanel", { name: "WebUntis" }));
+  const heading = () => pane.getByRole("heading", { level: 2 }).textContent;
+  await pane.findByRole("button", { name: /Monday, 08:00/ }, { timeout: 3000 });
+  const week = heading();
+
+  // In the week, Wednesday's cancelled lesson is behind a strip.
+  await fireEvent.click(pane.getByRole("button", { name: /^Show only Wednesday/ }));
+  expect(pane.queryByRole("button", { name: /Monday, 08:00/ })).toBeNull();
+  // With the width of one day, it stands beside the one that takes place.
+  expect(pane.queryByRole("button", { name: /^1 more:/ })).toBeNull();
+  expect(pane.getByRole("button", { name: /Wednesday.*Französisch.*Cancelled/ })).toBeTruthy();
+  const wednesday = heading();
+  await fireEvent.click(pane.getByRole("button", { name: "Previous day" }));
+  expect(heading()).not.toBe(wednesday);
+  expect(pane.getByRole("button", { name: /Tuesday.*Mathematik Q11.*Cancelled/ })).toBeTruthy();
+
+  await fireEvent.click(pane.getByRole("button", { name: "Show the week" }));
+  expect(heading()).toBe(week);
+});
+
 test("weeks are dragged in on a phone, and a PC's mouse drag does nothing", async () => {
   await api.commands.connectUntis("my-school.webuntis.com", "my-school", "anna", "secret");
   for (const phone of [false, true]) {

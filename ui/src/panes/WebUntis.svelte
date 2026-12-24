@@ -1,4 +1,5 @@
-<!-- The school timetable: Monday to Friday, periods down the side. The saved
+<!-- The school timetable: Monday to Friday, or one of those days alone, periods
+     down the side. The saved
      week is shown at once and replaced by what WebUntis says now. -->
 <script lang="ts">
   import { SvelteMap } from "svelte/reactivity";
@@ -11,7 +12,7 @@
   import { layout } from "../layout.svelte";
   import { app, view } from "../state.svelte";
   import { dragX } from "../swipe";
-  import { breaksBefore, currentMonday, dayProgress, placeDay, shiftDay, weekNumber } from "../untisWeek";
+  import { breaksBefore, currentMonday, dayProgress, placeDay, schoolDay, shiftDay, weekNumber } from "../untisWeek";
 
   /** A week is asked for again after this long. */
   const FRESH = 5 * 60_000;
@@ -32,6 +33,9 @@
 
   const weeks = new SvelteMap<string, Loaded>();
   let monday = $state(currentMonday());
+  /** The day shown alone, with room for more side by side; else the week. It is
+      always one of `monday`'s week. */
+  let alone = $state<string>();
   /** All of the class's lessons instead of one's own. */
   let wholeClass = $state(false);
   /** Known once a week with a class in it was seen. */
@@ -77,6 +81,7 @@
       weeks.clear();
       wholeClass = false;
       className = "";
+      alone = undefined;
       selected = undefined;
     });
   });
@@ -141,9 +146,35 @@
     new Date(`${day}T00:00`).toLocaleDateString(i18n.id, options);
   const short = (day: string) => date(day, { day: "numeric", month: "short" });
 
-  function go(weeksOn: number) {
-    monday = shiftDay(monday, 7 * weeksOn);
+  const mondayOf = (day: string) => currentMonday(new Date(`${day}T00:00`));
+  /** Today, or on a weekend the coming Monday. */
+  const home = $derived(mondayOf(today) > today ? mondayOf(today) : today);
+
+  /** One step on: a school day when one is shown alone, else a week. */
+  function go(by: number) {
+    if (alone) {
+      alone = schoolDay(alone, by);
+      monday = mondayOf(alone);
+    } else monday = shiftDay(monday, 7 * by);
     selected = undefined;
+  }
+
+  function goHome() {
+    if (alone) alone = home;
+    monday = currentMonday();
+    selected = undefined;
+  }
+
+  function toggle(day: string) {
+    alone = alone ? undefined : day;
+    selected = undefined;
+  }
+
+  /** What is drawn `by` steps from what is shown. */
+  function page(by: number) {
+    if (!alone) return { first: shiftDay(monday, 7 * by), only: undefined };
+    const only = by ? schoolDay(alone, by) : alone;
+    return { first: mondayOf(only), only };
   }
 
   /** Where row `row` starts, with the breaks above it. */
@@ -152,6 +183,19 @@
     `calc(${rows} * var(--row) + ${(breaks[row + rows - 1] ?? 0) - (breaks[row] ?? 0)} * var(--break))`;
   /** Side by side: a phone has room for one only. */
   const max = $derived(layout.phone ? 1 : 2);
+  /** A day alone takes as many as stay readable in its width. */
+  let width = $state(0);
+  const lanes = $derived(
+    !alone ? max : Math.max(max, width ? Math.floor(width / (layout.phone ? 64 : 88)) : 8),
+  );
+
+  function measure(node: HTMLElement) {
+    width = node.clientWidth;
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => (width = node.clientWidth));
+    observer.observe(node);
+    return { destroy: () => observer.disconnect() };
+  }
   const longDay = (day: string) => date(day, { weekday: "long", day: "numeric", month: "long" });
 
   /** A dropped teacher or room is sent as `---`: show who or what it was. */
@@ -222,17 +266,22 @@
   {/each}
 {/snippet}
 
-{#snippet days(first: string, grid: TimeUnit[])}
+{#snippet days(first: string, only: string | undefined, grid: TimeUnit[])}
   {@const loaded = weeks.get(keyOf(first, wholeClass))}
   {@const shown = loaded?.table}
-  {#each shown?.days ?? emptyDays(first) as day (day.date)}
-    {@const slots = placeDay(day.lessons, grid, max)}
+  {@const all = shown?.days ?? emptyDays(first)}
+  {#each only ? [all.find((d) => d.date === only) ?? { date: only, lessons: [] }] : all as day (day.date)}
+    {@const slots = placeDay(day.lessons, grid, lanes, !!only)}
     {@const over = past(day.date, day.lessons, grid)}
     <div class="day" class:today={day.date === today}>
-      <div class="head">
+      <button
+        class="head"
+        aria-label={only ? t.showWeek : t.showDay(longDay(day.date))}
+        onclick={() => toggle(day.date)}
+      >
         <span>{date(day.date, { weekday: "short" })}</span>
         <strong>{date(day.date, layout.phone ? { day: "numeric" } : { day: "numeric", month: "numeric" })}</strong>
-      </div>
+      </button>
       <div class="lessons">
         {#each grid as unit, row (unit.start)}
           <div class="line" style:top={top(row)}></div>
@@ -302,10 +351,14 @@
   <div class="untis" class:phone={layout.phone}>
     <header>
       <span class="who muted">{app.untis.user}</span>
-      <button aria-label={t.previousWeek} onclick={() => go(-1)}>&lt;</button>
-      <h2 aria-live="polite">{short(monday)} – {short(shiftDay(monday, 4))}</h2>
-      <button aria-label={t.nextWeek} onclick={() => go(1)}>&gt;</button>
-      <button disabled={monday === currentMonday()} onclick={() => ((monday = currentMonday()), (selected = undefined))}>
+      <button aria-label={alone ? t.previousDay : t.previousWeek} onclick={() => go(-1)}>&lt;</button>
+      <h2 aria-live="polite">
+        {alone
+          ? date(alone, { weekday: "short", day: "numeric", month: "short" })
+          : `${short(monday)} – ${short(shiftDay(monday, 4))}`}
+      </h2>
+      <button aria-label={alone ? t.nextDay : t.nextWeek} onclick={() => go(1)}>&gt;</button>
+      <button disabled={alone ? alone === home : monday === currentMonday()} onclick={goHome}>
         {i18n.t.calendar.today}
       </button>
     </header>
@@ -344,18 +397,19 @@
             {/each}
           </div>
         </div>
-        <div class="viewport">
+        <div class="viewport" use:measure>
           {#if layout.phone}
             <!-- The weeks before and after are drawn too, to be dragged in. -->
             <div class="track" class:settling style:--dx="{dx}px" bind:this={track}>
               {#each [-1, 0, 1] as by (by)}
-                <div class="days" inert={by !== 0} aria-hidden={by !== 0 || undefined}>
-                  {@render days(shiftDay(monday, 7 * by), shape.grid)}
+                {@const { first, only } = page(by)}
+                <div class="days" class:alone inert={by !== 0} aria-hidden={by !== 0 || undefined}>
+                  {@render days(first, only, shape.grid)}
                 </div>
               {/each}
             </div>
           {:else}
-            <div class="days">{@render days(monday, shape.grid)}</div>
+            <div class="days" class:alone>{@render days(monday, alone, shape.grid)}</div>
           {/if}
         </div>
       </div>
@@ -493,7 +547,16 @@
     column-gap: 2px;
     min-width: 0;
   }
+  .days.alone {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The times' head, and the days', which are buttons. */
   .head {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0;
+    border: 1px solid transparent;
+    background: transparent;
     display: flex;
     flex-direction: column;
     align-items: center;

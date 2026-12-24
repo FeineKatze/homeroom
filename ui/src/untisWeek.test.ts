@@ -8,6 +8,7 @@ import {
   shiftDay,
   weekNumber,
   dayProgress,
+  schoolDay,
 } from "./untisWeek";
 
 const grid = [
@@ -56,6 +57,16 @@ test("a cancelled lesson makes way for one that takes place, and alone is shown"
   expect(boxes([gone])).toEqual([[0, 2, 0, 1]]);
 });
 
+test("with room for all, a cancelled lesson stays beside", () => {
+  const lessons = [at("08:00", "09:35", "cancelled"), at("08:00", "08:45")];
+  expect(placeDay(lessons, grid, 2, true).placed).toHaveLength(2);
+  expect(placeDay(lessons, grid, 2, true).folded).toEqual([]);
+  // Too many: it is the cancelled one that goes behind the strip.
+  const tight = placeDay(lessons, grid, 1, true);
+  expect(tight.placed.map((p) => p.lesson.status)).toEqual(["regular"]);
+  expect(tight.folded).toMatchObject([{ lessons: [lessons[0]] }]);
+});
+
 test("longer breaks and the week's number", () => {
   const long = [...grid, { name: "4", start: "10:50", end: "11:35" }];
   expect(breaksBefore(long)).toEqual([0, 0, 0, 1]);
@@ -82,4 +93,10 @@ test("the current time is placed in the period rows", () => {
   expect(dayProgress(grid, "10:30")).toEqual({ rows: 2.5, breaks: 1 });
   expect(dayProgress(grid, "10:55")).toBe("after");
   expect(dayProgress([], "10:00")).toBe("before");
+});
+
+test("stepping by school day passes over the weekend", () => {
+  expect(schoolDay("2026-12-21", 1)).toBe("2026-12-22");
+  expect(schoolDay("2026-12-18", 1)).toBe("2026-12-21");
+  expect(schoolDay("2026-12-21", -1)).toBe("2026-12-18");
 });

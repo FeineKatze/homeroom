@@ -186,6 +186,9 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
   as changed; its details give the full name if a loaded week has it, as WebUntis sends
   only the short one). "Mine" and the class's name switch between one's own lessons and all of
   the class's; it starts on one's own.
+  Tapping or clicking a day's head shows that day alone, again the week. There, as many
+  lessons stand side by side as stay readable in the width (at least 64px each on a
+  phone, 88px on a PC; cancelled ones too, if all fit), and the arrows and dragging go by school day.
 - Sending the WebUntis login: in Settings, when connected, one "Send to <device>"
   button for every paired device that is online (`UntisSend.svelte`). The other device
   shows a bar at the top of the app with Accept and Decline (`UntisOffer.svelte`).
