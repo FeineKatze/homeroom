@@ -26,7 +26,8 @@ and a backup of the signing key.
 ### Not confirmed
 
 - Refreshing an imported calendar.
-- The fixes of 2026-12-24 and 25, in the running app.
+- The fixes of 2026-12-24 and 25, in the running app. `scripts/ui-test.sh` passed its 15
+  one-copy steps on the real PC app, the note switch (41) among them.
 - No line on today's timetable column without lessons.
 - Reminders, background sync, restarts and overnight, and Windows: in the walkthrough,
   [testing-homeroom.md](testing-homeroom.md).

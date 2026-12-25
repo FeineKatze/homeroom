@@ -39,7 +39,7 @@ Test copies are visible to other devices on the network while they run, as unpai
    whether it runs inside Claude's sandbox. If not, you run `scripts/ui-test.sh` yourself
    and Claude reads its output and screenshots. It also shows whether a copy starts
    without a keystore.
-2. **One copy** (written): walkthrough steps 4, 6, 7, 9, 10, 12, 14, 16–18, 34–36, 39 and
+2. **One copy** (all 15 passed on the real app, 2026-12-25): walkthrough steps 4, 6, 7, 9, 10, 12, 14, 16–18, 34–36, 39 and
    41. The scenarios are in `scripts/ui-test/steps.mjs`; `ui/src/walkthrough.test.ts` runs
    them against the stand-in backend with the other UI tests. 15 needs a link (see below).
 3. **Two copies:** pairing by code (3), then 6–8, 10, 11, 38, 39 and 50. "Offline" needs no
