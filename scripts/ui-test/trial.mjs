@@ -12,6 +12,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function call(method, path, body) {
   const res = await fetch(`http://127.0.0.1:4444${path}`, {
     method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(30000),
+    headers: body && { "content-type": "application/json" },
   });
   const { value } = await res.json();
   if (!res.ok) throw new Error(`${method} ${path}: ${value.error} ${value.message}`);
