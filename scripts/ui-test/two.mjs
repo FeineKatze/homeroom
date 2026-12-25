@@ -21,7 +21,11 @@ export async function pair(a, b) {
   await b.choose(code, shown);
   await b.click(button("Pair"));
   await b.until(async () => (await b.all({ css: '[role="status"]', starts: "Paired with", in: devices })).length, "not paired", SYNC);
-  for (const u of [a, b]) await u.until(async () => (await u.all(online)).length, "not online", SYNC);
+  for (const u of [a, b]) {
+    await u.until(async () => (await u.all(online)).length, "not online", SYNC);
+    // Back to the lists, which the steps look into.
+    await u.open("Tasks/Events");
+  }
 }
 
 const synced = (u, spec, what) => u.until(async () => (await u.all(spec)).length, what, SYNC);
@@ -62,6 +66,7 @@ export const twoSteps = [
       for (const u of [a, b]) {
         await u.open("Devices");
         await synced(u, online, "not online again");
+        await u.open("Tasks/Events");
         await u.find(u.row(u.tasks, "Before pairing"));
       }
     },
@@ -190,6 +195,7 @@ export const twoSteps = [
     real: true,
     async run(a, b, pairUp) {
       await pairUp();
+      await a.open("Devices");
       await a.click({ css: "summary", name: "Manage", in: devices });
       await a.click(button("Revoke"));
       await a.click(button("Click again: permanent, on all devices"));

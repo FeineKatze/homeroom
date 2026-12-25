@@ -49,7 +49,7 @@ env -u WAYLAND_DISPLAY -u DISPLAY \
     WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
     WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 \
     NO_AT_BRIDGE=1 GTK_USE_PORTAL=0 GIO_USE_VFS=local \
-    timeout 1200 dbus-run-session --config-file="$tmp/bus.conf" -- cage -- \
+    timeout 1200 dbus-run-session --config-file="$tmp/bus.conf" -- \
     node "$root/scripts/ui-test/run.mjs" "$root/target/debug/homeroom" "$tmp" "$out" "$@" \
     >"$out/output.log" 2>&1
 echo "exit $?" >>"$out/output.log"

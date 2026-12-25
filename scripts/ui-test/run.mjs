@@ -18,7 +18,22 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const KEYS = { ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015" };
 
-/** A WebKitWebDriver whose app keeps everything in `home`. */
+/** The process groups of the copies still running. */
+const running = new Set();
+const end = (pid) => {
+  running.delete(pid);
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // Gone already.
+  }
+};
+// A group of its own outlives this script unless it is ended.
+process.on("exit", () => [...running].forEach(end));
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
+
+/** A WebKitWebDriver whose app keeps everything in `home`, on a hidden screen
+    of its own: a window behind another one stops drawing, and cannot be closed. */
 async function start(home, port, appPort, log) {
   const folders = { XDG_DATA_HOME: "share", XDG_CONFIG_HOME: "config", XDG_CACHE_HOME: "cache", SCHOOLAPP_DATA_DIR: "data" };
   const env = { ...process.env, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true", SCHOOLAPP_PORT: String(appPort) };
@@ -27,7 +42,8 @@ async function start(home, port, appPort, log) {
     mkdirSync(env[name], { recursive: true });
   }
   const output = openSync(log, "a");
-  const process_ = spawn("WebKitWebDriver", [`--port=${port}`], { stdio: ["ignore", output, output], env });
+  const screen = spawn("cage", ["--", "WebKitWebDriver", `--port=${port}`], { stdio: ["ignore", output, output], env, detached: true });
+  running.add(screen.pid);
 
   async function call(method, path, body) {
     const res = await fetch(`http://127.0.0.1:${port}${path}`, {
@@ -61,6 +77,8 @@ async function start(home, port, appPort, log) {
       });
       session = made.sessionId;
       await ui(driver).find({ css: '[role="tab"]' });
+      // Another program, or a copy left behind, has its port.
+      if ((await driver.run("text", null)).includes("Networking is off")) throw new Error("this copy has no network");
     },
     async close() {
       if (session) await call("DELETE", at("")).catch(() => {});
@@ -71,7 +89,11 @@ async function start(home, port, appPort, log) {
       await sleep(1000);
       await driver.open();
     },
-    stop: () => process_.kill(),
+    async stop() {
+      end(screen.pid);
+      // Until its port is free again.
+      await sleep(500);
+    },
   };
 
   for (let tries = 0; ; tries++) {
@@ -126,9 +148,8 @@ for (const step of chosen) {
   } finally {
     for (const driver of drivers) {
       await driver.close();
-      driver.stop();
+      await driver.stop();
     }
-    await sleep(500);
   }
 }
 report(`${chosen.length - failed} of ${chosen.length} passed`);
