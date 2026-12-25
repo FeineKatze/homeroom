@@ -1,6 +1,8 @@
 # Automatic tests of the real PC app
 
-Plan, 2026-12-25. Nothing of it is built yet.
+Plan, 2026-12-25. The trial script is written (`scripts/ui-test.sh`) and not yet run. It
+cannot run inside Claude's sandbox, which allows no local sockets, and uses
+`WebKitWebDriver` directly, so `tauri-driver` may not be needed.
 
 A script clicks and types in the built app, with the real core, and takes screenshots. It
 covers what the UI tests cannot, since those run against a stand-in backend.
