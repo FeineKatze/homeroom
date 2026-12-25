@@ -78,7 +78,9 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
 - **Revocation.** *Revoke* writes a signed entry into the shared document.
   Each device that receives it forgets the revoked peer and refuses it during
   the TLS handshake. It spreads only as devices sync, and any paired device can
-  revoke any other. A revoked device keeps the data it already had.
+  revoke any other. A revoked device keeps the data it already had. It is told
+  once, with the signed entry and nothing else, when a device that was paired
+  with it can reach it.
 - **Transport.** QUIC on UDP port **47600** by default, TLS 1.3 with mutual
   authentication against pinned fingerprints. Unpaired certificates are refused
   during the handshake. (While a pairing code is active, unknown certificates

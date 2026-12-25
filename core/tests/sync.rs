@@ -347,12 +347,56 @@ async fn a_revoked_device_is_rejected() {
     let code = node_a.pairing_code().unwrap();
     assert!(node_b.pair(&code).await.is_err());
     assert!(a.device.peers().is_empty());
+    wait_until("the revoked one is told", || b.device.this_device_revoked()).await;
+    assert_eq!(
+        b.device.revoked_devices()[0].revoked_by.as_deref(),
+        Some(a.device.id())
+    );
     assert!(b.titles().is_empty(), "nothing may reach a revoked device");
 
     // Still refused after a restart.
     node_a.shutdown().await;
     let reopened = Device::open(a.dir.path(), "unused").unwrap();
     assert!(reopened.is_revoked(b.device.identity.fingerprint));
+    node_b.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_that_was_away_is_told_of_its_revocation_later() {
+    let a = TestDevice::new("alpha", DiscoveryMode::Lan);
+    let b = TestDevice::new("beta", DiscoveryMode::Lan);
+    let node_a = a.start(true).await;
+    let node_b = b.start(true).await;
+    pair(&node_a, &node_b).await;
+    wait_until("connection", || online(&node_a) && online(&node_b)).await;
+    node_b.shutdown().await;
+
+    a.device.revoke_peer(b.device.id()).unwrap();
+    a.device.add_task(task("after revocation")).unwrap();
+    // It survives a restart of the one that has to tell.
+    node_a.shutdown().await;
+    let node_a = a.start(true).await;
+
+    let mut events = b.device.subscribe();
+    let node_b = b.start(true).await;
+    wait_until("told", || b.device.this_device_revoked()).await;
+    let announced = std::iter::from_fn(|| events.try_recv().ok()).any(|e| {
+        matches!(
+            e,
+            Event::Revoked {
+                this_device: true,
+                ..
+            }
+        )
+    });
+    assert!(announced);
+    assert!(b.titles().is_empty(), "nothing but the notice");
+    let waiting = a.dir.path().join("to-tell.json");
+    wait_until("crossed off", || {
+        std::fs::read_to_string(&waiting).is_ok_and(|t| t.trim() == "[]")
+    })
+    .await;
+    node_a.shutdown().await;
     node_b.shutdown().await;
 }
 

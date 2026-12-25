@@ -200,7 +200,8 @@ export const twoSteps = [
       await a.click(button("Revoke"));
       await a.click(button("Click again: permanent, on all devices"));
       await synced(a, { css: "li", contains: "revoked", in: devices }, "not shown as revoked");
-      // The revoked copy is not told: nothing at all is sent to it.
+      // The revoked copy is told, and sent nothing else.
+      await synced(b, { css: '[role="alert"]', contains: "This device has been revoked" }, "no warning on the revoked copy");
       await a.open("Tasks/Events");
       await b.open("Devices");
       await vanished(b, online, "the revoked copy is still online");

@@ -14,6 +14,8 @@ const KIND_SYNC: u8 = 1;
 const KIND_PAIRING: u8 = 2;
 /// The WebUntis login and the answer to it, on a connection of their own.
 const KIND_UNTIS: u8 = 3;
+/// A revocation and the receipt for it, on a connection of their own.
+const KIND_REVOKED: u8 = 4;
 
 /// What a device tells a peer about itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +81,22 @@ impl Message {
             (KIND_SYNC, p) => Ok(Self::Sync(p)),
             (kind, _) => bail!("unexpected frame kind {kind}"),
         }
+    }
+}
+
+pub(crate) async fn write_notice<T: Serialize>(
+    w: &mut (impl AsyncWrite + Unpin),
+    value: &T,
+) -> Result<()> {
+    write_frame(w, KIND_REVOKED, &serde_json::to_vec(value)?).await
+}
+
+pub(crate) async fn read_notice<T: DeserializeOwned>(
+    r: &mut (impl AsyncRead + Unpin),
+) -> Result<T> {
+    match read_frame(r).await? {
+        (KIND_REVOKED, p) => Ok(serde_json::from_slice(&p)?),
+        (kind, _) => bail!("unexpected frame kind {kind}"),
     }
 }
 

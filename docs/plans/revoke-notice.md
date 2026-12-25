@@ -1,8 +1,8 @@
 # Telling a revoked device
 
-Plan of 2026-12-25, not built.
+Plan of 2026-12-25, built the same day with choice A (always tell).
 
-## Today
+## Before
 
 A revoked device is told nothing. Each device that learns of the revocation drops it from the
 peer list before sending anything more, and refuses its connections. The revoked one only sees

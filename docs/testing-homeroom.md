@@ -83,7 +83,7 @@ Parts marked **(erases)** delete data for good: do them last, or on spare data.
 
 | # | Do | Expect | Result |
 |---|---|---|---|
-| 38 | Revoke a device | It no longer syncs, everywhere | |
+| 38 | Revoke a device | It no longer syncs, everywhere, and says it was revoked | |
 | 39 | Settings, **Erase all data** | Tasks, events, notes and colors gone on all; devices stay | |
 
 ## From the automatic tests

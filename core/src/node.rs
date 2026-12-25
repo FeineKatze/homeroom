@@ -31,6 +31,7 @@ use crate::{
     identity::{Fingerprint, device_id_of_cert},
     pairing::{self, PairingCode, RespondError},
     repeats::Repeats,
+    revoke::Revocation,
     store::{StoredAddr, TrustedPeer},
     tls,
     untis::share::{Login, Reply},
@@ -535,6 +536,13 @@ impl Inner {
                 };
                 self.handle_untis(conn, peer).await
             }
+            Some(tls::ALPN_REVOKED) => {
+                if self.device.peer_by_fingerprint(fingerprint).is_none() {
+                    conn.close(CLOSE_REMOVED.into(), b"not paired");
+                    bail!("device is not paired");
+                }
+                self.handle_notice(conn).await
+            }
             _ => bail!("unknown protocol"),
         }
     }
@@ -807,7 +815,15 @@ impl Inner {
             .into_iter()
             .find(|p| p.fingerprint == fingerprint)
         else {
-            return; // Not paired with us: ignore.
+            // Not paired with us, unless it is one still to be told.
+            let waiting = self.device.to_tell();
+            if let Some(revoked) = waiting.iter().find(|p| p.fingerprint == fingerprint)
+                && let Some(d) = lock(&self.dials).get_mut(&format!("revoked {}", revoked.id))
+                && !d.active
+            {
+                d.next_attempt = Instant::now();
+            }
+            return;
         };
         if announced.get(&fingerprint) != Some(&addrs) {
             let list: Vec<String> = addrs.iter().map(ToString::to_string).collect();
@@ -855,20 +871,7 @@ impl Inner {
                         state.lost || now - state.since >= self.options.fallback_delay
                     }
                 };
-                let mut candidates: Vec<Candidate> = Vec::new();
-                for locator in &self.locators {
-                    if locator.is_fallback() && !use_fallback {
-                        continue;
-                    }
-                    for c in locator.locate(&peer) {
-                        if !candidates
-                            .iter()
-                            .any(|o| o.host == c.host && o.port == c.port)
-                        {
-                            candidates.push(c);
-                        }
-                    }
-                }
+                let candidates = self.candidates(&peer, use_fallback);
                 if candidates.is_empty() {
                     continue;
                 }
@@ -878,6 +881,7 @@ impl Inner {
             let this = self.clone();
             tokio::spawn(async move { this.dial_peer(peer, candidates).await });
         }
+        self.dial_revoked(mode);
     }
 
     async fn dial_peer(self: Arc<Self>, peer: TrustedPeer, candidates: Vec<Candidate>) {
@@ -940,6 +944,101 @@ impl Inner {
         };
         self.run_session(conn, send, recv, peer.id.clone(), hello, path, remote, true)
             .await
+    }
+
+    // --- revocation notices -----------------------------------------------
+
+    async fn handle_notice(&self, conn: quinn::Connection) -> Result<()> {
+        // A dialer racing several addresses drops all but one connection.
+        let Ok(Ok((mut send, mut recv))) = timeout(HELLO_TIMEOUT, conn.accept_bi()).await else {
+            return Ok(());
+        };
+        let notice: Revocation = timeout(HELLO_TIMEOUT, wire::read_notice(&mut recv))
+            .await
+            .context("no notice arrived")??;
+        self.device.accept_revocation_notice(&notice)?;
+        wire::write_notice(&mut send, &()).await?;
+        let _ = send.finish();
+        let _ = timeout(Duration::from_secs(5), conn.closed()).await;
+        Ok(())
+    }
+
+    /// Hand a revoked device the entry that revokes it, and nothing else. We
+    /// call it, so nothing is loosened for who may connect here.
+    async fn tell_revoked(&self, peer: &TrustedPeer, candidates: Vec<Candidate>) -> Result<()> {
+        let fingerprint = Fingerprint::from_hex(&peer.fingerprint)?;
+        let notice = self
+            .device
+            .revocation_of(fingerprint)
+            .ok_or_else(|| anyhow!("no revocation to show"))?;
+        let (conn, ..) = self
+            .connect(candidates, fingerprint, tls::ALPN_REVOKED)
+            .await?;
+        let (mut send, mut recv) = conn.open_bi().await?;
+        wire::write_notice(&mut send, &notice).await?;
+        timeout(HELLO_TIMEOUT, wire::read_notice::<()>(&mut recv))
+            .await
+            .context("no receipt")??;
+        conn.close(CLOSE_NORMAL.into(), b"done");
+        self.device.told(&peer.id)
+    }
+
+    fn dial_revoked(self: &Arc<Self>, mode: DiscoveryMode) {
+        for peer in self.device.to_tell() {
+            // Apart from the dialing of peers, which this one no longer is.
+            let key = format!("revoked {}", peer.id);
+            let candidates = {
+                let mut dials = lock(&self.dials);
+                let state = dials.entry(key.clone()).or_insert_with(DialState::new);
+                if state.active || Instant::now() < state.next_attempt {
+                    continue;
+                }
+                let candidates = self.candidates(&peer, mode != DiscoveryMode::Lan);
+                if candidates.is_empty() {
+                    continue;
+                }
+                state.active = true;
+                candidates
+            };
+            let this = self.clone();
+            tokio::spawn(async move {
+                let result = this.tell_revoked(&peer, candidates).await;
+                let mut dials = lock(&this.dials);
+                match result {
+                    Ok(()) => {
+                        dials.remove(&key);
+                    }
+                    Err(e) => {
+                        tracing::debug!("cannot tell {} yet: {e:#}", peer.name);
+                        if let Some(state) = dials.get_mut(&key) {
+                            state.active = false;
+                            state.failures += 1;
+                            let backoff = (1u64 << state.failures.min(6)).min(60);
+                            state.next_attempt = Instant::now() + Duration::from_secs(backoff);
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    /// Where `peer` might be, without repeats.
+    fn candidates(&self, peer: &TrustedPeer, use_fallback: bool) -> Vec<Candidate> {
+        let mut candidates: Vec<Candidate> = Vec::new();
+        for locator in &self.locators {
+            if locator.is_fallback() && !use_fallback {
+                continue;
+            }
+            for c in locator.locate(peer) {
+                if !candidates
+                    .iter()
+                    .any(|o| o.host == c.host && o.port == c.port)
+                {
+                    candidates.push(c);
+                }
+            }
+        }
+        candidates
     }
 
     // --- the WebUntis login -----------------------------------------------

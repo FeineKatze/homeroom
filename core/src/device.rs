@@ -25,7 +25,7 @@ use crate::{
     recur::{Agenda, Item},
     revoke::{Revocation, RevokedDevice},
     secrets::SecretStore,
-    store::{DOC_FILE, PendingPairing, Settings, Store, TrustedPeer},
+    store::{DOC_FILE, PendingPairing, Settings, Store, ToTell, TrustedPeer},
     vault::{Vault, is_encrypted},
 };
 
@@ -36,6 +36,9 @@ struct DocState {
     /// What the file looked like when we last read or wrote it.
     stamp: FileStamp,
 }
+
+/// How long a revoked device is tried to be told: 30 days.
+const TELL_FOR_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 
 pub struct Device {
     pub identity: Identity,
@@ -704,6 +707,7 @@ impl Device {
             });
             Vec::new()
         });
+        self.remember_to_tell(&gone);
         for (fp, hex) in new.iter().zip(&hex) {
             let device = self.describe_revoked(*fp, &entries);
             let known = gone.iter().find(|p| &p.fingerprint == hex);
@@ -717,6 +721,71 @@ impl Device {
             });
         }
         self.emit(Event::PeersChanged);
+    }
+
+    // --- telling the revoked device ---------------------------------------
+
+    fn remember_to_tell(&self, gone: &[TrustedPeer]) {
+        if gone.is_empty() {
+            return;
+        }
+        let since = crate::now_ms();
+        let saved = self.store.update_to_tell(|all| {
+            all.extend(gone.iter().map(|peer| ToTell {
+                peer: peer.clone(),
+                since,
+            }));
+        });
+        if let Err(e) = saved {
+            // Only the notice is lost: the device is refused either way.
+            tracing::warn!("cannot note whom to tell of a revocation: {e:#}");
+        }
+    }
+
+    /// Revoked devices still to be told. Given up on after a while.
+    pub(crate) fn to_tell(&self) -> Vec<TrustedPeer> {
+        let all = self.store.to_tell().unwrap_or_else(|e| {
+            tracing::warn!("cannot read whom to tell of a revocation: {e:#}");
+            Vec::new()
+        });
+        let now = crate::now_ms();
+        all.into_iter()
+            .filter(|t| now.saturating_sub(t.since) < TELL_FOR_MS)
+            .map(|t| t.peer)
+            .collect()
+    }
+
+    pub(crate) fn told(&self, id: &str) -> Result<()> {
+        self.store
+            .update_to_tell(|all| all.retain(|t| t.peer.id != id))
+    }
+
+    /// The signed entry that revokes this certificate.
+    pub(crate) fn revocation_of(&self, target: Fingerprint) -> Option<Revocation> {
+        let entries = self.doc().doc.revocations();
+        entries
+            .into_iter()
+            .find(|e| e.verify().is_ok_and(|(t, _)| t == target))
+    }
+
+    /// Another device says this one is revoked. The caller must have checked
+    /// that it is a paired one: such a device could write the same entry into
+    /// the shared document.
+    pub(crate) fn accept_revocation_notice(&self, revocation: &Revocation) -> Result<()> {
+        let (target, _) = revocation.verify()?;
+        if target != self.identity.fingerprint {
+            anyhow::bail!("a revocation notice for another device");
+        }
+        if self.this_device_revoked() {
+            return Ok(());
+        }
+        {
+            let mut state = self.doc();
+            state.doc.add_revocation(revocation)?;
+            self.persist(&mut state)?;
+        }
+        self.notify_changed();
+        Ok(())
     }
 
     // --- peers ------------------------------------------------------------

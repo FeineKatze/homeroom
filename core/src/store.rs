@@ -26,6 +26,7 @@ const SETTINGS_FILE: &str = "settings.json";
 const PEERS_FILE: &str = "peers.json";
 const PAIRING_FILE: &str = "pairing.json";
 const REVOKED_FILE: &str = "revoked.json";
+const TO_TELL_FILE: &str = "to-tell.json";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -82,6 +83,14 @@ pub struct TrustedPeer {
     pub last_path: Option<ConnPath>,
     #[serde(default)]
     pub last_addr: Option<String>,
+}
+
+/// A revoked device, with what it takes to reach it once more.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ToTell {
+    pub peer: TrustedPeer,
+    /// Unix milliseconds.
+    pub since: u64,
 }
 
 impl TrustedPeer {
@@ -217,6 +226,18 @@ impl Store {
         let mut all = self.revoked()?;
         all.extend(fingerprints.iter().cloned());
         self.write_json(REVOKED_FILE, &all)
+    }
+
+    /// Devices revoked but not yet told so. Local, never synced.
+    pub fn to_tell(&self) -> Result<Vec<ToTell>> {
+        Ok(self.read_json(TO_TELL_FILE)?.unwrap_or_default())
+    }
+
+    pub fn update_to_tell(&self, f: impl FnOnce(&mut Vec<ToTell>)) -> Result<()> {
+        let _lock = self.lock()?;
+        let mut all = self.to_tell()?;
+        f(&mut all);
+        self.write_json(TO_TELL_FILE, &all)
     }
 
     pub fn pending_pairing(&self) -> Result<Option<PendingPairing>> {
