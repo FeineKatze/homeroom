@@ -45,8 +45,8 @@ Test copies are visible to other devices on the network while they run, as unpai
 3. **Two copies:** pairing by code (3), then 6–8, 10, 11, 38, 39 and 50. "Offline" needs no
    tricks: run one copy alone, change something, quit it, do the same with the other, then
    start both.
-4. **Screenshots** of every screen in both themes and a narrow window, to look through for
-   cut off or misplaced things (36).
+4. **Screenshots** of every tab in both themes, to look through for cut off or misplaced
+   things (36). At one size only, 1280×720: the hidden screen ignores resizing.
 
 Each step gets a commit. A failure found is reported, not fixed, until you choose.
 

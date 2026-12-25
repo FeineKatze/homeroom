@@ -47,7 +47,6 @@ async function start(home, port, log) {
       await element(el, "/value", { text });
     },
     press: (el, key) => element(el, "/value", { text: KEYS[key] }),
-    resize: (width, height) => call("POST", at("/window/rect"), { width, height }).catch(() => {}),
     async screenshot(name) {
       writeFileSync(`${out}/${name}.png`, Buffer.from(await call("GET", at("/screenshot")), "base64"));
     },

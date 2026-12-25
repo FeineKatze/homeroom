@@ -80,8 +80,8 @@ export function ui(driver) {
 /** A calendar with two events in the coming weeks. */
 const calendar = () => {
   const event = (uid, title, date) =>
-    ["BEGIN:VEVENT", `UID:${uid}`, `SUMMARY:${title}`, `DTSTART;VALUE=DATE:${date.replaceAll("-", "")}`, "END:VEVENT"].join("\r\n");
-  return ["BEGIN:VCALENDAR", "VERSION:2.0", "X-WR-CALNAME:Walkthrough", event("one", "Imported fair", day(7)), event("two", "Imported trip", day(9)), "END:VCALENDAR", ""].join("\r\n");
+    ["BEGIN:VEVENT", `UID:${uid}`, `SUMMARY:${title}`, `DTSTART;VALUE=DATE:${date.replaceAll("-", "")}`, "END:VEVENT"].join("\n");
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "X-WR-CALNAME:Walkthrough", event("one", "Imported fair", day(7)), event("two", "Imported trip", day(9)), "END:VCALENDAR", ""].join("\n");
 };
 
 const dialog = { css: '[role="dialog"]' };
@@ -90,7 +90,8 @@ const button = (name, within = dialog) => ({ css: "button", name, in: within });
 async function preview(u) {
   await u.open("Calendar");
   await u.click({ css: "button", name: "Import calendar" });
-  await u.fill({ css: "textarea", in: dialog }, calendar());
+  // Pasted, not typed: a driver's typing loses the line breaks.
+  await u.choose({ css: "textarea", in: dialog }, calendar());
   await u.click(button("Preview"));
 }
 
@@ -283,20 +284,17 @@ export const steps = [
   },
   {
     id: "36",
-    name: "screenshots of every tab, light and dark, wide and narrow",
+    name: "screenshots of every tab, light and dark",
     async run(u, driver) {
       await u.add("task", "A task with a rather long title, to see where it is cut off", { date: day(1) });
       await u.add("event", "An event", { date: day(2), repeat: "FREQ=WEEKLY" });
       for (const theme of ["light", "dark"]) {
-        for (const [width, height] of [[1280, 720], [640, 560]]) {
-          await driver.resize(width, height);
-          await u.open("Settings");
-          await u.choose({ css: "select", starts: "Theme", in: { css: "#pane-settings" } }, theme);
-          for (const name of ["Manage", "Calendar", "Notes", "Settings", "Devices"]) {
-            await u.open(name);
-            await pause(300);
-            await driver.screenshot(`${theme}-${width}-${name.toLowerCase()}`);
-          }
+        await u.open("Settings");
+        await u.choose({ css: "select", starts: "Theme", in: { css: "#pane-settings" } }, theme);
+        for (const name of ["Manage", "Calendar", "Notes", "Settings", "Devices"]) {
+          await u.open(name);
+          await pause(300);
+          await driver.screenshot(`${theme}-${name.toLowerCase()}`);
         }
       }
     },

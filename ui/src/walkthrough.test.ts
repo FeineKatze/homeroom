@@ -32,7 +32,6 @@ const driver = {
     await fireEvent.input(el, { target: { value: clear ? text : el.value + text } });
     await fireEvent.change(el);
   },
-  async resize() {},
   async screenshot() {},
   press: async (el: HTMLElement, key: string) => void (await fireEvent.keyDown(el, { key })),
   async restart() {
