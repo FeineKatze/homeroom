@@ -42,7 +42,8 @@ Test copies are visible to other devices on the network while they run, as unpai
 2. **One copy** (all 15 passed on the real app, 2026-12-25): walkthrough steps 4, 6, 7, 9, 10, 12, 14, 16–18, 34–36, 39 and
    41. The scenarios are in `scripts/ui-test/steps.mjs`; `ui/src/walkthrough.test.ts` runs
    them against the stand-in backend with the other UI tests. 15 needs a link (see below).
-3. **Two copies** (written, not yet run on the real app; `scripts/ui-test/two.mjs`): pairing
+3. **Two copies** (8 of 9 passed on the real app, 2026-12-25; the revoke check was wrong and
+   is corrected, not yet rerun; `scripts/ui-test/two.mjs`): pairing
    by code (3), then 6–8, 10, 11, 38, 39 and 50. "Offline" needs no
    tricks: run one copy alone, change something, quit it, do the same with the other, then
    start both.

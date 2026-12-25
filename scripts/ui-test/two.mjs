@@ -191,7 +191,7 @@ export const twoSteps = [
   },
   {
     id: "p38",
-    name: "a revoked copy gets nothing any more",
+    name: "a revoked copy gets and sends nothing any more",
     real: true,
     async run(a, b, pairUp) {
       await pairUp();
@@ -200,10 +200,16 @@ export const twoSteps = [
       await a.click(button("Revoke"));
       await a.click(button("Click again: permanent, on all devices"));
       await synced(a, { css: "li", contains: "revoked", in: devices }, "not shown as revoked");
-      await synced(b, { css: '[role="alert"]', contains: "This device has been revoked" }, "no warning on the revoked copy");
+      // The revoked copy is not told: nothing at all is sent to it.
+      await a.open("Tasks/Events");
+      await b.open("Devices");
+      await vanished(b, online, "the revoked copy is still online");
+      await b.open("Tasks/Events");
       await a.add("task", "After revoking");
+      await b.add("task", "From the revoked one");
       await pause(8000);
       if ((await b.all(b.row(b.tasks, "After revoking"))).length) throw new Error("the revoked copy got a new task");
+      if ((await a.all(a.row(a.tasks, "From the revoked one"))).length) throw new Error("the revoked copy sent a task");
     },
   },
   {
