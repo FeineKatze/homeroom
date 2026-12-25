@@ -39,8 +39,9 @@ Test copies are visible to other devices on the network while they run, as unpai
    whether it runs inside Claude's sandbox. If not, you run `scripts/ui-test.sh` yourself
    and Claude reads its output and screenshots. It also shows whether a copy starts
    without a keystore.
-2. **One copy:** walkthrough steps 6, 7, 9, 10, 12, 14–18, 34–36 and 41, and data still
-   there after a restart (4).
+2. **One copy** (written): walkthrough steps 4, 6, 7, 9, 10, 12, 14, 16–18, 34–36, 39 and
+   41. The scenarios are in `scripts/ui-test/steps.mjs`; `ui/src/walkthrough.test.ts` runs
+   them against the stand-in backend with the other UI tests. 15 needs a link (see below).
 3. **Two copies:** pairing by code (3), then 6–8, 10, 11, 38, 39 and 50. "Offline" needs no
    tricks: run one copy alone, change something, quit it, do the same with the other, then
    start both.
@@ -54,5 +55,5 @@ Each step gets a commit. A failure found is reported, not fixed, until you choos
 - The phone, Windows, and the tray.
 - WebUntis (19–24): the built app talks only HTTPS to the server typed in. A fake school
   would need a switch in test builds; to be decided later.
-- Importing a link (13), unless a server on this computer is accepted as one.
+- Importing and refreshing a link (13, 15), unless a server on this computer is accepted as one.
 - Reminders arriving, and anything overnight.
