@@ -1,12 +1,17 @@
-// Runs the steps of steps.mjs on the built app, each on a fresh copy with its
-// own data. Started by scripts/ui-test.sh:
+// Runs the steps of steps.mjs (one copy of the app) and two.mjs (two) on the
+// built app, each on fresh copies with their own data. Started by
+// scripts/ui-test.sh:
 //
-//   node run.mjs <app> <temporary folder> <results folder> [step numbers...]
+//   node run.mjs <app> <temporary folder> <results folder> [steps...]
+//
+// A step is a number ("41"), or "p50" for one with two copies; "one" and "two"
+// mean all of a kind.
 import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, openSync, writeFileSync } from "node:fs";
 
 import { inPage } from "./page.mjs";
 import { steps, ui } from "./steps.mjs";
+import { pair, twoSteps } from "./two.mjs";
 
 const [app, tmp, out, ...only] = process.argv.slice(2);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -14,9 +19,9 @@ const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 const KEYS = { ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015" };
 
 /** A WebKitWebDriver whose app keeps everything in `home`. */
-async function start(home, port, log) {
+async function start(home, port, appPort, log) {
   const folders = { XDG_DATA_HOME: "share", XDG_CONFIG_HOME: "config", XDG_CACHE_HOME: "cache", SCHOOLAPP_DATA_DIR: "data" };
-  const env = { ...process.env, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true", SCHOOLAPP_PORT: "45999" };
+  const env = { ...process.env, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true", SCHOOLAPP_PORT: String(appPort) };
   for (const [name, folder] of Object.entries(folders)) {
     env[name] = `${home}/${folder}`;
     mkdirSync(env[name], { recursive: true });
@@ -86,28 +91,43 @@ const report = (line) => {
   appendFileSync(results, `${line}\n`);
 };
 
+const all = [...steps.map((s) => ({ ...s, kind: "one" })), ...twoSteps.map((s) => ({ ...s, kind: "two" }))];
+const chosen = all.filter((s) => !only.length || only.includes(s.id) || only.includes(s.kind));
+
 let failed = 0;
-const chosen = steps.filter((s) => !only.length || only.includes(s.id));
-for (const [index, step] of chosen.entries()) {
-  let driver;
+let port = 4444;
+for (const step of chosen) {
+  const drivers = [];
+  const names = step.kind === "two" ? ["a", "b"] : [""];
   const began = Date.now();
   try {
-    driver = await start(`${tmp}/step-${step.id}`, 4444 + index, `${out}/app-${step.id}.log`);
-    await driver.open();
-    await step.run(ui(driver), driver);
+    for (const [index, name] of names.entries()) {
+      const home = `${tmp}/step-${step.id}${name}`;
+      const driver = await start(home, port++, 45997 + index, `${out}/app-${step.id}${name}.log`);
+      drivers.push(driver);
+      await driver.open();
+    }
+    const [a, b] = drivers.map((d) => ui(d));
+    if (step.kind === "two") await step.run(a, b, () => pair(a, b));
+    else await step.run(a, drivers[0]);
     report(`PASS ${step.id} ${step.name} (${Math.round((Date.now() - began) / 1000)}s)`);
   } catch (e) {
     failed++;
     report(`FAIL ${step.id} ${step.name}: ${e.message}`);
-    try {
-      await driver.screenshot(`fail-${step.id}`);
-      writeFileSync(`${out}/fail-${step.id}.txt`, await driver.run("text", null));
-    } catch {
-      report(`     (no picture of it)`);
+    for (const [index, driver] of drivers.entries()) {
+      const file = `fail-${step.id}${names[index]}`;
+      try {
+        await driver.screenshot(file);
+        writeFileSync(`${out}/${file}.txt`, await driver.run("text", null));
+      } catch {
+        report(`     (no picture of copy ${names[index] || "1"}: it was not running)`);
+      }
     }
   } finally {
-    await driver?.close();
-    driver?.stop();
+    for (const driver of drivers) {
+      await driver.close();
+      driver.stop();
+    }
     await sleep(500);
   }
 }

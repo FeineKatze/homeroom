@@ -879,7 +879,8 @@ const handlers = {
       ...record,
       id: `${id}.${date.replaceAll("-", "")}`,
       rrule: rrule || null,
-      doneDates: "doneDates" in record ? new Set([...record.doneDates].filter((d) => d >= date)) : undefined,
+      // Only a task has these: an event must not get the field at all.
+      ...("doneDates" in record && { doneDates: new Set([...record.doneDates].filter((d) => d >= date)) }),
       exceptions: new Map([...record.exceptions].filter(([d]) => rrule && d >= date)),
     };
     if ("start" in next) Object.assign(next, { start: from.when, end: from.end });

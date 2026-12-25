@@ -4,12 +4,12 @@
 
 const two = (n) => String(n).padStart(2, "0");
 /** So many days from today, as `YYYY-MM-DD`. */
-const day = (from = 0) => {
+export const day = (from = 0) => {
   const at = new Date();
   at.setDate(at.getDate() + from);
   return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
 };
-const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+export const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** What the steps do, on top of a driver: `run`, `click`, `type`, `press`. */
 export function ui(driver) {
