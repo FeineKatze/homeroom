@@ -1,8 +1,10 @@
 # Automatic tests of the real PC app
 
-Plan, 2026-12-25. The trial script is written (`scripts/ui-test.sh`) and not yet run. It
-cannot run inside Claude's sandbox, which allows no local sockets, and uses
-`WebKitWebDriver` directly, so `tauri-driver` may not be needed.
+Plan, 2026-12-25. The trial (step 1) passed: `scripts/ui-test.sh` starts the app on a
+hidden screen, adds a task and takes a screenshot. It has to be run outside Claude's
+sandbox, which allows no local sockets. `tauri-driver` is not needed: the script talks to
+`WebKitWebDriver` itself. A test copy gets no keystore, so it keeps its keys in files and
+shows the warning about that.
 
 A script clicks and types in the built app, with the real core, and takes screenshots. It
 covers what the UI tests cannot, since those run against a stand-in backend.
@@ -12,10 +14,9 @@ covers what the UI tests cannot, since those run against a stand-in backend.
 | What | For | State |
 |---|---|---|
 | `WebKitWebDriver` | controls the app's web view | installed |
-| `tauri-driver` | starts the app for it | `cargo install tauri-driver --locked` |
 | `cage` | a hidden screen, so that no window appears | `sudo pacman -S cage` |
 
-Both are for testing only; the app gets no new dependency. The script speaks the WebDriver
+These are for testing only; the app gets no new dependency. The script speaks the WebDriver
 protocol with Node's own `fetch`, so there is no new package either.
 
 ## Keeping away from the real data
