@@ -109,6 +109,7 @@ failures that are fixed now; they are not yet confirmed in the running app.
 
 `scripts/phone-test.sh` builds the debug app, installs it over the installed one and runs
 steps 25, 26, 40 and 46 by itself (`scripts/phone-test/`). Results in `out/phone-test/`.
+All four passed on the owner's phone on 2026-12-26.
 
 ## Live development on a phone
 
