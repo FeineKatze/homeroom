@@ -50,10 +50,13 @@ const phone = {
   },
   async notified() {},
   async planned() {},
+  clock: async () => Date.now(),
+  // Not done here: each of these is where a scenario stops.
+  cleanUp: async () => {},
   alarms: async () => 0,
 };
 
-type Step = { id: string; name: string; real?: boolean; run: (...args: unknown[]) => Promise<void> };
+type Step = { id: string; name: string; real?: boolean; androidOnly?: boolean; run: (...args: unknown[]) => Promise<void> };
 
 test.each((phoneSteps as Step[]).filter((s) => !s.real))(
   "walkthrough $id: $name",
@@ -65,9 +68,9 @@ test.each((phoneSteps as Step[]).filter((s) => !s.real))(
   60_000,
 );
 
-// The two that close the app: only as far as adding their task.
-test.each((phoneSteps as Step[]).filter((s) => s.real))(
-  "walkthrough $id adds its task",
+// Those that need a phone: only as far as the first thing only a phone can do.
+test.each((phoneSteps as Step[]).filter((s) => s.real && !s.androidOnly))(
+  "walkthrough $id gets as far as the phone is needed",
   async ({ run }) => {
     layout.phone = true;
     render(App);
@@ -76,6 +79,8 @@ test.each((phoneSteps as Step[]).filter((s) => s.real))(
       ...phone,
       home: async () => Promise.reject(stop),
       forceStop: async () => Promise.reject(stop),
+      // 28 pairs first; 27 switches background sync, which only Android has.
+      pc: { pair: async () => Promise.reject(stop) },
     }).catch((e: Error) => {
       if (e !== stop) throw e;
     });

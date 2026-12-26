@@ -108,8 +108,9 @@ failures that are fixed now; they are not yet confirmed in the running app.
 ## Over USB
 
 `scripts/phone-test.sh` builds the debug app, installs it over the installed one and runs
-steps 25, 26, 40 and 46 by itself (`scripts/phone-test/`). Results in `out/phone-test/`.
-All four passed on the owner's phone on 2026-12-26.
+steps 25–29, 40 and 44–46 by itself (`scripts/phone-test/`). Results in `out/phone-test/`.
+25, 26, 40 and 46 passed on the owner's phone on 2026-12-26; 27–29, 44 and 45 are written, not
+yet run.
 
 ## Live development on a phone
 

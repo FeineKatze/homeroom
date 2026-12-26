@@ -1,9 +1,9 @@
 // Drives the debug app on a phone: adb for the phone itself, the web view's
 // debugging port for the page. Started by scripts/phone-test.sh:
 //
-//   node run.mjs <results folder> [step numbers...]
+//   node run.mjs <results folder> <temporary folder> <command-line tool> [step numbers...]
 
-import { execFile } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { promisify } from "node:util";
 
@@ -12,7 +12,7 @@ import { pause, ui } from "../ui-test/steps.mjs";
 import { phoneSteps } from "./steps.mjs";
 
 const APP = "io.github.feinekatze.schoolapp";
-const [out, ...only] = process.argv.slice(2);
+const [out, tmp, cli, ...only] = process.argv.slice(2);
 const run = promisify(execFile);
 
 const adb = async (...args) => (await run("adb", args, { maxBuffer: 64 * 1024 * 1024 })).stdout;
@@ -22,6 +22,28 @@ const report = (line) => {
   console.log(line);
   appendFileSync(`${out}/results.log`, `${line}\n`);
 };
+
+/** The PC beside the phone: the command-line tool, with data of its own. */
+const env = { ...process.env, SCHOOLSYNC_KEYSTORE: "file" };
+let syncing;
+const tool = (...args) => run(cli, ["--data-dir", `${tmp}/pc`, "--port", "45990", ...args], { env, timeout: 60_000 });
+const local = (ms) => {
+  const at = new Date(ms);
+  return `${at.toLocaleDateString("sv")}T${at.toLocaleTimeString("sv").slice(0, 5)}`;
+};
+const pc = {
+  async pair(code) {
+    await tool("init", "--name", "Test PC");
+    await tool("pair", code);
+    syncing = spawn(cli, ["--data-dir", `${tmp}/pc`, "--port", "45990", "run"], { env, stdio: "ignore" });
+  },
+  addTask: (title, due) => tool("add-task", title, "--due", local(due)),
+  stop() {
+    syncing?.kill();
+    syncing = undefined;
+  },
+};
+process.on("exit", () => pc.stop());
 
 /** In the page: run `inPage`, keeping the elements it returns for later calls. */
 const harness = `(inPageSource, op, args) => {
@@ -111,7 +133,81 @@ const driver = {
 };
 
 const notes = [];
+const locked = async () => /(isKeyguardShowing|mDreamingLockscreen)=true/.test(await shell("dumpsys window"));
+
+/** The app cannot be driven behind the lock screen: ask, and wait. */
+async function unlocked() {
+  await shell("input keyevent KEYCODE_WAKEUP");
+  if (!(await locked())) return;
+  console.log("\x07>>> Unlock the phone.");
+  const end = Date.now() + 5 * 60_000;
+  while (await locked()) {
+    if (Date.now() > end) throw new Error("the phone stayed locked");
+    await pause(2000);
+  }
+}
+
 const phone = {
+  pc,
+  /** The phone's time, also while it sleeps. */
+  clock: async () => Number((await shell("date +%s")).trim()) * 1000,
+  async sleep(saver) {
+    await shell("dumpsys battery unplug");
+    if (saver) await shell("settings put global low_power 1");
+    await shell("input keyevent KEYCODE_SLEEP");
+    await pause(3000);
+    await shell("dumpsys deviceidle force-idle");
+  },
+  async wake() {
+    await shell("dumpsys deviceidle unforce");
+    await shell("dumpsys battery reset");
+    await shell(`settings put global low_power ${saverBefore}`);
+    await shell("input keyevent KEYCODE_WAKEUP");
+  },
+  async reboot() {
+    page?.socket.close();
+    console.log("Restarting the phone...");
+    await adb("reboot");
+    await pause(5000);
+    await adb("wait-for-device");
+    const end = Date.now() + 3 * 60_000;
+    while ((await shell("getprop sys.boot_completed").catch(() => "")).trim() !== "1") {
+      if (Date.now() > end) throw new Error("the phone did not finish starting");
+      await pause(2000);
+    }
+    await unlocked();
+  },
+  /** The permanent notification of the background sync. */
+  async syncShown(ms) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const records = (await shell("dumpsys notification --noredact")).split("NotificationRecord(");
+      if (records.some((r) => r.includes(`pkg=${APP}`) && /channel=sync\b/.test(r))) return;
+      await pause(3000);
+    }
+    throw new Error("no sync notification after the restart");
+  },
+  /** Put things back, from a fresh start of the app. A failure here is only said. */
+  async cleanUp(what) {
+    try {
+      pc.stop();
+      await unlocked();
+      await phone.forceStop();
+      await phone.start();
+      await what();
+    } catch (e) {
+      notes.push(`could not put back afterwards: ${e.message}`);
+    }
+  },
+  async unpairPc(u) {
+    await u.click({ css: "button", name: "Devices" });
+    const entry = { css: "li", contains: "Test PC", in: { css: "#pane-devices" } };
+    if (!(await u.all(entry)).length) return;
+    await u.click({ css: "summary", name: "Manage", in: entry });
+    await u.click({ css: "button", name: "Unpair", in: entry });
+    await u.click({ css: "button", name: "Click again to unpair (this device only)", in: entry });
+    await u.gone(entry);
+  },
   /** How long the app gets to save or plan something, in ms. */
   settle: 1500,
   note: (text) => notes.push(text),
@@ -189,24 +285,37 @@ const phone = {
   },
 };
 
-const locked = async () => /(isKeyguardShowing|mDreamingLockscreen)=true/.test(await shell("dumpsys window"));
-
-await shell("input keyevent KEYCODE_WAKEUP");
-if (await locked()) {
-  report("Unlock the phone, then start again.");
-  process.exit(1);
-}
+await unlocked();
+const saverBefore = Number((await shell("settings get global low_power")).trim()) || 0;
 await shell(`pm grant ${APP} android.permission.POST_NOTIFICATIONS || true`);
 const stayOn = (await shell("settings get global stay_on_while_plugged_in")).trim();
 await shell("svc power stayon usb");
 
-const chosen = phoneSteps.filter((s) => !only.length || only.includes(s.id));
+// Stopped by hand: the phone must not stay "unplugged" or in battery saver.
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    const restore = [
+      "dumpsys deviceidle unforce",
+      "dumpsys battery reset",
+      `settings put global low_power ${saverBefore}`,
+      `settings put global stay_on_while_plugged_in ${Number(stayOn) || 0}`,
+    ].join("; ");
+    try {
+      execFileSync("adb", ["shell", restore], { stdio: "ignore" });
+    } finally {
+      process.exit(1);
+    }
+  });
+}
+
+const chosen = phoneSteps.filter((s) => !only.length || [s.id, ...(s.also ?? [])].some((id) => only.includes(id)));
 let failed = 0;
 try {
   for (const step of chosen) {
     const began = Date.now();
     notes.length = 0;
     try {
+      await unlocked();
       await phone.forceStop();
       await phone.start();
       await step.run(ui(driver), phone);

@@ -1,6 +1,6 @@
 // Steps of docs/testing-homeroom.md for the phone, under their numbers there.
-// `u` is a `ui` of ../ui-test/steps.mjs; `phone` is what only a phone does:
-// `back`, `start`, `home`, `forceStop`, `kill`, `notified`, `now`, `note`.
+// `u` is a `ui` of ../ui-test/steps.mjs; `phone` is what only a phone does (see
+// run.mjs), and the PC that is paired with it.
 // ui/src/walkthrough-phone.test.ts runs them against the stand-in backend.
 
 import { pause } from "../ui-test/steps.mjs";
@@ -37,6 +37,42 @@ async function dueSoon(u, phone, title, minutes) {
   await phone.planned(title);
   await pause(phone.settle * 3);
   phone.note(`alarms Android holds for the app: ${await phone.alarms()}`);
+  return at.getTime() - 15 * 60_000;
+}
+
+/** Switch "Sync in the background", and give what it was. */
+async function background(u, on) {
+  await u.click(button("Settings"));
+  const box = { css: 'input[type="checkbox"]', name: "Sync in the background" };
+  // Read from Android a moment after the screen opens.
+  await pause(2500);
+  const was = await u.read("checked", box);
+  if (was !== on) {
+    await u.click(box);
+    await u.until(async () => (await u.read("checked", box)) === on, "background sync did not switch");
+  }
+  return was;
+}
+
+/** Wait for the ring of `at`, and say how late it was. */
+async function rings(phone, title, at, grace) {
+  await phone.notified(title, Math.max(0, at - (await phone.clock())) + grace);
+  phone.note(`seen ${Math.max(0, Math.round(((await phone.clock()) - at) / 1000))}s after its time`);
+}
+
+/** A reminder while the phone sleeps, forced as deep as adb can. */
+async function whileAsleep(u, phone, label, saver) {
+  await remindersOn(u);
+  await phone.back();
+  const title = `Ring ${label} ${tag()}`;
+  const at = await dueSoon(u, phone, title, 3);
+  await close(phone);
+  try {
+    await phone.sleep(saver);
+    await rings(phone, title, at, 90_000);
+  } finally {
+    await phone.wake();
+  }
 }
 
 /** Leave the app as one does, and let Android end it. */
@@ -123,6 +159,83 @@ export const phoneSteps = [
       await pause(phone.settle * 3);
       await close(phone);
       await phone.notified(title, 5 * 60_000);
+    },
+  },
+  {
+    id: "28",
+    name: "a change on the PC reaches the closed app, and rings there",
+    real: true,
+    async run(u, phone) {
+      await remindersOn(u);
+      await phone.back();
+      let was;
+      try {
+        await u.click(button("Devices"));
+        const devices = { css: "#pane-devices" };
+        await u.click({ css: "button", name: "Pair: show code", in: devices });
+        const code = { css: "textarea", name: "Pairing code", in: devices };
+        await u.until(async () => (await u.read("value", code)).startsWith("SS1"), "no pairing code");
+        await phone.pc.pair(await u.read("value", code));
+        await u.until(async () => (await u.all({ css: "li", contains: "online via", in: devices })).length, "the PC did not come online", 45_000);
+        await phone.back();
+        was = await background(u, true);
+        await phone.home();
+        await phone.kill();
+        const title = `From the PC ${tag()}`;
+        const at = (await phone.clock()) + 3 * 60_000;
+        await phone.pc.addTask(title, at + 15 * 60_000);
+        await rings(phone, title, at, 2 * 60_000);
+      } finally {
+        await phone.cleanUp(async () => {
+          await phone.unpairPc(u);
+          if (was === false) await background(u, false);
+        });
+      }
+    },
+  },
+  {
+    id: "44",
+    name: "a reminder rings with the screen off and the phone asleep",
+    real: true,
+    async run(u, phone) {
+      await whileAsleep(u, phone, "asleep", false);
+    },
+  },
+  {
+    id: "45",
+    name: "the same with the battery saver on",
+    real: true,
+    async run(u, phone) {
+      await whileAsleep(u, phone, "saving", true);
+    },
+  },
+  {
+    id: "27",
+    also: ["29"],
+    // Background sync is Android's: the stand-in has no switch for it.
+    androidOnly: true,
+    name: "after a restart the reminder rings, and the sync notification is back (29)",
+    real: true,
+    async run(u, phone) {
+      await remindersOn(u);
+      await phone.back();
+      let was;
+      try {
+        was = await background(u, true);
+        await phone.back();
+        const title = `Ring restarted ${tag()}`;
+        const at = await dueSoon(u, phone, title, 6);
+        await phone.home();
+        await phone.reboot();
+        const missing = [];
+        await phone.syncShown(90_000).catch((e) => missing.push(e.message));
+        await rings(phone, title, at, 2 * 60_000).catch((e) => missing.push(e.message));
+        if (missing.length) throw new Error(missing.join("; "));
+      } finally {
+        await phone.cleanUp(async () => {
+          if (was === false) await background(u, false);
+        });
+      }
     },
   },
 ];

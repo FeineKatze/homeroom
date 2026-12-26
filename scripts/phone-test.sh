@@ -7,8 +7,10 @@
 #   scripts/phone-test.sh 40         only these
 #   SKIP_BUILD=1 scripts/phone-test.sh 40    with the app already on the phone
 #
-# Keep the phone unlocked and do not touch it while this runs. It takes about
-# ten minutes after the build. Results are in out/phone-test/.
+# Do not touch the phone while this runs, except to unlock it when asked: 44 and
+# 45 put it to sleep, 27 restarts it. 28 pairs it with a copy on this computer,
+# so both need the same Wi-Fi. All steps take about half an hour after the
+# build. Results are in out/phone-test/.
 set -u
 cd "$(dirname "$0")/.." || exit
 
@@ -31,7 +33,11 @@ if [ -z "${SKIP_BUILD:-}" ]; then
     }
 fi
 
+cargo build -q -p school-cli || exit
+
 out=out/phone-test
 rm -rf "$out"
 mkdir -p "$out"
-node scripts/phone-test/run.mjs "$out" "$@"
+tmp=$(mktemp -d) || exit
+trap 'rm -rf "$tmp"' EXIT
+node scripts/phone-test/run.mjs "$out" "$tmp" target/debug/homeroom-cli "$@"
