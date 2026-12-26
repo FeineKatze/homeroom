@@ -29,9 +29,12 @@ async function dueSoon(u, phone, title, minutes) {
   await u.fill({ css: "input", name: "Due time", in: form }, `${two(at.getHours())}:${two(at.getMinutes())}`);
   await u.click({ css: "button.submit", in: form });
   // The form closes, back to the list.
-  await u.find({ css: "li", contains: title, in: { css: "#pane-lists" } });
-  // For the core to plan the alarm.
-  await pause(phone.settle);
+  const row = { css: "li", contains: title, in: { css: "#pane-lists" } };
+  phone.note(`due ${two(at.getHours())}:${two(at.getMinutes())}, listed as: ${await u.read("text", row)}`);
+  // Where the chain breaks, if it does: the core plans, Android takes it over.
+  await phone.planned(title);
+  await pause(phone.settle * 3);
+  phone.note(`alarms Android holds for the app: ${await phone.alarms()}`);
 }
 
 /** Leave the app as one does, and let Android end it. */

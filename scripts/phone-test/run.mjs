@@ -143,6 +143,23 @@ const phone = {
     await shell(`am force-stop ${APP}`);
     await pause(2000);
   },
+  /** Wait for the core's log to say that it set a reminder for `title`. */
+  async planned(title) {
+    const end = Date.now() + 20_000;
+    let lines = [];
+    while (Date.now() < end) {
+      const log = await evaluate('window.__TAURI_INTERNALS__.invoke("log_lines")');
+      lines = log.map((l) => JSON.stringify(l)).filter((l) => l.includes("reminders:"));
+      if (lines.some((l) => l.includes("reminders: set") && l.includes(title))) return;
+      await pause(1000);
+    }
+    // Only counted: the lines name the user's own entries.
+    throw new Error(`the core planned no reminder for it (${lines.length} other lines about reminders)`);
+  },
+  async alarms() {
+    const lines = (await shell("dumpsys alarm")).split("\n");
+    return lines.filter((l) => l.includes(`${APP}/.ReminderReceiver`)).length;
+  },
   /** Wait for a notification of this app that says `text`. */
   async notified(text, ms) {
     const end = Date.now() + ms;

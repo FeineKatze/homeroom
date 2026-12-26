@@ -49,6 +49,8 @@ const phone = {
     await driver.click(found);
   },
   async notified() {},
+  async planned() {},
+  alarms: async () => 0,
 };
 
 type Step = { id: string; name: string; real?: boolean; run: (...args: unknown[]) => Promise<void> };
