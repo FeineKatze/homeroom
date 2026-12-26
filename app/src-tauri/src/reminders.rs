@@ -15,7 +15,7 @@ use std::{
 use anyhow::Result;
 use schoolsync_core::{
     Device, Event,
-    reminders::{Alarm, AlarmSink, Planner, upcoming_items},
+    reminders::{Alarm, AlarmSink, Planner},
 };
 use serde_json::json;
 use tauri::async_runtime;
@@ -88,19 +88,10 @@ pub(crate) fn start(device: Arc<Device>, log: Arc<Mutex<VecDeque<LogLine>>>) {
     async_runtime::spawn(async move {
         let planner = Arc::new(Mutex::new(Planner::for_device(&device)));
         let mut events = device.subscribe();
-        let mut why = "start";
         loop {
             let (device, planner, sink_log) = (device.clone(), planner.clone(), log.clone());
             let planned = async_runtime::spawn_blocking(move || {
                 let mut planner = planner.lock().unwrap_or_else(|e| e.into_inner());
-                // Numbers only: enough to see in the debug log what a pass had.
-                let on = device.settings().reminders.on;
-                let entries = upcoming_items(&device).map_or(-1, |i| i.len() as i64);
-                add_log(
-                    &sink_log,
-                    format!("reminders: pass after {why}, on: {on}, entries: {entries}"),
-                    false,
-                );
                 planner.sync_device(&device, &mut PhoneAlarms(sink_log))
             })
             .await;
@@ -109,7 +100,7 @@ pub(crate) fn start(device: Arc<Device>, log: Arc<Mutex<VecDeque<LogLine>>>) {
                 Ok(Err(e)) => add_log(&log, format!("reminders: {e:#}"), true),
                 Err(e) => add_log(&log, format!("reminders: {e}"), true),
             }
-            why = tokio::select! {
+            tokio::select! {
                 changed = changed(&mut events) => {
                     if !changed {
                         return;
@@ -117,11 +108,10 @@ pub(crate) fn start(device: Arc<Device>, log: Arc<Mutex<VecDeque<LogLine>>>) {
                     // One change is often followed by more.
                     tokio::time::sleep(SETTLE).await;
                     while events.try_recv().is_ok() {}
-                    "a change"
                 }
-                () = WAKE.notified() => "a setting",
-                () = tokio::time::sleep(EVERY) => "a while",
-            };
+                () = WAKE.notified() => {}
+                () = tokio::time::sleep(EVERY) => {}
+            }
         }
     });
 }

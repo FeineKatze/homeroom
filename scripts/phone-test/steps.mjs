@@ -27,6 +27,8 @@ async function dueSoon(u, phone, title, minutes) {
   await u.fill(field, title);
   await u.fill({ css: "input", name: "Due date", in: form }, `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`);
   await u.fill({ css: "input", name: "Due time", in: form }, `${two(at.getHours())}:${two(at.getMinutes())}`);
+  // New items start without a reminder. "" is the one 15 minutes before.
+  await u.choose({ css: "select:not([disabled])", name: "Reminder", in: form }, "");
   await u.click({ css: "button.submit", in: form });
   // The form closes, back to the list.
   const row = { css: "li", contains: title, in: { css: "#pane-lists" } };
