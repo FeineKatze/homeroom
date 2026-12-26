@@ -85,7 +85,11 @@ async function connect() {
 }
 
 async function evaluate(expression) {
-  const { result, exceptionDetails } = await page.send("Runtime.evaluate", { expression, returnByValue: true });
+  const { result, exceptionDetails } = await page.send("Runtime.evaluate", {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  });
   if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
   return result.value;
 }
