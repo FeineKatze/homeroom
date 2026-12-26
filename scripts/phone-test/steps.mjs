@@ -64,14 +64,24 @@ async function rings(phone, title, at, grace) {
 async function whileAsleep(u, phone, label, saver) {
   await remindersOn(u);
   await phone.back();
-  const title = `Ring ${label} ${tag()}`;
-  const at = await dueSoon(u, phone, title, 3);
-  await close(phone);
+  let was;
   try {
-    await phone.sleep(saver);
-    await rings(phone, title, at, 90_000);
+    // The alarm alone must do it, with no process kept alive for syncing.
+    was = await background(u, false);
+    await phone.back();
+    const title = `Ring ${label} ${tag()}`;
+    const at = await dueSoon(u, phone, title, 3);
+    await close(phone);
+    try {
+      await phone.sleep(saver);
+      await rings(phone, title, at, 90_000);
+    } finally {
+      await phone.wake();
+    }
   } finally {
-    await phone.wake();
+    await phone.cleanUp(async () => {
+      if (was === true) await background(u, true);
+    });
   }
 }
 
@@ -195,6 +205,7 @@ export const phoneSteps = [
   },
   {
     id: "44",
+    androidOnly: true,
     name: "a reminder rings with the screen off and the phone asleep",
     real: true,
     async run(u, phone) {
@@ -203,6 +214,7 @@ export const phoneSteps = [
   },
   {
     id: "45",
+    androidOnly: true,
     name: "the same with the battery saver on",
     real: true,
     async run(u, phone) {

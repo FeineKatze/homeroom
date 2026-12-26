@@ -202,11 +202,14 @@ const phone = {
   async unpairPc(u) {
     await u.click({ css: "button", name: "Devices" });
     const entry = { css: "li", contains: "Test PC", in: { css: "#pane-devices" } };
-    if (!(await u.all(entry)).length) return;
-    await u.click({ css: "summary", name: "Manage", in: entry });
-    await u.click({ css: "button", name: "Unpair", in: entry });
-    await u.click({ css: "button", name: "Click again to unpair (this device only)", in: entry });
-    await u.gone(entry);
+    if ((await u.all(entry)).length) {
+      await u.click({ css: "summary", name: "Manage", in: entry });
+      await u.click({ css: "button", name: "Unpair", in: entry });
+      await u.click({ css: "button", name: "Click again to unpair (this device only)", in: entry });
+      await u.gone(entry);
+    }
+    // Settings cannot be reached from Devices.
+    await phone.back();
   },
   /** How long the app gets to save or plan something, in ms. */
   settle: 1500,
