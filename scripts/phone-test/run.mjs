@@ -159,8 +159,19 @@ const phone = {
     }
     // What was set or shown names the user's own entries: only say that it was.
     const said = lines.map((l) => l.replace(/^(reminders: (set|show)) .*/, "$1 (other entries)"));
+    // The test's own entry only, as the core has it.
+    const entry = await evaluate(`(async () => {
+      const today = new Date().toLocaleDateString("sv");
+      const args = { today, from: null, to: null, status: "all", offset: 0, limit: 500 };
+      const { items } = await window.__TAURI_INTERNALS__.invoke("list_tasks", args);
+      const found = items.find((i) => i.title === ${JSON.stringify(title)});
+      if (!found) return "not listed";
+      const { utc_ms, tz, all_day } = found.when;
+      const minutes = Math.round((utc_ms - Date.now()) / 60000);
+      return "due in " + minutes + " min, zone " + tz + ", all day " + all_day + ", reminder setting " + found.remind;
+    })()`);
     const stored = await evaluate('localStorage.getItem("reminders")');
-    throw new Error(`the core planned no reminder for it. Switch: ${stored}. Log: ${said.join(" | ") || "nothing"}`);
+    throw new Error(`the core planned no reminder for it. Entry: ${entry}. Switch: ${stored}. Log: ${said.join(" | ") || "nothing"}`);
   },
   async alarms() {
     const lines = (await shell("dumpsys alarm")).split("\n");
