@@ -153,12 +153,14 @@ const phone = {
     let lines = [];
     while (Date.now() < end) {
       const log = await evaluate('window.__TAURI_INTERNALS__.invoke("log_lines")');
-      lines = log.map((l) => JSON.stringify(l)).filter((l) => l.includes("reminders:"));
+      lines = log.map((l) => l.message).filter((l) => l.startsWith("reminders:"));
       if (lines.some((l) => l.includes("reminders: set") && l.includes(title))) return;
       await pause(1000);
     }
-    // Only counted: the lines name the user's own entries.
-    throw new Error(`the core planned no reminder for it (${lines.length} other lines about reminders)`);
+    // What was set or shown names the user's own entries: only say that it was.
+    const said = lines.map((l) => l.replace(/^(reminders: (set|show)) .*/, "$1 (other entries)"));
+    const stored = await evaluate('localStorage.getItem("reminders")');
+    throw new Error(`the core planned no reminder for it. Switch: ${stored}. Log: ${said.join(" | ") || "nothing"}`);
   },
   async alarms() {
     const lines = (await shell("dumpsys alarm")).split("\n");
