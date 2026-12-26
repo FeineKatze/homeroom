@@ -56,6 +56,8 @@ pub struct Device {
     revoked: Mutex<HashSet<Fingerprint>>,
     /// The name and discovery mode last reported in events.
     announced: Mutex<(String, DiscoveryMode)>,
+    /// The settings file was damaged at the start, and replaced.
+    settings_reset: bool,
 }
 
 impl Device {
@@ -75,11 +77,24 @@ impl Device {
         secrets: Option<Arc<dyn SecretStore>>,
     ) -> Result<Self> {
         let store = Store::open(data_dir)?;
+        let mut settings_reset = false;
         let (identity, key_location, vault, doc) = {
             let _lock = store.lock()?;
             let (identity, key_location) =
                 Identity::load_or_create(store.dir(), secrets.as_deref())?;
-            if store.settings()?.is_none() {
+            // Names and settings are worth less than the data: a damaged file
+            // must not lock that away.
+            let found = match store.settings() {
+                Ok(found) => found,
+                Err(e) if code_of(&e) == ErrorCode::DataDamaged => {
+                    tracing::warn!("starting with standard settings: {e:#}");
+                    store.set_settings_aside()?;
+                    settings_reset = true;
+                    None
+                }
+                Err(e) => return Err(e),
+            };
+            if found.is_none() {
                 store.save_settings(&Settings {
                     name: default_name.to_string(),
                     ..Settings::default()
@@ -87,7 +102,16 @@ impl Device {
             }
             let path = store.path(DOC_FILE);
             let bytes = if path.exists() {
-                Some(std::fs::read(&path)?)
+                let bytes = std::fs::read(&path)?;
+                // Never written like that: a crash of the system can leave it.
+                // Taken for no data, the next save would make that true.
+                if bytes.is_empty() {
+                    return Err(fail(
+                        ErrorCode::DataDamaged,
+                        format!("the data file is empty: {}", path.display()),
+                    ));
+                }
+                Some(bytes)
             } else {
                 None
             };
@@ -136,6 +160,7 @@ impl Device {
             changed: watch::channel(0).0,
             revoked: Mutex::new(revoked),
             announced: Mutex::new((settings.name, settings.discovery)),
+            settings_reset,
         };
         device.apply_revocations();
         Ok(device)
@@ -153,6 +178,11 @@ impl Device {
     /// Where the key that encrypts the data is kept, for display.
     pub fn data_key_location(&self) -> &str {
         &self.vault.location
+    }
+
+    /// The settings were damaged, and standard ones are in use since the start.
+    pub fn settings_were_reset(&self) -> bool {
+        self.settings_reset
     }
 
     /// Set when the data key is only in a file.

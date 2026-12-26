@@ -203,6 +203,13 @@ impl Store {
         self.write_json(SETTINGS_FILE, settings)
     }
 
+    /// Move damaged settings out of the way, so that they can still be looked at.
+    pub fn set_settings_aside(&self) -> Result<()> {
+        let from = self.path(SETTINGS_FILE);
+        let to = self.path("settings.json.damaged");
+        fs::rename(&from, &to).with_context(|| format!("moving {} aside", from.display()))
+    }
+
     pub fn peers(&self) -> Result<Vec<TrustedPeer>> {
         Ok(self.read_json(PEERS_FILE)?.unwrap_or_default())
     }

@@ -123,6 +123,7 @@ interface Snapshot {
   this_device_revoked: boolean;  // another device shut this one out
   network_error: AppError | null;  // set: networking is off, data still works
   key_warning: string | null;    // set: the data key is only in a file
+  settings_reset: boolean;       // settings.json was damaged at this start
 }
 
 interface AppError { code: ErrorCode; message: string }

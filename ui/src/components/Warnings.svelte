@@ -8,6 +8,7 @@
       app.snapshot?.this_device_revoked && i18n.t.warnings.revoked,
       app.snapshot?.network_error && i18n.t.warnings.networkOff(app.snapshot.network_error.message),
       app.snapshot?.key_warning,
+      app.snapshot?.settings_reset && i18n.t.warnings.settingsReset,
       app.notice?.message,
       app.failed?.message,
     ].filter((w): w is string => !!w),

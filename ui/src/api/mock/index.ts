@@ -619,6 +619,7 @@ const handlers = {
       this_device_revoked: state.thisDeviceRevoked,
       network_error: state.networkError,
       key_warning: state.keyWarning,
+      settings_reset: false,
     };
   },
   async logLines() {

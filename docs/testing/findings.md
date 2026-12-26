@@ -96,7 +96,7 @@ After a fix, take the `#[ignore]` off (core) or turn `test.fails` into `test` (U
 | A16 | A device with a clock years behind trashes something: the others delete it for good at once. The same if a clock runs ahead | Count from when this device first saw it in the trash |
 | A17 | Restored on one device while the other's 30 days run out: gone | Hard to avoid; rare. Accept? |
 | A23 | An imported entry deleted for good comes back with the next **Refresh** (after 30 days by itself) | Remember the `UID`s that were deleted |
-| A14 | An empty data file opens as "no data", without a word. Files are written so that this should not happen | Treat an empty file as damaged |
+| A14 | **Fixed 2026-12-26.** An empty data file opens as "no data", without a word. Files are written so that this should not happen | Treat an empty file as damaged |
 | A18 | A first sync above 16 MiB in one message fails. It takes very long pasted texts; ordinary use is far below | Raise the limit, or say it in the UI |
 | A4 | A file with two versions of an entry: the first counts, not the newest | Look at `SEQUENCE` |
 | A21 | Ticked on one device while made repeating on the other: the tick is gone | Accept? |
@@ -105,7 +105,7 @@ After a fix, take the `#[ignore]` off (core) or turn `test.fails` into `test` (U
 
 | # | What happens | Suggested fix |
 |---|---|---|
-| C1 | A damaged `settings.json` keeps the app from starting (named as damaged) | Start with standard settings and say so |
+| C1 | **Fixed 2026-12-26.** A damaged `settings.json` keeps the app from starting (named as damaged) | Start with standard settings and say so |
 | B6 | An absurd reminder number from a faulty device crashes a debug build; release builds are fine | Saturating arithmetic |
 
 ## Wrong dates and reminders

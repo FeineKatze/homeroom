@@ -796,6 +796,8 @@ export type Snapshot_Deserialize = {
 	this_device_revoked: boolean,
 	network_error?: AppError | null,
 	key_warning?: string | null,
+	/**  The settings file was damaged: standard settings are in use. */
+	settings_reset: boolean,
 };
 
 export type Snapshot_Serialize = {
@@ -809,6 +811,8 @@ export type Snapshot_Serialize = {
 	this_device_revoked: boolean,
 	network_error: AppError | null,
 	key_warning: string | null,
+	/**  The settings file was damaged: standard settings are in use. */
+	settings_reset: boolean,
 };
 
 export type StartupStatus = StartupStatus_Serialize | StartupStatus_Deserialize;

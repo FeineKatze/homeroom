@@ -176,6 +176,8 @@ struct Snapshot {
     this_device_revoked: bool,
     network_error: Option<AppError>,
     key_warning: Option<&'static str>,
+    /// The settings file was damaged: standard settings are in use.
+    settings_reset: bool,
 }
 
 #[cfg_attr(feature = "typegen", derive(specta::Type))]
@@ -208,6 +210,7 @@ fn snapshot(state: State<'_, AppState>) -> Result<Snapshot, AppError> {
         pairing_active: running.device.pairing_window_open(),
         this_device_revoked: running.device.this_device_revoked(),
         key_warning: running.device.data_key_warning(),
+        settings_reset: running.device.settings_were_reset(),
         network_error: running.node.as_ref().err().cloned(),
     })
 }

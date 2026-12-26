@@ -51,6 +51,8 @@ export const enUS = {
   warnings: {
     revoked: "This device has been revoked by another device. It no longer syncs.",
     networkOff: (why: string) => `Networking is off: ${why}`,
+    settingsReset:
+      "The settings file was damaged, so standard settings are used. Check this device's name, and log in to WebUntis again if you used it.",
   },
   lists: {
     tasks: "Tasks",

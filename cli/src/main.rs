@@ -319,6 +319,12 @@ async fn main() -> Result<()> {
         ..NodeOptions::default()
     };
 
+    if device.settings_were_reset() {
+        eprintln!(
+            "warning: the settings file was damaged; standard settings are used (the old one \
+             is settings.json.damaged)"
+        );
+    }
     if let Some(warning) = device.data_key_warning() {
         eprintln!("warning: {warning}");
     }

@@ -27,7 +27,6 @@ fn used() -> (tempfile::TempDir, Arc<MemoryStore>) {
 
 /// An empty file is what a crash of the system can leave behind.
 #[test]
-#[ignore = "known failure A14: an empty file loads as no data"]
 fn a14_an_empty_data_file_is_reported_and_not_taken_for_no_data() {
     let (dir, secrets) = used();
     fs::write(dir.path().join(DOC_FILE), b"").unwrap();
@@ -106,15 +105,22 @@ fn a22_two_processes_on_one_folder_lose_nothing() {
 
 /// Names and settings are worth less than the data they lock away.
 #[test]
-#[ignore = "known failure C1: settings.json must be readable to start"]
 fn c1_a_damaged_settings_file_does_not_lock_the_user_out() {
     let (dir, secrets) = used();
     let mut failed = Vec::new();
     for damage in ["", "{", "{\"port\": \"x\"}", "null"] {
         fs::write(dir.path().join("settings.json"), damage).unwrap();
-        if let Err(e) = open(dir.path(), &secrets) {
-            failed.push(format!("{damage:?}: {e:#}"));
+        match open(dir.path(), &secrets) {
+            Ok(device) => {
+                assert!(device.settings_were_reset(), "{damage:?}: not said");
+                assert_eq!(device.tasks().len(), 1);
+                let aside = dir.path().join("settings.json.damaged");
+                assert_eq!(fs::read_to_string(aside).unwrap(), damage);
+            }
+            Err(e) => failed.push(format!("{damage:?}: {e:#}")),
         }
+        // Once: the next start has good settings again.
+        assert!(!open(dir.path(), &secrets).unwrap().settings_were_reset());
     }
     assert_eq!(failed, Vec::<String>::new());
 }
