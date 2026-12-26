@@ -47,7 +47,8 @@ In this order:
    imports, the WebUntis password retry, the crashing calendar file and rules ending before
    2027, and series edited on two devices (A7–A9). Also the reminders at
    clock changes and when travelling (D13–D15). The rest of the findings is open.
-2. Go through [testing-homeroom.md](testing-homeroom.md).
+2. Go through [testing-homeroom.md](testing-homeroom.md); what is left is in
+   [plans/remaining-tests.md](plans/remaining-tests.md).
 3. Decide how friends get the app.
 
 Later: cloud sync, mainly for friends (researched and prototyped, [plans/cloud-sync.md](plans/cloud-sync.md)). Undecided: macOS and iOS; a build without any WebUntis code, if the
