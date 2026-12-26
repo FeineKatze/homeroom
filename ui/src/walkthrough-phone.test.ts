@@ -1,0 +1,82 @@
+// The phone steps of scripts/phone-test/ against the stand-in backend, in the
+// phone layout: this shows that they find what they look for. Notifications and
+// closing the app need a phone.
+
+import { cleanup, fireEvent, render } from "@testing-library/svelte";
+import { afterEach, test, vi } from "vitest";
+
+vi.mock("./platform/back", () => ({ onBack: vi.fn(() => () => {}) }));
+
+import { controls } from "./api/mock";
+import App from "./App.svelte";
+import { layout } from "./layout.svelte";
+// @ts-expect-error -- a plain script, without types
+import { phoneSteps } from "../../scripts/phone-test/steps.mjs";
+// @ts-expect-error -- the same
+import { inPage } from "../../scripts/ui-test/page.mjs";
+// @ts-expect-error -- the same
+import { ui } from "../../scripts/ui-test/steps.mjs";
+
+afterEach(() => {
+  cleanup();
+  controls.reset();
+  localStorage.clear();
+  layout.phone = false;
+});
+
+const driver = {
+  run: async (op: string, ...args: unknown[]) => inPage(op, ...args),
+  async click(el: HTMLElement) {
+    if (document.activeElement !== el) (document.activeElement as HTMLElement | null)?.blur();
+    el.focus();
+    await fireEvent.click(el);
+  },
+  async type(el: HTMLInputElement, text: string, clear: boolean) {
+    el.focus();
+    await fireEvent.input(el, { target: { value: clear ? text : el.value + text } });
+    if (el.tagName === "INPUT") await fireEvent.change(el);
+  },
+};
+
+const phone = {
+  settle: 1000,
+  note() {},
+  now: async () => Date.now(),
+  // Android's button is not here: the arrow that does the same.
+  async back() {
+    const spec = { css: "button", name: "Back" };
+    const found = await ui(driver).find(spec);
+    await driver.click(found);
+  },
+  async notified() {},
+};
+
+type Step = { id: string; name: string; real?: boolean; run: (...args: unknown[]) => Promise<void> };
+
+test.each((phoneSteps as Step[]).filter((s) => !s.real))(
+  "walkthrough $id: $name",
+  async ({ run }) => {
+    layout.phone = true;
+    render(App);
+    await run(ui(driver), phone);
+  },
+  60_000,
+);
+
+// The two that close the app: only as far as adding their task.
+test.each((phoneSteps as Step[]).filter((s) => s.real))(
+  "walkthrough $id adds its task",
+  async ({ run }) => {
+    layout.phone = true;
+    render(App);
+    const stop = new Error("this is where the app is closed");
+    await run(ui(driver), {
+      ...phone,
+      home: async () => Promise.reject(stop),
+      forceStop: async () => Promise.reject(stop),
+    }).catch((e: Error) => {
+      if (e !== stop) throw e;
+    });
+  },
+  60_000,
+);

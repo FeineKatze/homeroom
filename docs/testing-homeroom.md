@@ -105,6 +105,11 @@ failures that are fixed now; they are not yet confirmed in the running app.
 | 49 | Windows: fill in 1 to 12, restart Windows in between | Nothing lost | |
 | 50 | Both devices apart: on one change a weekly series from a date on, on the other tick or delete a later date; then sync | No date twice, and the tick or deletion is there | |
 
+## Over USB
+
+`scripts/phone-test.sh` builds the debug app, installs it over the installed one and runs
+steps 25, 26, 40 and 46 by itself (`scripts/phone-test/`). Results in `out/phone-test/`.
+
 ## Live development on a phone
 
 Phone on USB with USB debugging on, on the same Wi-Fi as the computer, then:
