@@ -1,7 +1,13 @@
 import { expect, test } from "vitest";
 
 import type { Item } from "./api";
-import { dueReminders, nextReminderAt, upcomingReminders } from "./reminders";
+import {
+  dismissedStored,
+  dueReminders,
+  nextReminderAt,
+  storeDismissed,
+  upcomingReminders,
+} from "./reminders";
 
 const at = (local: string) => new Date(local).getTime();
 
@@ -50,4 +56,15 @@ test("a reminder can also ring at the start, once", () => {
   expect(keys(event("2026-12-21T17:00", "0+start"), "2026-12-21T17:00")).toHaveLength(1);
   // A whole day has no start.
   expect(keys(event("2026-12-21", "off+start"), "2026-12-21T09:00")).toHaveLength(0);
+});
+
+test("what was dismissed is remembered, the newest of it", () => {
+  localStorage.clear();
+  expect(dismissedStored()).toEqual([]);
+  storeDismissed(Array.from({ length: 250 }, (_, i) => `k${i}`));
+  const kept = dismissedStored();
+  expect([kept.length, kept[0], kept.at(-1)]).toEqual([200, "k50", "k249"]);
+  localStorage.setItem("remindersDismissed", "{");
+  expect(dismissedStored()).toEqual([]);
+  localStorage.clear();
 });

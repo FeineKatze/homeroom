@@ -8,12 +8,24 @@
   import { details } from "../format";
   import { i18n } from "../i18n/index.svelte";
   import { notify } from "../platform/notify";
-  import { dueReminders, nextReminderAt, storeTold, toldStored } from "../reminders";
+  import {
+    dismissedStored,
+    dueReminders,
+    nextReminderAt,
+    storeDismissed,
+    storeTold,
+    toldStored,
+  } from "../reminders";
   import { app } from "../state.svelte";
 
   let now = $state(Date.now());
-  const dismissed = new SvelteSet<string>();
+  const dismissed = new SvelteSet<string>(dismissedStored());
   const told = toldStored();
+  function dismiss(key: string) {
+    dismissed.add(key);
+    storeDismissed([...dismissed]);
+  }
+
   const due = $derived(
     app.reminders ? dueReminders([...app.due, ...app.events.items], now).filter((r) => !dismissed.has(r.key)) : [],
   );
@@ -54,7 +66,7 @@
     {#each due as { item, key } (key)}
       <li>
         <span>{i18n.t.reminders.due(item.title, details(item))}</span>
-        <button aria-label={i18n.t.reminders.dismiss} onclick={() => dismissed.add(key)}>✕</button>
+        <button aria-label={i18n.t.reminders.dismiss} onclick={() => dismiss(key)}>✕</button>
       </li>
     {/each}
   </ul>

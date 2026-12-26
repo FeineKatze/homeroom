@@ -101,21 +101,29 @@ export function nextReminderAt(items: Item[], now: number): number | undefined {
 }
 
 const TOLD_KEY = "remindersTold";
+const DISMISSED_KEY = "remindersDismissed";
 /** More than can be due at once; older ones are forgotten. */
-const TOLD_KEPT = 200;
+const KEPT = 200;
 
-/** What was already sent as a notification, so that a restart does not send it
-    again. */
-export function toldStored(): string[] {
+function keysStored(under: string): string[] {
   try {
-    const list: unknown = JSON.parse(globalThis.localStorage?.getItem(TOLD_KEY) ?? "[]");
+    const list: unknown = JSON.parse(globalThis.localStorage?.getItem(under) ?? "[]");
     return Array.isArray(list) ? list.filter((k) => typeof k === "string") : [];
   } catch {
     return [];
   }
 }
-export const storeTold = (told: string[]) =>
-  globalThis.localStorage?.setItem(TOLD_KEY, JSON.stringify(told.slice(-TOLD_KEPT)));
+const storeKeys = (under: string, keys: string[]) =>
+  globalThis.localStorage?.setItem(under, JSON.stringify(keys.slice(-KEPT)));
+
+/** What was already sent as a notification, so that a restart does not send it
+    again. */
+export const toldStored = () => keysStored(TOLD_KEY);
+export const storeTold = (told: string[]) => storeKeys(TOLD_KEY, told);
+
+/** What was closed at the top of the app, which stays closed after a restart. */
+export const dismissedStored = () => keysStored(DISMISSED_KEY);
+export const storeDismissed = (dismissed: string[]) => storeKeys(DISMISSED_KEY, dismissed);
 
 const KEY = "reminders";
 export const remindersStored = () => globalThis.localStorage?.getItem(KEY) === "on";
