@@ -38,8 +38,8 @@ jobs:
         run: cargo test --locked -p school-app --features typegen
       - name: Lint and test the UI
         run: |
-          npm run lint --prefix ../ui
-          npm test --prefix ../ui
+          npm run lint --prefix ui
+          npm test --prefix ui
       - uses: actions/upload-artifact@v7
         with:
           name: linux
