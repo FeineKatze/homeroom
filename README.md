@@ -4,6 +4,27 @@ A school app with no server and no account: paired devices sync directly, over t
 or Tailscale. Tasks, events, notes and a calendar with `.ics` import, reminders, and an
 optional WebUntis timetable, on Linux, Windows and Android.
 
+## Install
+
+Download from the repository's **Releases** page, the same version for all your devices.
+
+- **Android** (64-bit ARM): open `homeroom.apk` on the phone and allow installing from that
+  source. Allow notifications and the local network when asked.
+- **Linux:** the `.AppImage` (make it executable and start it) or the `.deb`.
+- **Windows:** the installer. It is not signed, so choose *More info → Run anyway*; allow
+  the app on private networks. Windows has not been tried on a real machine yet.
+
+**Pair two devices:** put them on the same Wi-Fi (or Tailscale). Open *Devices* on both,
+show the code on one and enter or scan it on the other.
+
+**Updating:** install the new version over the old one; your data stays. There are no
+automatic updates. Update all paired devices, as a newer data format cannot be edited by
+an older app.
+
+WebUntis is off until you enter your own school and login in Settings.
+
+---
+
 What it does and what is next: [docs/roadmap.md](docs/roadmap.md). Testing on real
 devices: [docs/testing-homeroom.md](docs/testing-homeroom.md). Design:
 [docs/ui-design.md](docs/ui-design.md). It began as a sync prototype
@@ -225,8 +246,10 @@ Android specifics, in `app/src-tauri/gen/android/`:
 ### CI
 
 `.github/workflows/build.yml` builds Linux, Windows and Android artifacts.
-`release.yml` publishes CLI binaries on `v*` tags through the shared
-`release-workflows` repo (replace `YOUR_GH_USER` first).
+`release.yml` runs on `v*` tags and makes a **draft** release with the Linux and Windows
+files. The APK is signed on the owner's computer (`scripts/build-all.sh android`) and added
+to the draft by hand before publishing. The tag must be `v` plus the version in
+`app/src-tauri/tauri.conf.json`.
 
 ## Network scenarios
 
@@ -310,6 +333,10 @@ edits from several devices add history. To repeat the measurement:
 ```sh
 cargo test --release -p schoolsync-core large -- --ignored --nocapture
 ```
+
+## Licence
+
+[MIT](LICENSE).
 
 ## Changing the name
 
