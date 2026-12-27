@@ -13,15 +13,15 @@ the phone and checks that notifications work.
 
 ## 1. Phone, by hand, one sitting
 
-| # | Do | Passes if |
-|---|---|---|
-| 1, 2 | Start the installed app; pair it with the PC by scanning the QR code | It opens; both show each other online |
-| 5 | Open a date field, then a time field | The pickers open as sheets; back closes them |
-| 37 | Scan a code (camera permission), open menus, use the back button | Asked once; menus open; back closes what is open |
-| 36 | Type in the add form and in a note with the keyboard open | Nothing cut off or covered |
-| 31 | With "Sync in the background" on, swipe its notification away, wait ten minutes | It stays away |
-| 13, 15 | Import a calendar from an `https` link, then **Refresh** it | Preview with counts, one color; "Nothing new.", nothing doubled |
-| 24 | With the WebUntis tab loaded once: flight mode, open it again | The saved week, with when it was fetched |
+| # | Do | Passes if |Result|
+|---|---|---|---|
+| 1, 2 | Start the installed app; pair it with the PC by scanning the QR code | It opens; both show each other online | Pass |
+| 5 | Open a date field, then a time field | The pickers open as sheets; back closes them |  Pass |
+| 37 | Scan a code (camera permission), open menus, use the back button | Asked once; menus open; back closes what is open | Pass |
+| 36 | Type in the add form and in a note with the keyboard open | Nothing cut off or covered | Pass |
+| 31 | With "Sync in the background" on, swipe its notification away, wait ten minutes | It stays away | Pass |
+| 13, 15 | Import a calendar from an `https` link, then **Refresh** it | Preview with counts, one color; "Nothing new.", nothing doubled | |
+| 24 | With the WebUntis tab loaded once: flight mode, open it again | The saved week, with when it was fetched | Pass |
 
 ## 2. Overnight (30)
 
@@ -29,6 +29,9 @@ Charge to full, switch "Sync in the background" on, add a task with a reminder f
 morning, unplug, leave it. In the morning: did it ring on time, is the sync notification still
 there, and how much battery did Homeroom use (Android's battery settings)? This is the only
 test of whether Samsung leaves the app alone; the scripts only simulate sleep.
+
+Extra info: Begin charged to 84%, battery saver on, added task 9:30h ahead, wifi enabled the whole night, bluetooth and mobile disabled
+Result: Charge remaining 79%, reported usage by android 0.3% for 4m on screen, notification arrived
 
 ## 3. WebUntis, on a school day (19–23, 48)
 

@@ -9,7 +9,12 @@ Related: [ui-design.md](ui-design.md) (how the UI should look and behave),
 [testing-homeroom.md](testing-homeroom.md) (testing on real devices),
 [plans/](plans/) (research and steps for single items).
 
-## Where it stands (2026-12-24)
+## Feature complete (2026-12-27)
+
+The owner uses it daily now. Left: repository, builds and first release
+([plans/release.md](plans/release.md)).
+
+## Where it stood (2026-12-24)
 
 **Built:** tasks, events, notes, sync and pairing, WebUntis, reminders (also with the app
 closed), the PC tray and start at login, Android background sync, calendar import with
