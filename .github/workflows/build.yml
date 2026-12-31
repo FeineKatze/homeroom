@@ -25,7 +25,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libdbus-1-dev libappindicator3-dev librsvg2-dev patchelf
       - name: Test core and CLI
-        run: cargo test --locked
+        # bash: a failing test still fails the step although its output goes through tee.
+        shell: bash
+        run: cargo test --locked --no-fail-fast 2>&1 | tee test.log
+      # Failures as annotations, which can be read without logging in.
+      - name: Name the failed tests
+        if: failure()
+        shell: bash
+        run: |
+          if [ -f test.log ]; then
+            grep -A3 "panicked at" test.log | paste -sd '~' | sed -e 's/~--~/\n/g' -e 's/~/ | /g' \
+              | sed 's/^/::error::/' | head -10
+          fi
       - name: Build CLI
         run: cargo build --release --locked -p school-cli
       - name: Build app
