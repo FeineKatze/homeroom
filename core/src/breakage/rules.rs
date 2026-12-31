@@ -15,11 +15,12 @@ fn days(start: &str, rule: &str, from: &str, to: &str) -> Vec<String> {
         .collect()
 }
 
-/// Fails instead of hanging for ever.
+/// Fails instead of hanging for ever. The limit is far above what any rule needs: a debug
+/// build on a busy CI runner is several times slower than a PC.
 fn within<T: Send + 'static>(name: &str, f: impl FnOnce() -> T + Send + 'static) -> T {
     let (done, wait) = mpsc::channel();
     std::thread::spawn(move || done.send(f()));
-    match wait.recv_timeout(Duration::from_secs(5)) {
+    match wait.recv_timeout(Duration::from_secs(60)) {
         Ok(result) => result,
         Err(e) => panic!("{name}: {e}"),
     }
