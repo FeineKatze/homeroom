@@ -12,6 +12,9 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
 target_dir=${CARGO_TARGET_DIR:-$root/target}
+# No paths of this computer in the programs: Rust through the wrapper, C through CFLAGS.
+export RUSTC_WRAPPER=$root/scripts/rustc-remap.sh
+export CFLAGS="${CFLAGS:-} -ffile-prefix-map=$HOME=/build"
 targets=("$@")
 [ ${#targets[@]} -eq 0 ] && targets=(linux windows android)
 
@@ -88,9 +91,16 @@ build_android() {
         variant=debug name="homeroom$suffix-debug.apk" flags=(--debug)
     fi
     (cd app && npm run tauri android build -- "${flags[@]}" --apk --target aarch64 "${config[@]}") || return
+    local apk=app/src-tauri/gen/android/app/build/outputs/apk/universal/$variant/app-universal-$variant.apk
+    # This APK is given to others. (A count, as grep -q would break the pipe.)
+    local found
+    found=$(unzip -p "$apk" 'lib/*' | grep -aoF "$HOME" | wc -l)
+    if [ "$variant" = release ] && [ "$found" -ne 0 ]; then
+        echo "  $found paths under $HOME are still in the APK: not copied to out/"
+        return 1
+    fi
     mkdir -p out/android
-    cp "app/src-tauri/gen/android/app/build/outputs/apk/universal/$variant/app-universal-$variant.apk" \
-        "out/android/$name"
+    cp "$apk" "out/android/$name"
 }
 
 results=()
