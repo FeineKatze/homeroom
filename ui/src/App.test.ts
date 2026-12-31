@@ -749,7 +749,8 @@ test("deleting from the edit form: one date, then the whole series, then back", 
   const { pane, form, use, today } = await manage();
   const add = use("Add event");
   await add.set("Title", "Rowing practice");
-  await add.date("Start date", today);
+  // From the 1st, so that the month shown has several of its dates on any day.
+  await add.date("Start date", today.slice(0, 8) + "01");
   await fireEvent.change(
     form("Add event").getByRole("combobox", { name: "Repeat" }),
     { target: { value: "FREQ=WEEKLY" } },

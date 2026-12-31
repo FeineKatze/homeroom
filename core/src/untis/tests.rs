@@ -912,11 +912,16 @@ fn ones_own_subjects_become_presets_once() {
     let dir = tempfile::tempdir().unwrap();
     let keystore = Arc::new(MemoryStore::default());
     let fake = Fake::default();
+    // Only the weeks around today are looked at, so the lessons are in this one.
+    let today: jiff::civil::Date = crate::time::today().parse().unwrap();
+    let past_monday = i64::from(today.weekday().to_monday_zero_offset());
+    let monday = today.saturating_sub(jiff::Span::new().days(past_monday));
+    let number = |d: jiff::civil::Date| d.strftime("%Y%m%d").to_string().parse().unwrap();
     school(
         &fake,
         vec![
-            lesson(20261214, 800, 845, 15, None),
-            lesson(20261215, 800, 845, 15, None),
+            lesson(number(monday), 800, 845, 15, None),
+            lesson(number(monday.tomorrow().unwrap()), 800, 845, 15, None),
         ],
     );
     let device = device(dir.path(), Some(&keystore), &fake);
