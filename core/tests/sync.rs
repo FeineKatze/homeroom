@@ -379,17 +379,21 @@ async fn a_device_that_was_away_is_told_of_its_revocation_later() {
 
     let mut events = b.device.subscribe();
     let node_b = b.start(true).await;
-    wait_until("told", || b.device.this_device_revoked()).await;
-    let announced = std::iter::from_fn(|| events.try_recv().ok()).any(|e| {
-        matches!(
-            e,
-            Event::Revoked {
-                this_device: true,
-                ..
-            }
-        )
-    });
-    assert!(announced);
+    // The device counts as revoked a moment before it announces it, so wait for
+    // the announcement itself.
+    wait_until("told", || {
+        std::iter::from_fn(|| events.try_recv().ok()).any(|e| {
+            matches!(
+                e,
+                Event::Revoked {
+                    this_device: true,
+                    ..
+                }
+            )
+        })
+    })
+    .await;
+    assert!(b.device.this_device_revoked());
     assert!(b.titles().is_empty(), "nothing but the notice");
     let waiting = a.dir.path().join("to-tell.json");
     wait_until("crossed off", || {
