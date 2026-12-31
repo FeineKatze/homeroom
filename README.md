@@ -1,3 +1,6 @@
+# Disclaimer
+The whole Project is made with Anthropics Claude Code. The original idea and design is my own. No decision was made by only the AI.
+
 # Homeroom
 
 A school app with no server and no account: paired devices sync directly, over the LAN
