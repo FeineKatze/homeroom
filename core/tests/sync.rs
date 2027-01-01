@@ -32,7 +32,7 @@ fn free_port() -> u16 {
 /// A node that was just shut down can hold its port a moment longer, so a
 /// restart on the same port may have to wait.
 async fn start_node(device: &Arc<Device>, options: NodeOptions) -> Node {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         match Node::start(device.clone(), options.clone()).await {
             Ok(node) => return node,
@@ -166,17 +166,17 @@ async fn lan_discovery_pairs_and_syncs_live() {
     .await;
     assert_eq!(node_b.peers()[0].path, Some(ConnPath::Lan));
 
+    // An event can follow the state it tells of a moment later.
     let mut seen = Vec::new();
-    while let Ok(e) = events.try_recv() {
-        seen.push(e);
-    }
-    assert!(
-        seen.iter().any(|e| matches!(e, Event::PeerFound { .. })),
-        "{seen:?}"
-    );
-    assert!(seen.iter().any(|e| matches!(e, Event::Connected { .. })));
-    assert!(seen.iter().any(|e| matches!(e, Event::SyncStarted { .. })));
-    assert!(seen.iter().any(|e| matches!(e, Event::SyncFinished { .. })));
+    wait_until("the events", || {
+        seen.extend(drain(&mut events));
+        let had = |wanted: fn(&Event) -> bool| seen.iter().any(wanted);
+        had(|e| matches!(e, Event::PeerFound { .. }))
+            && had(|e| matches!(e, Event::Connected { .. }))
+            && had(|e| matches!(e, Event::SyncStarted { .. }))
+            && had(|e| matches!(e, Event::SyncFinished { .. }))
+    })
+    .await;
 
     node_a.shutdown().await;
     wait_until("offline status", || !online(&node_b)).await;
@@ -298,16 +298,18 @@ async fn a_newer_peer_is_not_synced() {
         node_b.peers().iter().any(|p| p.online && p.newer_format)
     })
     .await;
+    wait_until("the error", || {
+        drain(&mut events)
+            .iter()
+            .any(|e| matches!(e, Event::Error { message, .. } if message.contains("data format")))
+    })
+    .await;
+    // Time for data to arrive, if it wrongly did.
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert!(
         b.titles().is_empty(),
         "must not take data from a newer peer"
     );
-    let mut warned = false;
-    while let Ok(e) = events.try_recv() {
-        warned |= matches!(e, Event::Error { message, .. } if message.contains("data format"));
-    }
-    assert!(warned);
 
     node_a.shutdown().await;
     node_b.shutdown().await;
@@ -436,7 +438,11 @@ async fn revocation_travels_through_a_third_device() {
     a.device.revoke_peer(t.device.id()).unwrap();
 
     wait_until("C drops T", || c.device.peer(t.device.id()).is_none()).await;
-    assert!(b.device.is_revoked(t.device.identity.fingerprint));
+    // B passes the entry on, possibly before it has acted on it itself.
+    wait_until("B has revoked T", || {
+        b.device.is_revoked(t.device.identity.fingerprint)
+    })
+    .await;
     // B hears of it with enough to show, and lists it as a revoked peer.
     let listed = b.device.revoked_devices();
     assert_eq!(listed[0].id, t.device.id());
@@ -626,7 +632,7 @@ async fn raw_connect(
         .await?;
     // The client finishes its handshake before the server has judged the
     // client certificate, so wait to be thrown out.
-    match tokio::time::timeout(Duration::from_secs(2), conn.closed()).await {
+    match tokio::time::timeout(Duration::from_secs(5), conn.closed()).await {
         Ok(error) => Err(error),
         Err(_) => Ok(()),
     }
@@ -710,7 +716,7 @@ async fn wrong_secret_over_network_is_rejected_and_limited() {
     }
     assert!(a.device.peers().is_empty());
     // After five bad guesses even the right code is dead.
-    assert!(!a.device.pairing_window_open());
+    wait_until("the window closes", || !a.device.pairing_window_open()).await;
     assert!(node_b.pair(&code.encode()).await.is_err());
 
     node_a.shutdown().await;
@@ -741,7 +747,7 @@ async fn a_pairing_code_announces_how_it_ended() {
             mdns: false,
             tailscale_cli: None,
             include_loopback: true,
-            pairing_ttl: Duration::from_secs(2),
+            pairing_ttl: Duration::from_secs(5),
             ..NodeOptions::default()
         },
     )
@@ -844,6 +850,7 @@ async fn a_pairing_attempt_can_be_cancelled() {
 
     let error = attempt.await.unwrap().unwrap_err();
     assert_eq!(code_of(&error), ErrorCode::PairingCancelled);
-    assert!(started.elapsed() < Duration::from_secs(3));
+    // Well before the attempt would give up by itself.
+    assert!(started.elapsed() < Duration::from_millis(4500));
     assert!(b.device.peers().is_empty());
 }

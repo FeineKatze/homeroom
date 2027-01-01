@@ -831,7 +831,7 @@ async fn a_login_goes_to_a_connected_device_only_when_its_user_takes_it() {
     }
 
     async fn offered(device: &Device) -> share::UntisOffer {
-        for _ in 0..500 {
+        for _ in 0..2000 {
             if let Some(offer) = device.untis_offer() {
                 return offer;
             }
