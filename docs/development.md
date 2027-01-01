@@ -13,7 +13,14 @@ next: [roadmap.md](roadmap.md). Design: [ui-design.md](ui-design.md). See also
 | `cli/` | `homeroom-cli`, a headless front end, for testing and as a [hub](https://github.com/FeineKatze/homeroom/wiki/Hub). |
 | `app/` | The Tauri 2 shell (desktop + Android), with the app's own Kotlin code. |
 | `ui/` | The frontend (Svelte, TypeScript). |
+| `wiki/` | The pages of the GitHub wiki. |
 | `cloud-lab/`, `untis-lab/`, `iroh-lab/` | Experiments apart from the app: folder sync, the WebUntis API, internet sync. |
+
+## The wiki
+
+Its pages are the files in `wiki/`. A push to `main` that changes them publishes them
+(`.github/workflows/wiki.yml`). Edit them here: changes made on the website are
+overwritten. A page about something not released yet should say which version has it.
 
 ## Working on the interface
 

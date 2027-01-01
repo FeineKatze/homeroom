@@ -1,0 +1,6 @@
+- [Home](Home)
+- [Installing](Installing)
+- [Pairing and syncing](Pairing-and-syncing)
+- [Hub](Hub)
+- [Command line](Command-line)
+- [Building](Building)
