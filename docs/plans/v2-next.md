@@ -10,8 +10,8 @@ Updates and the AUR package both need a published release to start from.
 
 ## Order
 
-3. Modules, so that internet sync arrives as one.
-4. Internet sync with iroh.
+3. Modules (WebUntis first).
+4. Internet sync with iroh, and the Tailscale switch.
 5. Updates, before the app is given to others.
 6. An AUR package.
 
@@ -24,20 +24,22 @@ Option A of the research: nothing is downloaded, the app stays one program.
 
 - A small interface for a module: its commands, settings, stored data, pane and on/off
   switch.
-- Move WebUntis first (`homeroom-untis`), as it is the most self-contained. Then internet
-  sync is written as a module from the start.
+- WebUntis is the module to move (`homeroom-untis`), as it is the most self-contained.
 - A module that is off shows nothing and does nothing (no network requests).
 - The data format stays; a device with a module off keeps that module's data in sync.
 
-Open: should calendar import and reminders become modules too, or stay part of the app?
-Suggested: they stay.
+Decided: calendar import and reminders stay part of the app.
 
 ## 4. Internet sync (iroh)
 
 `iroh-lab/` connected PC and phone directly, on home Wi-Fi and on mobile data.
 
-- One more way to reach a paired device, beside LAN and Tailscale, which stay. Off until
-  switched on.
+- Decided: internet sync is part of the normal app, not a module, and is the usual way
+  to sync away from home. Tailscale stays in the app too, behind a switch of its own that
+  is off until switched on (its code is too small to be worth a module). The switch covers
+  Tailscale addresses and `tailscale status`; typed addresses keep working without it.
+- Suggested: at first start, ask whether to turn internet sync on, as it uses public
+  servers to connect.
 - Devices exchange their iroh IDs over an already authenticated connection and store them
   with the peer. Only stored IDs are accepted. The existing sync runs over iroh's streams.
 - First design question: how iroh's own keys are tied to the device identity, so that
@@ -64,8 +66,7 @@ switch turns the check off.
   signatures and a `latest.json`. The key gets the same care as the APK's: sign in a job
   that runs no project code, behind the `release` environment.
 - Only published releases count, not drafts.
-- The check tells GitHub your IP address. Open: on by default, or asked at first start?
-  Suggested: asked.
+- The check tells GitHub your IP address. Decided: asked at first start.
 
 ## 6. AUR
 
