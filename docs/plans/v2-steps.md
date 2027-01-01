@@ -24,6 +24,16 @@ Linux, measured:
 
 All Rust tests pass in a release build.
 
+Built by the owner with `scripts/build-all.sh`, all three platforms:
+
+| | 0.1.0 | Now |
+|---|---|---|
+| Android APK | 32.3 MB | 18.8 MB |
+| Linux program | 42.9 MB | 19.6 MB |
+| Windows program | 46.3 MB | 15.2 MB |
+
+The Android library still exports every function Java calls by name.
+
 **Left for the owner**, by hand, as `ui-test.sh` and `phone-test.sh` build debug versions,
 which these settings do not change: `scripts/build-all.sh` (note the APK's size); start
 `out/linux/homeroom`; install `out/android/homeroom.apk` and check that a reminder rings with
