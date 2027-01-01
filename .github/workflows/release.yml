@@ -52,6 +52,26 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" homeroom-cli-linux-x86_64 \
             target/release/bundle/deb/*.deb target/release/bundle/appimage/*.AppImage
 
+  linux-arm:
+    needs: draft
+    # Only the command line, for a Raspberry Pi as a hub (docs/hub.md). The older
+    # system lets it run on Raspberry Pi OS Bookworm and later.
+    runs-on: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Build
+        run: cargo build --release --locked -p homeroom-cli
+      - name: Upload
+        run: |
+          cp target/release/homeroom-cli homeroom-cli-linux-arm64
+          gh release upload "$GITHUB_REF_NAME" homeroom-cli-linux-arm64
+
   windows:
     needs: draft
     runs-on: windows-latest

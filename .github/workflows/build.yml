@@ -60,6 +60,25 @@ jobs:
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage
 
+  linux-arm:
+    name: Linux ARM (CLI)
+    runs-on: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Build CLI
+        run: cargo build --release --locked -p homeroom-cli
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-arm64
+          if-no-files-found: error
+          path: target/release/homeroom-cli
+
   windows:
     name: Windows
     runs-on: windows-latest

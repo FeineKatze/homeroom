@@ -20,6 +20,9 @@ Download from the repository's **Releases** page, the same version for all your 
 **Pair two devices:** put them on the same Wi-Fi (or Tailscale). Open *Devices* on both,
 show the code on one and enter or scan it on the other.
 
+**A hub (optional):** a Raspberry Pi or server that is always on can pass changes between
+your devices. See [docs/hub.md](docs/hub.md).
+
 **Updating:** install the new version over the old one; your data stays. There are no
 automatic updates. Update all paired devices, as a newer data format cannot be edited by
 an older app.
@@ -35,7 +38,7 @@ devices: [docs/testing-homeroom.md](docs/testing-homeroom.md). Design:
 | Directory | What it is |
 |---|---|
 | `core/` | All logic: identity, pairing, discovery, transport, sync, storage, reminders, imports, WebUntis. No UI dependencies. |
-| `cli/` | `homeroom-cli`, a headless front end for testing. |
+| `cli/` | `homeroom-cli`, a headless front end, for testing and as a [hub](docs/hub.md). |
 | `app/` | The Tauri 2 shell (desktop + Android), with the app's own Kotlin code. |
 | `ui/` | The frontend (Svelte, TypeScript). |
 | `cloud-lab/`, `untis-lab/` | Experiments apart from the app: folder sync, the WebUntis API. |
