@@ -3,7 +3,7 @@
 use std::{
     io::{IsTerminal, Write},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -13,6 +13,7 @@ use homeroom_core::{
     Change, DEFAULT_COLOR, Device, DiscoveryMode, Event, ImportOptions, Kind, NewEvent, NewTask,
     Node, NodeOptions, When, ics, secrets, time,
 };
+use rustyline::{DefaultEditor, ExternalPrinter};
 
 #[derive(Parser)]
 #[command(name = "homeroom-cli", about = "Homeroom without a window")]
@@ -288,7 +289,7 @@ async fn main() -> Result<()> {
                 .unwrap_or_else(|_| default_log.into()),
         )
         .with_target(false)
-        .with_writer(std::io::stderr)
+        .with_writer(|| Log)
         .with_ansi(std::io::stderr().is_terminal())
         .init();
 
@@ -702,10 +703,18 @@ async fn run(device: Arc<Device>, data_dir: &Path, options: NodeOptions) -> Resu
     // Not for a service, nor in the background, where reading the terminal
     // would stop the program.
     if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() && in_foreground() {
-        tokio::select! {
-            r = shell(&device, data_dir, &options, &node) => r?,
-            r = interrupted() => r?,
+        let settings = terminal_settings();
+        let ended = tokio::select! {
+            r = shell(&device, data_dir, &options, &node) => r,
+            r = interrupted() => r,
+        };
+        if let Ok(mut printer) = ABOVE_PROMPT.lock() {
+            *printer = None;
         }
+        if let Some(settings) = settings {
+            let _ = std::process::Command::new("stty").arg(settings).status();
+        }
+        ended?;
     } else {
         interrupted().await?;
     }
@@ -721,17 +730,53 @@ struct Line {
     command: Command,
 }
 
-/// Take commands until `exit` or the end of the input.
+/// Where log lines go while the shell has a prompt up.
+static ABOVE_PROMPT: Mutex<Option<Box<dyn ExternalPrinter + Send>>> = Mutex::new(None);
+
+/// The log's output: above the prompt, if there is one.
+struct Log;
+
+impl Write for Log {
+    fn write(&mut self, line: &[u8]) -> std::io::Result<usize> {
+        if let Ok(mut printer) = ABOVE_PROMPT.lock()
+            && let Some(printer) = printer.as_mut()
+            && printer
+                .print(String::from_utf8_lossy(line).into_owned())
+                .is_ok()
+        {
+            return Ok(line.len());
+        }
+        std::io::stderr().write(line)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        std::io::stderr().flush()
+    }
+}
+
+/// Take commands until `exit`, Ctrl-C or Ctrl-D.
 async fn shell(
     device: &Arc<Device>,
     data_dir: &Path,
     options: &NodeOptions,
     node: &Node,
 ) -> Result<()> {
+    let mut editor = DefaultEditor::new()?;
+    if let Ok(mut printer) = ABOVE_PROMPT.lock() {
+        *printer = Some(Box::new(editor.create_external_printer()?));
+    }
+    let (ask, asked) = std::sync::mpsc::channel::<()>();
     let (typed, mut lines) = tokio::sync::mpsc::unbounded_channel();
     // A thread of its own: a blocked read must not keep the program from ending.
+    // It reads only when asked, so that the prompt follows the last command's output.
     std::thread::spawn(move || {
-        for line in std::io::stdin().lines().map_while(Result::ok) {
+        while asked.recv().is_ok() {
+            // An error is Ctrl-C, Ctrl-D or a terminal that is gone: all end it.
+            let Ok(line) = editor.readline("homeroom> ") else {
+                break;
+            };
+            // Kept for the arrow keys until the program ends, not on disk.
+            let _ = editor.add_history_entry(&line);
             if typed.send(line).is_err() {
                 break;
             }
@@ -739,10 +784,8 @@ async fn shell(
     });
     eprintln!("Type a command, `help` for the list or `exit` to stop.");
     loop {
-        print!("homeroom> ");
-        std::io::stdout().flush()?;
+        ask.send(()).ok();
         let Some(line) = lines.recv().await else {
-            println!();
             return Ok(());
         };
         let words = match split(&line) {
@@ -766,6 +809,18 @@ async fn shell(
             },
         }
     }
+}
+
+/// The terminal's settings, to put back if the program is ended while the shell
+/// has them changed. Without `stty` (Windows) there is nothing to do.
+fn terminal_settings() -> Option<String> {
+    let out = std::process::Command::new("stty")
+        .arg("-g")
+        .stdin(std::process::Stdio::inherit())
+        .output()
+        .ok()
+        .filter(|out| out.status.success())?;
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 /// Words, where quotes at the start of a word (or after `=`) keep spaces.
