@@ -24,8 +24,10 @@ Linux, measured:
 
 All Rust tests pass in a release build.
 
-**Left for the owner:** `scripts/build-all.sh` (note the APK's size), `scripts/ui-test.sh` on
-the PC, and on the phone the release APK with a reminder and background sync.
+**Left for the owner**, by hand, as `ui-test.sh` and `phone-test.sh` build debug versions,
+which these settings do not change: `scripts/build-all.sh` (note the APK's size); start
+`out/linux/homeroom`; install `out/android/homeroom.apk` and check that a reminder rings with
+the app closed and that background sync works (Rust is called by name there).
 
 Cost: release builds take longer, and crash logs lose function names (this includes the
 known Android crash; debug builds keep them).
