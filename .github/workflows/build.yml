@@ -1,8 +1,12 @@
+# Not on every push: each night if main has something new, on pull requests, and on
+# demand (`gh workflow run build.yml`, or "Run workflow" under Actions).
 name: Build
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    # A little after midnight; GitHub is busiest on the hour and may drop runs then.
+    - cron: "7 0 * * *"
+      timezone: Europe/Berlin
   pull_request:
   workflow_dispatch:
 
@@ -10,9 +14,34 @@ permissions:
   contents: read
 
 jobs:
+  # A night without anything new to build is skipped.
+  changed:
+    name: Anything new?
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          build=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            # The commit of the last successful build; a failed one is tried again.
+            last=$(gh run list --workflow build.yml --branch main --status success \
+              --limit 1 --json headSha --jq '.[0].headSha')
+            if [ "$last" = "$GITHUB_SHA" ]; then build=false; fi
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   # Tests and packages are two jobs, so that they run side by side.
   linux-test:
     name: Linux (test)
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -52,6 +81,8 @@ jobs:
 
   linux:
     name: Linux (bundle)
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -83,6 +114,8 @@ jobs:
 
   linux-arm:
     name: Linux ARM (CLI)
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
     runs-on: ubuntu-22.04-arm
     steps:
       - uses: actions/checkout@v6
@@ -102,6 +135,8 @@ jobs:
 
   windows:
     name: Windows
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
@@ -128,6 +163,8 @@ jobs:
 
   android:
     name: Android (debug APK)
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

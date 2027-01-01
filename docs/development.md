@@ -62,7 +62,16 @@ Signing and the release APK: [android-release.md](android-release.md).
 
 ## CI
 
-`.github/workflows/build.yml` builds Linux, Windows and Android artifacts. `release.yml`
+`.github/workflows/build.yml` tests and builds for Linux, Windows and Android. It does
+not run on a push: it runs each night at 00:07 (Berlin) if `main` has something new, on
+pull requests, and on demand:
+
+```sh
+git push && gh workflow run build.yml
+```
+
+GitHub switches the schedule off after 60 days without activity; re-enable it under
+*Actions*. `release.yml`
 runs on `v*` tags and makes a **draft** release with all files; the APK is signed after the
 owner's approval. The tag must be `v` plus the version in `app/src-tauri/tauri.conf.json`.
 
