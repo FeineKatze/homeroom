@@ -1,3 +1,7 @@
+**Coming from 0.1.0:** this version cannot sync with it, and nothing carries over. Uninstall
+the old app first (on Android the new one installs beside it), pair your devices again and
+enter your WebUntis login again.
+
 Install the same version on all your devices. How to install and pair:
 https://github.com/FeineKatze/homeroom/wiki
 
