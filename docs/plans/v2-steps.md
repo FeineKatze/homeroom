@@ -1,6 +1,6 @@
 # v2, steps 1 and 2: smaller builds and the real name
 
-Plan of 2027-01-01, not started. Background and measurements: [v2.md](v2.md).
+Plan of 2027-01-01. Background and measurements: [v2.md](v2.md).
 
 ## 0. After the folder rename (once)
 
@@ -8,14 +8,24 @@ The build folders still hold paths under the old folder name, which can make the
 fail. Delete `target/` and the build folders under `app/src-tauri/gen/android/`; they are
 rebuilt. If "start at login" was on, switch it off and on again in the app.
 
-## 1. Smaller builds (on `main`, independent of v2)
+## 1. Smaller builds (built 2027-01-01, on `main`)
 
-1. `Cargo.toml`: `[profile.release]` with `lto = true`, `codegen-units = 1`, `strip = true`,
-   `opt-level = "s"`. `panic` stays `unwind`.
-2. Measure: APK, Linux program, AppImage; `cargo test --release ... large -- --ignored`
-   before and after, as `opt-level = "s"` may slow the core. If it does noticeably, drop it.
-3. Check the programs run: `scripts/ui-test.sh` on the PC; on the phone the release APK
-   with a reminder and background sync (Rust is called by name there).
+`Cargo.toml` has a release profile: `lto`, `codegen-units = 1`, `strip`, `opt-level = "s"`,
+with the core and the libraries behind its lists (`automerge`, `rrule`, `jiff`, `chrono`)
+kept at `opt-level = 3`. `panic` stays `unwind`.
+
+Linux, measured:
+
+| | Before | `"s"` for everything | As built |
+|---|---|---|---|
+| App program | 42.7 MB | 18.4 MB | 19.6 MB |
+| `homeroom-cli` | 20.0 MB | | 11.2 MB |
+| List of 5 years of data | 228 to 271 ms | about 330 ms | 165 ms |
+
+All Rust tests pass in a release build.
+
+**Left for the owner:** `scripts/build-all.sh` (note the APK's size), `scripts/ui-test.sh` on
+the PC, and on the phone the release APK with a reminder and background sync.
 
 Cost: release builds take longer, and crash logs lose function names (this includes the
 known Android crash; debug builds keep them).

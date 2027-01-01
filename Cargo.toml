@@ -16,3 +16,20 @@ serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util", "process", "signal"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Small downloads. `panic` stays "unwind": iroh, planned for syncing, needs that on
+# Android. Stripping means crash logs of release builds have no function names.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"
+
+# The libraries that work out what to show, on every refresh: for speed, as "s" made
+# that about a third slower.
+[profile.release.package]
+schoolsync-core.opt-level = 3
+automerge.opt-level = 3
+rrule.opt-level = 3
+jiff.opt-level = 3
+chrono.opt-level = 3
