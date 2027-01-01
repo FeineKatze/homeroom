@@ -1,6 +1,6 @@
 // Where the lessons of a WebUntis day go in the period rows.
 
-import type { Lesson, TimeUnit } from "./api";
+import type { Lesson, TimeUnit } from "../../api";
 
 export interface Placed {
   lesson: Lesson;

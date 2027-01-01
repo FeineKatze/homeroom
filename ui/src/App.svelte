@@ -6,7 +6,7 @@
   import GearIcon from "./components/GearIcon.svelte";
   import Reminders from "./components/Reminders.svelte";
   import Tabs from "./components/Tabs.svelte";
-  import UntisOffer from "./components/UntisOffer.svelte";
+  import UntisOffer from "./extras/untis/UntisOffer.svelte";
   import Warnings from "./components/Warnings.svelte";
   import Phone from "./Phone.svelte";
   import Calendar from "./panes/Calendar.svelte";
@@ -15,7 +15,7 @@
   import Notes from "./panes/Notes.svelte";
   import Settings from "./panes/Settings.svelte";
   import TasksEvents from "./panes/TasksEvents.svelte";
-  import WebUntis from "./panes/WebUntis.svelte";
+  import WebUntis from "./extras/untis/WebUntis.svelte";
   import { layout } from "./layout.svelte";
   import { startingTab } from "./startTab.svelte";
   import { limitWindowSize } from "./platform/window";

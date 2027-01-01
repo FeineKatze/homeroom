@@ -880,6 +880,14 @@ async fn a_login_goes_to_a_connected_device_only_when_its_user_takes_it() {
     assert_eq!(code_of(&error), ErrorCode::UntisNotSetUp);
     pc.untis_connect(config(), "secret").unwrap();
 
+    // The phone has no login, so the extra is off: declined without asking.
+    assert!(!phone.untis_on());
+    let error = pc_node.send_untis(phone.id()).await.unwrap_err();
+    assert_eq!(code_of(&error), ErrorCode::UntisDeclined);
+    assert_eq!(phone.untis_offer(), None);
+    assert!(pc.untis_on(), "a login switches it on");
+    phone.set_untis_on(true).unwrap();
+
     // Declined: nothing is kept.
     let id = phone.id().to_string();
     let send = pc_node.send_untis(&id);
@@ -904,6 +912,12 @@ async fn a_login_goes_to_a_connected_device_only_when_its_user_takes_it() {
     sent.unwrap();
     assert_eq!(phone.untis_config().unwrap().user, "anna");
     assert_eq!(phone.untis_login_to_send().unwrap().password, "secret");
+
+    // Switching off keeps the login; disconnecting leaves the extra on.
+    phone.set_untis_on(false).unwrap();
+    assert_eq!(phone.untis_config().unwrap().user, "anna");
+    pc.untis_disconnect().unwrap();
+    assert!(pc.untis_on());
     drop((pc_node, phone_node));
 }
 

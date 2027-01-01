@@ -9,7 +9,7 @@ import {
   weekNumber,
   dayProgress,
   schoolDay,
-} from "./untisWeek";
+} from "./extras/untis/untisWeek";
 
 const grid = [
   { name: "1", start: "08:00", end: "08:45" },

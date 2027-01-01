@@ -1051,9 +1051,14 @@ impl Inner {
         let login: Login = timeout(HELLO_TIMEOUT, wire::read_untis(&mut recv))
             .await
             .context("no login arrived")??;
-        let reply = match self.device.untis_put_offer(&peer.name, login) {
-            None => Reply::Busy,
-            Some((id, answer)) => {
+        let offer = match self.device.untis_on() {
+            true => Some(self.device.untis_put_offer(&peer.name, login)),
+            false => None,
+        };
+        let reply = match offer {
+            None => Reply::Declined,
+            Some(None) => Reply::Busy,
+            Some(Some((id, answer))) => {
                 self.device.emit(Event::UntisOffered {
                     peer_id: peer.id,
                     name: peer.name,

@@ -62,6 +62,22 @@ impl Device {
         assert!(self.untis.transport.set(transport).is_ok());
     }
 
+    /// Whether the WebUntis extra is switched on. Off, this device shows nothing
+    /// of it and declines offered logins.
+    pub fn untis_on(&self) -> bool {
+        let settings = self.settings();
+        settings.untis_on.unwrap_or(settings.untis.is_some())
+    }
+
+    /// Switch the extra on or off. The login and the saved weeks are kept.
+    pub fn set_untis_on(&self, on: bool) -> Result<()> {
+        self.update_settings(|s| s.untis_on = Some(on))?;
+        if !on && let Some(offer) = self.untis_offer() {
+            self.untis_answer(offer.id, false)?;
+        }
+        Ok(())
+    }
+
     /// The settings, if WebUntis is set up (the password is not part of them).
     pub fn untis_config(&self) -> Option<UntisConfig> {
         self.settings().untis
@@ -100,7 +116,11 @@ impl Device {
         if let Err(e) = credentials::forget_password(self.secrets.as_deref(), self.id()) {
             tracing::debug!("forgetting the WebUntis password: {e:#}");
         }
-        self.update_settings(|s| s.untis = None)?;
+        self.update_settings(|s| {
+            // Where the login alone had switched it on, it stays on.
+            s.untis_on.get_or_insert(true);
+            s.untis = None;
+        })?;
         self.untis_clear_cache();
         Ok(())
     }

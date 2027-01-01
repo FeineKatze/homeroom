@@ -93,6 +93,9 @@ export const commands = {
 	cancelPair: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_pair", undefined, options),
 	setDiscovery: (mode: DiscoveryMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_discovery", { mode }, options),
 	setName: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_name", { name }, options),
+	/** Whether the extra is switched on. */
+	getUntisOn: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("get_untis_on", undefined, options),
+	setUntisOn: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_untis_on", { on }, options),
 	/** The WebUntis settings, `null` if it is not set up. The password is not part of them. */
 	getUntis: (options?: InvokeOptions) => __TAURI_INVOKE<UntisConfig | null>("get_untis", undefined, options),
 	/**

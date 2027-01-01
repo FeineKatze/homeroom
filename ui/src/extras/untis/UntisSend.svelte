@@ -1,7 +1,7 @@
 <!-- Giving this device's WebUntis login to another paired one. -->
 <script lang="ts">
-  import { i18n } from "../i18n/index.svelte";
-  import { app, attempt } from "../state.svelte";
+  import { i18n } from "../../i18n/index.svelte";
+  import { app, attempt } from "../../state.svelte";
 
   const peers = $derived(app.snapshot?.peers.filter((p) => p.online && !p.revoked) ?? []);
   /** The name of the device being waited for. */

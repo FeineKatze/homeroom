@@ -19,7 +19,7 @@ import { chooseDateFormat } from "./i18n/index.svelte";
 import { fromReminder, parseTime, shiftDate, toReminder } from "./itemForm";
 import { layout } from "./layout.svelte";
 import { remindAt } from "./reminders";
-import { placeDay, weekNumber } from "./untisWeek";
+import { placeDay, weekNumber } from "./extras/untis/untisWeek";
 
 const BERLIN = "Europe/Berlin";
 // The clock changes are the point of some of these.

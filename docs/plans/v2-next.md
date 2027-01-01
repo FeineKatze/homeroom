@@ -20,7 +20,8 @@ agreed before they are added.
 
 ## 3. Modules (built in, off until enabled)
 
-Design: [modules.md](modules.md), not yet approved.
+Done 2027-01-01 the lighter way, a switch under "Extras": [modules.md](modules.md). The
+list below is the full way, kept for when there is a second module.
 
 Option A of the research: nothing is downloaded, the app stays one program.
 

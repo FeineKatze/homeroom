@@ -113,7 +113,7 @@
               <button class="handle" aria-label={t.move(name(id))} onkeydown={(e) => onkeydown(e, id, slot, index)}>⠿</button>
               <span>
                 {name(id)}
-                {#if id === "webuntis" && !app.untis}<small class="muted">{t.needsLogin}</small>{/if}
+                {#if id === "webuntis" && !app.untis}<small class="muted">{app.untisOn ? t.needsLogin : t.extra}</small>{/if}
               </span>
             </li>
           {/each}

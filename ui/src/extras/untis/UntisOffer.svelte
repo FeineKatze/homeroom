@@ -1,7 +1,7 @@
 <!-- Another device offers its WebUntis login: nothing is taken over unasked. -->
 <script lang="ts">
-  import { i18n } from "../i18n/index.svelte";
-  import { act, app } from "../state.svelte";
+  import { i18n } from "../../i18n/index.svelte";
+  import { act, app } from "../../state.svelte";
 
   let busy = $state(false);
 

@@ -39,6 +39,8 @@ interface State {
   keyWarning: string | null;
   /** WebUntis, once set up, and the weeks fetched so far. */
   untis: { config: UntisConfig; password: string } | null;
+  /** The extra's switch; not chosen yet: on where there is a login. */
+  untisOn: boolean | null;
   untisCache: Map<string, WeekTable>;
   untisOffline: boolean;
   untisOffer: (UntisOffer & { password: string; school: string }) | null;
@@ -156,6 +158,7 @@ function reset() {
     networkError: null,
     keyWarning: null,
     untis: null,
+    untisOn: null,
     untisCache: new Map(),
     untisOffline: false,
     untisOffer: null,
@@ -1070,6 +1073,14 @@ const handlers = {
     }
     return null;
   },
+  async getUntisOn() {
+    return state.untisOn ?? !!state.untis;
+  },
+  async setUntisOn(on: boolean) {
+    state.untisOn = on;
+    if (!on && state.untisOffer) await handlers.answerUntisOffer(state.untisOffer.id, false);
+    return null;
+  },
   async getUntis() {
     return state.untis?.config ?? null;
   },
@@ -1123,6 +1134,7 @@ const handlers = {
     return null;
   },
   async disconnectUntis() {
+    state.untisOn ??= true;
     state.untis = null;
     state.untisCache.clear();
     return null;
@@ -1240,6 +1252,8 @@ export const controls = {
   },
   /** A paired device offers its WebUntis login. */
   offerUntis(from = "Pixel phone", password = "secret") {
+    // With the extra off, an offer is declined unseen.
+    if (!(state.untisOn ?? !!state.untis)) return;
     state.untisOffer = {
       id: 1,
       from,

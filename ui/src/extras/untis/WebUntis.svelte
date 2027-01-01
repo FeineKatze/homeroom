@@ -5,14 +5,14 @@
   import { SvelteMap } from "svelte/reactivity";
   import { untrack } from "svelte";
 
-  import { api, toAppError, type Lesson, type Named, type TimeUnit, type WeekTable } from "../api";
-  import Icon from "../components/Icon.svelte";
-  import LessonDetails from "../components/LessonDetails.svelte";
-  import { i18n } from "../i18n/index.svelte";
-  import { layout } from "../layout.svelte";
-  import { app, isShown } from "../state.svelte";
-  import { dragX } from "../swipe";
-  import { breaksBefore, currentMonday, dayProgress, placeDay, schoolDay, shiftDay, weekNumber } from "../untisWeek";
+  import { api, toAppError, type Lesson, type Named, type TimeUnit, type WeekTable } from "../../api";
+  import Icon from "../../components/Icon.svelte";
+  import LessonDetails from "./LessonDetails.svelte";
+  import { i18n } from "../../i18n/index.svelte";
+  import { layout } from "../../layout.svelte";
+  import { app, isShown } from "../../state.svelte";
+  import { dragX } from "../../swipe";
+  import { breaksBefore, currentMonday, dayProgress, placeDay, schoolDay, shiftDay, weekNumber } from "./untisWeek";
 
   /** A week is asked for again after this long. */
   const FRESH = 5 * 60_000;

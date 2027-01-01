@@ -1,6 +1,7 @@
 # Modules: design
 
-2027-01-01, for approval. Nothing is built. Step 3 of [v2-next.md](v2-next.md).
+2027-01-01. Decided: **the lighter way**, built the same day, with the place in Settings
+called "Extras". The full way below is not built. Step 3 of [v2-next.md](v2-next.md).
 
 ## What there is to gain
 

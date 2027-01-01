@@ -1,10 +1,10 @@
 <!-- Logging in to WebUntis: optional. The password goes to the backend, which
      keeps it in the keystore; it is never shown again. -->
 <script lang="ts">
-  import { i18n } from "../i18n/index.svelte";
+  import { i18n } from "../../i18n/index.svelte";
 
-  import { layout } from "../layout.svelte";
-  import { act, app, attempt } from "../state.svelte";
+  import { layout } from "../../layout.svelte";
+  import { act, app, attempt } from "../../state.svelte";
   import UntisSend from "./UntisSend.svelte";
 
   let server = $state("");

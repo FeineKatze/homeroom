@@ -51,6 +51,8 @@ export const app = $state<{
   notifyOnStart: boolean;
   /** The WebUntis login, if set up. The password is not here, only in the keystore. */
   untis: UntisConfig | null;
+  /** The WebUntis extra is switched on. Off, `untis` is `null` here too. */
+  untisOn: boolean;
   /** Another device's WebUntis login, waiting to be accepted or declined. */
   untisOffer: UntisOffer | null;
   /** Why the data could not be opened or read. */
@@ -73,6 +75,7 @@ export const app = $state<{
   trashDays: 30,
   notifyOnStart: false,
   untis: null,
+  untisOn: false,
   untisOffer: null,
 });
 
@@ -208,15 +211,17 @@ const FETCH = {
     return { notes, deletedNotes };
   },
   rest: async () => {
-    const [snapshot, presets, trashDays, notifyOnStart, untis, untisOffer] = await Promise.all([
+    const [snapshot, presets, trashDays, notifyOnStart, untisOn, untis, untisOffer] = await Promise.all([
       api.commands.snapshot(),
       api.commands.listPresets(),
       api.commands.getTrashDays(),
       api.commands.getNotifyOnStart(),
+      api.commands.getUntisOn(),
       api.commands.getUntis(),
       api.commands.untisOffer(),
     ]);
-    return { snapshot, presets, trashDays, notifyOnStart, untis, untisOffer };
+    const login = untisOn ? untis : null;
+    return { snapshot, presets, trashDays, notifyOnStart, untisOn, untis: login, untisOffer };
   },
 };
 type Group = keyof typeof FETCH;

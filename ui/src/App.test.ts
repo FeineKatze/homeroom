@@ -20,7 +20,7 @@ import { showDate } from "./format";
 import * as notifier from "./platform/notify";
 import { storeKeepRunning } from "./keepRunning";
 import { storeReminders as chooseReminders } from "./reminders";
-import { currentMonday } from "./untisWeek";
+import { currentMonday } from "./extras/untis/untisWeek";
 import { chooseTapAdds } from "./calendarSettings.svelte";
 import { layout } from "./layout.svelte";
 import * as back from "./platform/back";
@@ -1243,6 +1243,13 @@ test("Settings has the debug log, with the lines that arrive later too", async (
   await waitFor(() => expect(screen.getByText(/something broke/)).toBeTruthy());
 });
 
+/** Settings shows the login fields once the extra is switched on. */
+async function switchUntisOn() {
+  expect(screen.queryByLabelText("Server")).toBeNull();
+  await fireEvent.click(screen.getByRole("checkbox", { name: "WebUntis timetable" }));
+  await screen.findByLabelText("Server");
+}
+
 async function fillUntis(server: string, user: string, password: string) {
   await fireEvent.input(screen.getByLabelText("Server"), {
     target: { value: server },
@@ -1260,7 +1267,8 @@ test("WebUntis is optional: its tab is there once Settings has logged in", async
   render(App);
   await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
   expect(screen.queryByRole("tab", { name: "WebUntis" })).toBeNull();
-  expect(await screen.findByRole("heading", { name: "WebUntis" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Extras" })).toBeTruthy();
+  await switchUntisOn();
 
   await fillUntis("my-school.webuntis.com", "anna", "wrong");
   expect((screen.getByLabelText("School") as HTMLInputElement).value).toBe(
@@ -1305,11 +1313,25 @@ test("on a phone Settings has the same WebUntis section", async () => {
     await fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
     expect(screen.queryByRole("tab", { name: "WebUntis" })).toBeNull();
     const pane = within(await screen.findByRole("tabpanel", { name: "Settings" }));
-    expect(pane.getByRole("heading", { name: "WebUntis" })).toBeTruthy();
-    expect(pane.getByLabelText("Server")).toBeTruthy();
+    expect(pane.getByRole("heading", { name: "Extras" })).toBeTruthy();
+    await switchUntisOn();
   } finally {
     layout.phone = false;
   }
+});
+
+test("switching WebUntis off hides it and keeps the login", async () => {
+  await api.commands.connectUntis("my-school.webuntis.com", "my-school", "anna", "secret");
+  render(App);
+  await fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+  const box = (await screen.findByRole("checkbox", { name: "WebUntis timetable" })) as HTMLInputElement;
+  await waitFor(() => expect(box.checked).toBe(true));
+  await fireEvent.click(box);
+  await waitFor(() => expect(screen.queryByRole("tab", { name: "WebUntis" })).toBeNull());
+  expect(screen.queryByText(/Connected as/)).toBeNull();
+  expect((await api.commands.getUntis())?.user).toBe("anna");
+  await fireEvent.click(box);
+  expect(await screen.findByText("Connected as anna at my-school.webuntis.com.")).toBeTruthy();
 });
 
 test("the timetable shows the week, its lessons' details and the weeks beside it", async () => {
@@ -1435,6 +1457,10 @@ test("the WebUntis login can be sent to a device that is online", async () => {
 test("an offered WebUntis login is taken over only on Accept", async () => {
   render(App);
   await screen.findByRole("tab", { name: "Settings" });
+  // With the extra off nothing is asked.
+  controls.offerUntis();
+  expect(await api.commands.untisOffer()).toBeNull();
+  await api.commands.setUntisOn(true);
   controls.offerUntis();
   const offer = await screen.findByRole("alertdialog", { name: "WebUntis login offered" });
   await fireEvent.click(within(offer).getByRole("button", { name: "Decline" }));

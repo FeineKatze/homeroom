@@ -5,7 +5,7 @@
   import { calendar, chooseTapAdds, chooseWeekStart, WEEK_STARTS } from "../calendarSettings.svelte";
   import DebugLog from "../components/DebugLog.svelte";
   import Presets from "../components/Presets.svelte";
-  import UntisSetup from "../components/UntisSetup.svelte";
+  import UntisSetup from "../extras/untis/UntisSetup.svelte";
   import { backgroundSync, canSyncInBackground } from "../backgroundSync";
   import { applyKeepRunning, canKeepRunning, storeKeepRunning } from "../keepRunning";
   import { layout } from "../layout.svelte";
@@ -251,8 +251,20 @@
   </label>
   <p class="muted lines">{i18n.t.reminders.atStartShared}</p>
 
-  {@render group(i18n.t.settings.groups.webuntis)}
-  <UntisSetup />
+  {@render group(i18n.t.settings.groups.extras)}
+  <label>
+    <input
+      type="checkbox"
+      checked={app.untisOn}
+      onchange={(e) => {
+        const on = e.currentTarget.checked;
+        void act((c) => c.setUntisOn(on));
+      }}
+    />
+    {i18n.t.untis.enable}
+  </label>
+  <p class="muted">{i18n.t.untis.enableHint}</p>
+  {#if app.untisOn}<UntisSetup />{/if}
 
   {@render group(i18n.t.settings.groups.deleted)}
   <label>

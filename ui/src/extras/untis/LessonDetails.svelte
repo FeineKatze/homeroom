@@ -3,10 +3,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import type { Lesson, Named } from "../api";
-  import { i18n } from "../i18n/index.svelte";
-  import { layout } from "../layout.svelte";
-  import { onBack } from "../platform/back";
+  import type { Lesson, Named } from "../../api";
+  import { i18n } from "../../i18n/index.svelte";
+  import { layout } from "../../layout.svelte";
+  import { onBack } from "../../platform/back";
 
   let {
     lessons,

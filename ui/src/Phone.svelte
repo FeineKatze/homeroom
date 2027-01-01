@@ -8,7 +8,7 @@
   import GearIcon from "./components/GearIcon.svelte";
   import Icon from "./components/Icon.svelte";
   import Reminders from "./components/Reminders.svelte";
-  import UntisOffer from "./components/UntisOffer.svelte";
+  import UntisOffer from "./extras/untis/UntisOffer.svelte";
   import Warnings from "./components/Warnings.svelte";
   import Calendar from "./panes/Calendar.svelte";
   import Devices from "./panes/Devices.svelte";
@@ -16,7 +16,7 @@
   import Notes from "./panes/Notes.svelte";
   import Settings from "./panes/Settings.svelte";
   import Start from "./panes/Start.svelte";
-  import WebUntis from "./panes/WebUntis.svelte";
+  import WebUntis from "./extras/untis/WebUntis.svelte";
   import { layout } from "./layout.svelte";
   import { onBack } from "./platform/back";
   import { app, closeEdit, shown, startAdd, view } from "./state.svelte";
