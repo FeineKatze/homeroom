@@ -19,15 +19,15 @@ use rustls::{
 use crate::identity::{Fingerprint, Identity};
 
 /// Normal sync connections between paired devices.
-pub const ALPN_SYNC: &[u8] = b"schoolsync/1";
+pub const ALPN_SYNC: &[u8] = b"homeroom/1";
 /// The one-time pairing handshake.
-pub const ALPN_PAIR: &[u8] = b"schoolsync-pair/1";
+pub const ALPN_PAIR: &[u8] = b"homeroom-pair/1";
 /// Handing over the WebUntis login. A protocol of its own, so that an app too
 /// old for it refuses the connection before anything is sent.
-pub const ALPN_UNTIS: &[u8] = b"schoolsync-untis/1";
+pub const ALPN_UNTIS: &[u8] = b"homeroom-untis/1";
 
 /// Telling a revoked device that it is, and nothing else.
-pub const ALPN_REVOKED: &[u8] = b"schoolsync-revoked/1";
+pub const ALPN_REVOKED: &[u8] = b"homeroom-revoked/1";
 
 /// Decides whether to let a client with this certificate through TLS.
 pub type AllowClient = Arc<dyn Fn(Fingerprint) -> bool + Send + Sync>;

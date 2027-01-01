@@ -1,0 +1,13 @@
+# A user service that keeps a Homeroom hub running. How to set it up: https://github.com/FeineKatze/homeroom/wiki/Hub
+[Unit]
+Description=Homeroom sync hub
+
+[Service]
+# A server has no desktop keystore; the keys are files in the data folder.
+Environment=HOMEROOM_KEYSTORE=file
+ExecStart=%h/.local/bin/homeroom-cli run
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

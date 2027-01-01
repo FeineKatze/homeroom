@@ -15,7 +15,7 @@ export async function pair(a, b) {
   await a.open("Devices");
   await b.open("Devices");
   await a.click(button("Pair: show code"));
-  await a.until(async () => (await a.read("value", code)).startsWith("SS1"), "no pairing code");
+  await a.until(async () => (await a.read("value", code)).startsWith("HR1"), "no pairing code");
   const shown = await a.read("value", code);
   await b.click(button("Pair: enter code"));
   await b.choose(code, shown);

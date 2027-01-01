@@ -8,7 +8,7 @@ use std::sync::Arc;
 use anyhow::{Result, anyhow};
 
 /// Secrets are stored under this service name, one account per device ID.
-const SERVICE: &str = "dev.schoolsync.identity";
+const SERVICE: &str = "io.github.feinekatze.homeroom";
 
 pub trait SecretStore: Send + Sync {
     fn name(&self) -> &str;
@@ -20,9 +20,9 @@ pub trait SecretStore: Send + Sync {
 /// The platform's keystore. If there is none, every operation fails with the
 /// reason, and new identities fall back to a file.
 ///
-/// Setting `SCHOOLSYNC_KEYSTORE=file` skips the keystore.
+/// Setting `HOMEROOM_KEYSTORE=file` skips the keystore.
 pub fn os_store() -> Option<Arc<dyn SecretStore>> {
-    if std::env::var_os("SCHOOLSYNC_KEYSTORE").is_some_and(|v| v == "file") {
+    if std::env::var_os("HOMEROOM_KEYSTORE").is_some_and(|v| v == "file") {
         return None;
     }
     Some(match platform() {

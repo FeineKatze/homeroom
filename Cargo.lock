@@ -755,6 +755,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "clipboard-win"
+version = "5.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6972a9d60fcd316c19fb3fd476a164a844692b6941f705552e4787a66217f44c"
+dependencies = [
+ "error-code",
+]
+
+[[package]]
 name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1316,6 +1325,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "error-code"
+version = "3.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95ed5e28ad74ffc073f621053b6e5e3e71a105add6990d4a060a455a52a53057"
+
+[[package]]
 name = "event-listener"
 version = "5.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1874,6 +1889,78 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
  "digest 0.11.3",
+]
+
+[[package]]
+name = "homeroom-app"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "homeroom-core",
+ "jni",
+ "ndk-context",
+ "qrcode",
+ "serde",
+ "serde_json",
+ "specta",
+ "specta-typescript",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-notification",
+ "tauri-plugin-single-instance",
+ "tauri-specta",
+ "tokio",
+ "tracing-subscriber",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "homeroom-cli"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "directories",
+ "homeroom-core",
+ "qrcode",
+ "rustyline",
+ "tokio",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "homeroom-core"
+version = "0.2.0"
+dependencies = [
+ "android-native-keyring-store",
+ "anyhow",
+ "automerge",
+ "data-encoding",
+ "dbus-secret-service-keyring-store",
+ "getrandom 0.4.4",
+ "hmac 0.13.0",
+ "icalendar",
+ "if-addrs 0.16.0",
+ "jiff 1.1.1",
+ "keyring-core",
+ "mdns-sd",
+ "quinn",
+ "rcgen",
+ "ring",
+ "rrule",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "socket2",
+ "specta",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ureq",
+ "windows-native-keyring-store",
+ "x509-parser",
 ]
 
 [[package]]
@@ -3795,6 +3882,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "rustyline"
+version = "19.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56e1d6bd81c2d5feafd2419138df9183c45a10a492c4e873b8b0acb8eb2b549e"
+dependencies = [
+ "bitflags",
+ "clipboard-win",
+ "libc",
+ "log",
+ "memchr",
+ "nix",
+ "unicode-segmentation",
+ "unicode-width",
+ "utf8parse",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "same-file"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3852,76 +3957,6 @@ dependencies = [
  "quote",
  "serde_derive_internals",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "school-app"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "jni",
- "ndk-context",
- "qrcode",
- "schoolsync-core",
- "serde",
- "serde_json",
- "specta",
- "specta-typescript",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-notification",
- "tauri-plugin-single-instance",
- "tauri-specta",
- "tokio",
- "tracing-subscriber",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "school-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "directories",
- "schoolsync-core",
- "tokio",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "schoolsync-core"
-version = "0.1.0"
-dependencies = [
- "android-native-keyring-store",
- "anyhow",
- "automerge",
- "data-encoding",
- "dbus-secret-service-keyring-store",
- "getrandom 0.4.4",
- "hmac 0.13.0",
- "icalendar",
- "if-addrs 0.16.0",
- "jiff 1.1.1",
- "keyring-core",
- "mdns-sd",
- "quinn",
- "rcgen",
- "ring",
- "rrule",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "socket2",
- "specta",
- "tempfile",
- "tokio",
- "tracing",
- "ureq",
- "windows-native-keyring-store",
- "x509-parser",
 ]
 
 [[package]]
@@ -5224,6 +5259,12 @@ name = "unicode-segmentation"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
+
+[[package]]
+name = "unicode-width"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 
 [[package]]
 name = "untrusted"

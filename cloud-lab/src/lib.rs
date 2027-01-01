@@ -12,7 +12,7 @@ use std::{
 
 use anyhow::{Result, anyhow};
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
-use schoolsync_core::doc::{SCHEMA_VERSION, TaskDoc};
+use homeroom_core::doc::{SCHEMA_VERSION, TaskDoc};
 
 const MAGIC: &[u8] = b"HRCLOUD1";
 pub const KEY_LEN: usize = 32;

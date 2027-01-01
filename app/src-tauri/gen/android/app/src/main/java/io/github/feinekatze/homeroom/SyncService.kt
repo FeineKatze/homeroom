@@ -1,4 +1,4 @@
-package io.github.feinekatze.schoolapp
+package io.github.feinekatze.homeroom
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -43,7 +43,7 @@ class SyncService : Service() {
     super.onCreate()
     SyncSettings.running = true
     // Already loaded unless the system restarted only the service.
-    System.loadLibrary("school_app_lib")
+    System.loadLibrary("homeroom_app_lib")
     if (Build.VERSION.SDK_INT >= 26) {
       (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(
         NotificationChannel(CHANNEL, SyncSettings.title(this), NotificationManager.IMPORTANCE_LOW)

@@ -9,6 +9,6 @@ publish = false
 anyhow = "1"
 getrandom = "0.4"
 ring = "0.17"
-schoolsync-core = { path = "../core" }
+homeroom-core = { path = "../core" }
 
 [workspace]

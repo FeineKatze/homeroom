@@ -44,8 +44,6 @@ name stays at the top, above pairing.
 - Adding a theme: a file in `ui/src/styles/themes/`, its import in
   `ui/src/main.ts`, and a line in `ui/src/theme.ts`. A test fails if a color is
   written anywhere else.
-- The legacy UI is the starting point for the look. `legacy-ui/` is frozen; copy
-  from it, do not change it.
 
 ## Language
 
@@ -142,7 +140,7 @@ phone layout" artifact. Everything one tap away, no side or burger menu:
 - Scanning a pairing code (phone only): Devices has a "Scan QR code" button above
   Show code / Enter code. It opens the camera full screen (`components/Scanner.svelte`,
   `platform/scan.ts`, ported from the old UI with the `jsqr` package); a code that
-  starts with `SS1` pairs at once, any other QR code gets a message and scanning
+  starts with `HR1` pairs at once, any other QR code gets a message and scanning
   goes on, a refused or missing camera says so and leaves entering the code. Cancel
   and Android back close it; the camera is also closed when the app goes to the
   background.

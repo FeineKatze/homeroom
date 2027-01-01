@@ -1,7 +1,7 @@
 //! Files in the data directory.
 //!
-//! Several processes may share one data directory (a running `schoolsync run`
-//! plus a `schoolsync add-task`), so every read-modify-write happens under an
+//! Several processes may share one data directory (a running `homeroom-cli run`
+//! plus a `homeroom-cli add-task`), so every read-modify-write happens under an
 //! exclusive file lock and files are replaced atomically.
 
 use std::{

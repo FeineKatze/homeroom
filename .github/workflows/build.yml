@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, v2]
   pull_request:
   workflow_dispatch:
 
@@ -10,8 +10,9 @@ permissions:
   contents: read
 
 jobs:
-  linux:
-    name: Linux (test + bundle)
+  # Tests and packages are two jobs, so that they run side by side.
+  linux-test:
+    name: Linux (test)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -23,7 +24,7 @@ jobs:
       - name: System packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libdbus-1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libdbus-1-dev libappindicator3-dev librsvg2-dev
       - name: Test core and CLI
         # bash: a failing test still fails the step although its output goes through tee.
         shell: bash
@@ -37,20 +38,40 @@ jobs:
             grep -A3 "panicked at" test.log | paste -sd '~' | sed -e 's/~--~/\n/g' -e 's/~/ | /g' \
               | sed 's/^/::error::/' | head -10
           fi
+      # The app's crate only compiles with the built UI there.
+      - name: Build the UI
+        run: |
+          npm ci --prefix ui
+          npm run build --prefix ui
+      - name: Check that the UI's generated types are current
+        run: cargo test --locked -p homeroom-app --features typegen
+      - name: Lint and test the UI
+        run: |
+          npm run lint --prefix ui
+          npm test --prefix ui
+
+  linux:
+    name: Linux (bundle)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libdbus-1-dev libappindicator3-dev librsvg2-dev patchelf
       - name: Build CLI
-        run: cargo build --release --locked -p school-cli
+        run: cargo build --release --locked -p homeroom-cli
       - name: Build app
         working-directory: app
         run: |
           npm ci
           npm ci --prefix ../ui
           npm run tauri build -- --bundles deb,appimage
-      - name: Check that the UI's generated types are current
-        run: cargo test --locked -p school-app --features typegen
-      - name: Lint and test the UI
-        run: |
-          npm run lint --prefix ui
-          npm test --prefix ui
       - uses: actions/upload-artifact@v7
         with:
           name: linux
@@ -59,6 +80,25 @@ jobs:
             target/release/homeroom-cli
             target/release/bundle/deb/*.deb
             target/release/bundle/appimage/*.AppImage
+
+  linux-arm:
+    name: Linux ARM (CLI)
+    runs-on: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Build CLI
+        run: cargo build --release --locked -p homeroom-cli
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-arm64
+          if-no-files-found: error
+          path: target/release/homeroom-cli
 
   windows:
     name: Windows
@@ -71,7 +111,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build CLI
-        run: cargo build --release --locked -p school-cli
+        run: cargo build --release --locked -p homeroom-cli
       - name: Build app
         working-directory: app
         run: |

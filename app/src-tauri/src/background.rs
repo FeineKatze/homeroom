@@ -27,7 +27,7 @@ pub(crate) fn enabled() -> bool {
 
 /// Called from `SyncService`: 1 while the core runs in this process.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_feinekatze_schoolapp_SyncService_coreRunning(
+pub extern "system" fn Java_io_github_feinekatze_homeroom_SyncService_coreRunning(
     _env: *mut c_void,
     _this: *mut c_void,
 ) -> i64 {
@@ -38,7 +38,7 @@ pub extern "system" fn Java_io_github_feinekatze_schoolapp_SyncService_coreRunni
 /// start the core for the data in `data_dir`. `false` if it cannot be.
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_feinekatze_schoolapp_SyncService_startCore<'a>(
+pub extern "system" fn Java_io_github_feinekatze_homeroom_SyncService_startCore<'a>(
     mut env: jni::JNIEnv<'a>,
     _this: jni::objects::JObject<'a>,
     context: jni::objects::JObject<'a>,
@@ -73,7 +73,7 @@ fn start_without_window(
     unsafe {
         ndk_context::initialize_android_context(vm.cast(), context.as_obj().as_raw().cast());
     }
-    let store = schoolsync_core::secrets::os_store();
+    let store = homeroom_core::secrets::os_store();
     // SAFETY: set just above.
     unsafe { ndk_context::release_android_context() };
     ENABLED.store(true, Ordering::Relaxed);
@@ -96,7 +96,7 @@ pub fn init() -> TauriPlugin<Wry> {
             {
                 use tauri::Manager;
                 let handle =
-                    _api.register_android_plugin("io.github.feinekatze.schoolapp", "SyncPlugin")?;
+                    _api.register_android_plugin("io.github.feinekatze.homeroom", "SyncPlugin")?;
                 _app.manage(SyncHandle(handle));
             }
             Ok(())

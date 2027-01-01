@@ -35,8 +35,8 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exi
 /** A WebKitWebDriver whose app keeps everything in `home`, on a hidden screen
     of its own: a window behind another one stops drawing, and cannot be closed. */
 async function start(home, port, appPort, log) {
-  const folders = { XDG_DATA_HOME: "share", XDG_CONFIG_HOME: "config", XDG_CACHE_HOME: "cache", SCHOOLAPP_DATA_DIR: "data" };
-  const env = { ...process.env, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true", SCHOOLAPP_PORT: String(appPort) };
+  const folders = { XDG_DATA_HOME: "share", XDG_CONFIG_HOME: "config", XDG_CACHE_HOME: "cache", HOMEROOM_DATA_DIR: "data" };
+  const env = { ...process.env, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true", HOMEROOM_PORT: String(appPort) };
   for (const [name, folder] of Object.entries(folders)) {
     env[name] = `${home}/${folder}`;
     mkdirSync(env[name], { recursive: true });

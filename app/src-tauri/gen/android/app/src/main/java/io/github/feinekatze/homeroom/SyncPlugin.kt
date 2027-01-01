@@ -1,4 +1,4 @@
-package io.github.feinekatze.schoolapp
+package io.github.feinekatze.homeroom
 
 import android.app.Activity
 import android.content.Intent

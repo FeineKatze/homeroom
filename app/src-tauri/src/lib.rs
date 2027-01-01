@@ -1,4 +1,4 @@
-//! Tauri shell around `schoolsync-core`: commands in, events out. No logic of
+//! Tauri shell around `homeroom-core`: commands in, events out. No logic of
 //! its own.
 
 use std::{
@@ -13,7 +13,7 @@ mod reminders;
 #[cfg(desktop)]
 mod tray;
 
-use schoolsync_core::{
+use homeroom_core::{
     AppError, CalendarPreview, Change, ColorPreset, DiscoveryMode, ErrorCode, ImportGroup,
     ImportOptions, Imported, Item, ItemPage, NewEvent, NewTask, Node, Note, NoteInfo, PageRequest,
     PeerStatus, RevokedDevice, SavedNote, StoredItem, TaskStatus, Trashed, When,
@@ -1039,7 +1039,7 @@ async fn retry_startup(
 /// The core of this process, started if it does not run yet.
 async fn start_core(app: &AppHandle) -> Result<Arc<Running>, AppError> {
     // The environment variable allows a second instance on one machine.
-    let data_dir = match std::env::var_os("SCHOOLAPP_DATA_DIR") {
+    let data_dir = match std::env::var_os("HOMEROOM_DATA_DIR") {
         Some(dir) => PathBuf::from(dir),
         None => app
             .path()
@@ -1099,7 +1099,7 @@ pub fn run() {
     let _ = tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "warn,schoolsync_core=info".into()),
+                .unwrap_or_else(|_| "warn,homeroom_core=info".into()),
         )
         .try_init();
 
@@ -1108,7 +1108,7 @@ pub fn run() {
     let builder = {
         // Starting it again shows the running one. Not with a data folder of its
         // own, which is how a second copy is run on purpose.
-        let builder = if std::env::var_os("SCHOOLAPP_DATA_DIR").is_none() {
+        let builder = if std::env::var_os("HOMEROOM_DATA_DIR").is_none() {
             builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
                 tray::show(app)
             }))

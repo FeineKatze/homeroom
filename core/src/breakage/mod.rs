@@ -5,7 +5,7 @@
 //! is described in `docs/testing/findings.md`. Run those with
 //!
 //! ```sh
-//! cargo test -p schoolsync-core breakage -- --ignored
+//! cargo test -p homeroom-core breakage -- --ignored
 //! ```
 
 use automerge::sync;

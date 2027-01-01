@@ -41,6 +41,11 @@ known Android crash; debug builds keep them).
 
 ## 2. The real name (on a branch `v2`)
 
+Done 2027-01-01. Rust tests and clippy, bindings, UI lint, tests and build pass, and no old
+name is left outside records of past work. Not yet built for the platforms or run:
+`scripts/build-all.sh`, `scripts/ui-test.sh`, `scripts/phone-test.sh` (the last after the
+old app is uninstalled and the new one paired).
+
 First commit: add `v2` to the branches in `.github/workflows/build.yml`.
 
 | Where | Old | New |
@@ -56,7 +61,8 @@ First commit: add `v2` to the branches in `.github/workflows/build.yml`.
 | Scripts, CI, `cloud-lab`, living docs, README | old names | new names |
 | Version | 0.1.0 | 0.2.0 |
 
-`scripts/rename.sh` changes only the visible name; say so in it, or delete it.
+`scripts/rename.sh` changed only the visible name and was deleted. Pairing codes start with
+`HR1` instead of `SS1`.
 
 Nothing stays compatible: uninstall the old app on the phone, pair again, enter WebUntis
 again. The old data folder on the PC can be deleted.

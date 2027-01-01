@@ -1,5 +1,5 @@
 [package]
-name = "school-cli"
+name = "homeroom-cli"
 version.workspace = true
 edition.workspace = true
 
@@ -8,9 +8,13 @@ name = "homeroom-cli"
 path = "src/main.rs"
 
 [dependencies]
-schoolsync-core.workspace = true
+homeroom-core.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
 tracing-subscriber.workspace = true
 clap = { version = "4", features = ["derive"] }
 directories = "6"
+# Editing and history in the shell of `run`.
+rustyline = { version = "19", default-features = false }
+# The one the app draws its pairing code with.
+qrcode = { version = "0.15", default-features = false }

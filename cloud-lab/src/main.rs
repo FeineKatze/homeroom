@@ -5,7 +5,7 @@ use std::{fs, path::Path};
 
 use anyhow::{Context, Result, bail};
 use cloud_lab::{Folder, KEY_LEN, new_name, random};
-use schoolsync_core::{NewTask, doc::TaskDoc};
+use homeroom_core::{NewTask, doc::TaskDoc};
 
 const USAGE: &str = "usage:
   cloud-lab key <keyfile>

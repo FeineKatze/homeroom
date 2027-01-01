@@ -74,7 +74,7 @@ test("lists come in pages over a range", async () => {
 });
 
 test("a pairing attempt can be cancelled", async () => {
-  const attempt = commands.pair("SS1SLOWSLOW");
+  const attempt = commands.pair("HR1SLOWSLOW");
   const refused = expect(attempt).rejects.toMatchObject({
     code: "pairing_cancelled",
   });

@@ -25,10 +25,10 @@ val keyProperties = Properties().apply {
 
 android {
     compileSdk = 37
-    namespace = "io.github.feinekatze.schoolapp"
+    namespace = "io.github.feinekatze.homeroom"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "io.github.feinekatze.schoolapp"
+        applicationId = "io.github.feinekatze.homeroom"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

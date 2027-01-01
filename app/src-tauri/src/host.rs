@@ -11,7 +11,7 @@ use std::{
     },
 };
 
-use schoolsync_core::{
+use homeroom_core::{
     AppError, Device, ErrorCode, Event, Node, NodeOptions, secrets, secrets::SecretStore,
 };
 use serde::Serialize;
@@ -123,7 +123,7 @@ impl Host {
         let opened = async_runtime::spawn_blocking(move || -> anyhow::Result<Arc<Device>> {
             let device = Arc::new(Device::open_with(&data_dir, &default_name(), secrets())?);
             // The environment variable allows a second instance on one machine.
-            if let Some(port) = std::env::var("SCHOOLAPP_PORT")
+            if let Some(port) = std::env::var("HOMEROOM_PORT")
                 .ok()
                 .and_then(|p| p.parse().ok())
             {

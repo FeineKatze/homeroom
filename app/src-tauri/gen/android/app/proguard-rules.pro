@@ -22,4 +22,4 @@
 
 # Rust calls into these by name (reminders, background sync, the plugin), so a
 # release build must neither remove nor rename them.
--keep class io.github.feinekatze.schoolapp.** { *; }
+-keep class io.github.feinekatze.homeroom.** { *; }

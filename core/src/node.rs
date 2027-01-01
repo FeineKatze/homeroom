@@ -42,7 +42,7 @@ use crate::{
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use crate::discovery::TailscaleLocator;
 
-const SERVER_NAME: &str = "schoolsync.local";
+const SERVER_NAME: &str = "homeroom.local";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// How often a session checks whether our name or addresses changed.
 const INFO_CHECK_INTERVAL: Duration = Duration::from_secs(5);

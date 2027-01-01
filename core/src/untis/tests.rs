@@ -548,7 +548,7 @@ fn any_day_gives_its_monday() {
 
 /// Needs the internet: the real HTTPS code against a real WebUntis, without a
 /// login (it only has to answer "not authenticated").
-/// `cargo test -p schoolsync-core real_server -- --ignored`
+/// `cargo test -p homeroom-core real_server -- --ignored`
 #[test]
 #[ignore]
 fn real_server_answers_over_https() {
@@ -860,7 +860,7 @@ async fn a_login_goes_to_a_connected_device_only_when_its_user_takes_it() {
     let old = crate::tls::client_config(
         &pc.identity,
         phone.identity.fingerprint,
-        b"schoolsync-unknown/1",
+        b"homeroom-unknown/1",
     )
     .unwrap();
     let mut client = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -869,7 +869,7 @@ async fn a_login_goes_to_a_connected_device_only_when_its_user_takes_it() {
         .parse()
         .unwrap();
     let error = client
-        .connect(to, "schoolsync.local")
+        .connect(to, "homeroom.local")
         .unwrap()
         .await
         .unwrap_err();

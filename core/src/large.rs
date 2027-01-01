@@ -1,7 +1,7 @@
 //! How the document holds up after years of use. Slow, so not run by default:
 //!
 //! ```sh
-//! cargo test --release -p schoolsync-core large -- --ignored --nocapture
+//! cargo test --release -p homeroom-core large -- --ignored --nocapture
 //! ```
 
 use std::time::{Duration, Instant};
