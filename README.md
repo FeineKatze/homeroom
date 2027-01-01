@@ -70,7 +70,7 @@ without a network.
 | Command | |
 |---|---|
 | `init [--name N]` | Create the identity (also happens implicitly). |
-| `pair-code` | Show a one-time code and wait. Also works while `run` is active. |
+| `pair-code` | Show a one-time code (also as a QR code) and wait. Also works while `run` is active. |
 | `pair <code>` | Join using another device's code. |
 | `import <file.ics>` | Add a calendar file's events and to-dos (`--dry-run` to look first). |
 | `peers` | Paired devices, their addresses and last sync. |
@@ -81,7 +81,7 @@ without a network.
 | `add-address <peer> <host[:port]>`, `remove-peer <peer>` | An ID prefix is enough. |
 | `probe-tailscale <peer>` | Try reaching a running peer using only `tailscale status`, ignoring stored addresses. |
 | `revoke <peer>` | Shut a lost device out of every paired device, permanently. |
-| `run` | Sync until Ctrl-C, logging events. `RUST_LOG=homeroom_core=debug` for more. |
+| `run` | Sync until Ctrl-C, logging events. In a terminal it also takes the other commands. `RUST_LOG=homeroom_core=debug` for more. |
 
 Flags: `--data-dir`, `--port` and `--discovery {lan,auto,known}` (both saved in
 the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.

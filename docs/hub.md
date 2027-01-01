@@ -46,12 +46,16 @@ For each PC and phone, on the hub:
 HOMEROOM_KEYSTORE=file ~/.local/bin/homeroom-cli pair-code
 ```
 
-Enter the code in the app under *Devices* within 5 minutes. A message that the port is in
-use is expected: the running service accepts the pairing. Check with:
+Scan the QR code with the phone, or enter the text code in the app under *Devices*, within
+5 minutes. The running service accepts the pairing, and the command says when it is done.
+Make the terminal window tall enough for the whole QR code. Check with:
 
 ```sh
 HOMEROOM_KEYSTORE=file ~/.local/bin/homeroom-cli peers
 ```
+
+Without the service, `homeroom-cli run` in a terminal takes commands while it syncs: type
+`pair-code`, `peers` or `help`, and `exit` to stop.
 
 ## Network
 

@@ -1,6 +1,11 @@
 //! Headless front end for `homeroom-core`.
 
-use std::{io::IsTerminal, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    io::{IsTerminal, Write},
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
@@ -329,6 +334,20 @@ async fn main() -> Result<()> {
         eprintln!("warning: {warning}");
     }
     match args.command {
+        Command::Run => run(device, &data_dir, options).await,
+        command => execute(command, &device, &data_dir, &options, None).await,
+    }
+}
+
+/// Do one command. `node` is the running one, inside the shell of `run`.
+async fn execute(
+    command: Command,
+    device: &Arc<Device>,
+    data_dir: &Path,
+    options: &NodeOptions,
+    node: Option<&Node>,
+) -> Result<()> {
+    match command {
         Command::Init { name } => {
             if let Some(name) = name {
                 device.set_name(&name)?;
@@ -341,20 +360,23 @@ async fn main() -> Result<()> {
             println!("Private key: {}", device.key_location());
             println!("Data key:    {}", device.data_key_location());
         }
-        Command::PairCode => pair_code(device, options).await?,
-        Command::Pair { code } => {
-            let node = Node::start(
-                device,
-                NodeOptions {
-                    client_only: true,
-                    ..options
-                },
-            )
-            .await?;
-            let peer = node.pair(&code).await?;
-            println!("Paired with {} ({})", peer.name, peer.id);
-            node.shutdown().await;
-        }
+        Command::PairCode => match node {
+            // The running node announces in the log who paired.
+            Some(node) => print_code(&node.pairing_code()?)?,
+            None => pair_code(device.clone(), options.clone()).await?,
+        },
+        Command::Pair { code } => match node {
+            Some(node) => {
+                let peer = node.pair(&code).await?;
+                println!("Paired with {} ({})", peer.name, peer.id);
+            }
+            None => {
+                let node = client(device, options).await?;
+                let peer = node.pair(&code).await?;
+                println!("Paired with {} ({})", peer.name, peer.id);
+                node.shutdown().await;
+            }
+        },
         Command::Peers => {
             let peers = device.peers();
             if peers.is_empty() {
@@ -553,7 +575,7 @@ async fn main() -> Result<()> {
             description,
             preset,
         } => {
-            let id = resolve(&id, record_ids(&device))?;
+            let id = resolve(&id, record_ids(device))?;
             let change = Change {
                 color: color.as_deref(),
                 preset: preset.as_deref(),
@@ -582,7 +604,7 @@ async fn main() -> Result<()> {
             description,
             preset,
         } => {
-            let id = resolve(&id, record_ids(&device))?;
+            let id = resolve(&id, record_ids(device))?;
             let change = Change {
                 color: color.as_deref(),
                 preset: preset.as_deref(),
@@ -656,51 +678,182 @@ async fn main() -> Result<()> {
         }
         Command::ProbeTailscale { peer } => {
             let peer = resolve(&peer, device.peers().into_iter().map(|p| p.id))?;
-            let node = Node::start(
-                device,
-                NodeOptions {
-                    client_only: true,
-                    ..options
-                },
-            )
-            .await?;
-            let found = node.probe_tailscale(&peer).await;
-            node.shutdown().await;
+            let found = match node {
+                Some(node) => node.probe_tailscale(&peer).await,
+                None => {
+                    let node = client(device, options).await?;
+                    let found = node.probe_tailscale(&peer).await;
+                    node.shutdown().await;
+                    found
+                }
+            };
             println!("Reached through tailscale status alone at {}", found?);
         }
-        Command::Run => {
-            eprintln!("device {} ({})", device.settings().name, device.id());
-            eprintln!("private key: {}", device.key_location());
-            eprintln!("data key: {}", device.data_key_location());
-            let node = Node::start(device, options).await?;
-            interrupted().await?;
-            node.shutdown().await;
-        }
+        Command::Run => bail!("already running"),
     }
     Ok(())
+}
+
+async fn run(device: Arc<Device>, data_dir: &Path, options: NodeOptions) -> Result<()> {
+    eprintln!("device {} ({})", device.settings().name, device.id());
+    eprintln!("private key: {}", device.key_location());
+    eprintln!("data key: {}", device.data_key_location());
+    let node = Node::start(device.clone(), options.clone()).await?;
+    // Not for a service, nor in the background, where reading the terminal
+    // would stop the program.
+    if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() && in_foreground() {
+        tokio::select! {
+            r = shell(&device, data_dir, &options, &node) => r?,
+            r = interrupted() => r?,
+        }
+    } else {
+        interrupted().await?;
+    }
+    node.shutdown().await;
+    Ok(())
+}
+
+/// A line typed into the shell.
+#[derive(Parser)]
+#[command(name = "homeroom", no_binary_name = true)]
+struct Line {
+    #[command(subcommand)]
+    command: Command,
+}
+
+/// Take commands until `exit` or the end of the input.
+async fn shell(
+    device: &Arc<Device>,
+    data_dir: &Path,
+    options: &NodeOptions,
+    node: &Node,
+) -> Result<()> {
+    let (typed, mut lines) = tokio::sync::mpsc::unbounded_channel();
+    // A thread of its own: a blocked read must not keep the program from ending.
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines().map_while(Result::ok) {
+            if typed.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    eprintln!("Type a command, `help` for the list or `exit` to stop.");
+    loop {
+        print!("homeroom> ");
+        std::io::stdout().flush()?;
+        let Some(line) = lines.recv().await else {
+            println!();
+            return Ok(());
+        };
+        let words = match split(&line) {
+            Ok(words) => words,
+            Err(e) => {
+                eprintln!("{e}");
+                continue;
+            }
+        };
+        match words.first().map(String::as_str) {
+            None => {}
+            Some("exit" | "quit") => return Ok(()),
+            Some(_) => match Line::try_parse_from(words) {
+                Ok(line) => {
+                    let done = execute(line.command, device, data_dir, options, Some(node));
+                    if let Err(e) = done.await {
+                        eprintln!("error: {e:#}");
+                    }
+                }
+                Err(e) => e.print()?,
+            },
+        }
+    }
+}
+
+/// Words, where quotes at the start of a word (or after `=`) keep spaces.
+fn split(line: &str) -> Result<Vec<String>> {
+    let mut words = Vec::new();
+    let mut word: Option<String> = None;
+    let mut quote = None;
+    for c in line.chars() {
+        let opens = matches!(c, '"' | '\'') && word.as_deref().is_none_or(|w| w.ends_with('='));
+        match quote {
+            Some(q) if c == q => quote = None,
+            None if opens => {
+                quote = Some(c);
+                word.get_or_insert_default();
+            }
+            None if c.is_whitespace() => words.extend(word.take()),
+            _ => word.get_or_insert_default().push(c),
+        }
+    }
+    if quote.is_some() {
+        bail!("a quote is not closed");
+    }
+    words.extend(word);
+    Ok(words)
+}
+
+/// Whether this process owns the terminal. Only Linux says so in a file;
+/// elsewhere it is taken to.
+fn in_foreground() -> bool {
+    let Ok(stat) = std::fs::read_to_string("/proc/self/stat") else {
+        return true;
+    };
+    // After the program's name: state, parent, group, session, terminal, owner.
+    let after = stat.rsplit(')').next().unwrap_or_default();
+    let fields: Vec<&str> = after.split_whitespace().collect();
+    fields.get(2) == fields.get(5)
+}
+
+/// The pairing code, with a QR code of it for the phone on a terminal.
+fn print_code(code: &str) -> Result<()> {
+    if std::io::stdout().is_terminal() {
+        let qr = qrcode::QrCode::new(code)
+            .map_err(|e| anyhow::anyhow!("cannot draw the QR code: {e}"))?
+            .render::<qrcode::render::unicode::Dense1x2>()
+            .build();
+        // Black on white whatever the terminal's colors are.
+        for line in qr.lines() {
+            println!("\x1b[30;107m{line}\x1b[0m");
+        }
+    }
+    println!("{code}");
+    eprintln!(
+        "Scan it, or on the other device: homeroom-cli pair <code>   (valid for 5 minutes, once)"
+    );
+    Ok(())
+}
+
+/// A node that only dials out, for a single command.
+async fn client(device: &Arc<Device>, options: &NodeOptions) -> Result<Node> {
+    let options = NodeOptions {
+        client_only: true,
+        ..options.clone()
+    };
+    Node::start(device.clone(), options).await
 }
 
 async fn pair_code(device: Arc<Device>, options: NodeOptions) -> Result<()> {
     let mut events = device.subscribe();
     let (node, serving) = match Node::start(device.clone(), options.clone()).await {
         Ok(node) => (node, true),
+        // Most likely `run` owns the port. It reads the pairing window from the
+        // data directory, so we only need to create the code.
         Err(e) => {
-            // Most likely `run` owns the port. It reads the pairing window from
-            // the data directory, so we only need to create the code.
-            eprintln!("{e:#}");
-            eprintln!("Assuming `homeroom-cli run` is active; it will accept the pairing.");
-            let options = NodeOptions {
-                client_only: true,
-                ..options
-            };
-            (Node::start(device.clone(), options).await?, false)
+            let busy = e.chain().any(|c| {
+                c.downcast_ref::<std::io::Error>()
+                    .is_some_and(|io| io.kind() == std::io::ErrorKind::AddrInUse)
+            });
+            if !busy {
+                return Err(e);
+            }
+            (client(&device, &options).await?, false)
         }
     };
-    println!("{}", node.pairing_code()?);
-    eprintln!("On the other device: homeroom-cli pair <code>   (valid for 5 minutes, once)");
+    let known: Vec<String> = device.peers().into_iter().map(|p| p.id).collect();
+    print_code(&node.pairing_code()?)?;
 
-    if serving {
-        let wait = async {
+    let wait = async {
+        if serving {
             loop {
                 match events.recv().await {
                     Ok(Event::Paired { name, peer_id }) => {
@@ -713,17 +866,41 @@ async fn pair_code(device: Arc<Device>, options: NodeOptions) -> Result<()> {
                     Err(e) => return Err(anyhow::Error::from(e)),
                 }
             }
-        };
-        tokio::select! {
-            r = wait => r?,
-            r = interrupted() => {
-                device.cancel_pairing()?;
-                r?;
-            }
-            _ = tokio::time::sleep(Duration::from_secs(300)) => bail!("pairing code expired"),
+        } else {
+            wait_for_other_process(&device, &known).await
         }
+    };
+    tokio::select! {
+        r = wait => r?,
+        r = interrupted() => {
+            device.cancel_pairing()?;
+            r?;
+        }
+        _ = tokio::time::sleep(Duration::from_secs(300)) => bail!("pairing code expired"),
     }
     node.shutdown().await;
+    Ok(())
+}
+
+/// Wait until `run`, in another process, has used up the code.
+async fn wait_for_other_process(device: &Device, known: &[String]) -> Result<()> {
+    let started = Instant::now();
+    while device.pairing_window_open() {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    if started.elapsed() >= Duration::from_secs(299) {
+        bail!("pairing code expired");
+    }
+    // The code is used up a moment before the device is stored.
+    for _ in 0..20 {
+        if let Some(p) = device.peers().into_iter().find(|p| !known.contains(&p.id)) {
+            eprintln!("Paired with {} ({})", p.name, p.id);
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    // Paired again with a known device, or given up after wrong guesses.
+    eprintln!("The code is used up. The other device says whether it paired.");
     Ok(())
 }
 
@@ -777,5 +954,18 @@ fn ago(unix_ms: u64) -> String {
         s @ 60..3600 => format!("{}m ago", s / 60),
         s @ 3600..86400 => format!("{}h ago", s / 3600),
         s => format!("{}d ago", s / 86400),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quotes_keep_words_together() {
+        let words = split(r#"add-task "read the book" --name='a b' don't "" "#).unwrap();
+        let expected = ["add-task", "read the book", "--name=a b", "don't", ""];
+        assert_eq!(words, expected);
+        assert!(split("add-task \"open").is_err());
     }
 }
