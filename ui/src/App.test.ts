@@ -1020,6 +1020,10 @@ test("on a phone a tap on an empty day opens Add, unless that is turned off", as
         calendar.getAllByRole("button", { name: /\d entr/ }).length,
       ).toBeGreaterThan(0),
     );
+    // The month before: on the 1st, every day of this one can have an entry.
+    await fireEvent.click(
+      calendar.getByRole("button", { name: "Previous month" }),
+    );
     const empty = () =>
       calendar.getAllByRole("button", { name: /^[\d/.-]+$/ })[0]!;
 
