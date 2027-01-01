@@ -246,10 +246,9 @@ Android specifics, in `app/src-tauri/gen/android/`:
 ### CI
 
 `.github/workflows/build.yml` builds Linux, Windows and Android artifacts.
-`release.yml` runs on `v*` tags and makes a **draft** release with the Linux and Windows
-files. The APK is signed on the owner's computer (`scripts/build-all.sh android`) and added
-to the draft by hand before publishing. The tag must be `v` plus the version in
-`app/src-tauri/tauri.conf.json`.
+`release.yml` runs on `v*` tags and makes a **draft** release with all files; the APK is
+signed after the owner's approval ([docs/android-release.md](docs/android-release.md)). The
+tag must be `v` plus the version in `app/src-tauri/tauri.conf.json`.
 
 ## Network scenarios
 

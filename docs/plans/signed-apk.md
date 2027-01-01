@@ -1,7 +1,8 @@
 # Signed APK from GitHub: research (2027-01-01)
 
-Goal: a release gets `homeroom.apk` without building and uploading it by hand. Nothing here
-is built yet.
+Goal: a release gets `homeroom.apk` without building and uploading it by hand. The first
+way below was built the same day; how to set it up: [android-release.md](../android-release.md).
+Not yet run on GitHub.
 
 ## Recommended: build and sign in two jobs, with approval
 

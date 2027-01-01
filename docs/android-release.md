@@ -21,6 +21,43 @@ Keep a copy of the key and password away from this PC. Without them no update ca
 installed over the app; everyone would have to uninstall it and lose its data.
 Never put either into git.
 
+## Signing on GitHub
+
+On a `v*` tag, `.github/workflows/release.yml` builds the APK without the key, then a
+second job signs it and adds `homeroom.apk` to the draft release. The second job runs
+nothing from the project or its dependencies, and waits for your approval.
+
+### Set up once
+
+1. On GitHub: the repository's *Settings → Environments → New environment*, name it
+   `release`, *Configure environment*.
+2. Tick *Required reviewers*, add yourself, leave *Prevent self-review* unticked, and
+   *Save protection rules*.
+3. Untick *Allow administrators to bypass configured protection rules*.
+4. Under *Deployment branches and tags* choose *Selected branches and tags*, then *Add
+   deployment branch or tag rule*: ref type **Tag**, pattern `v*`.
+5. Add the key and its password, from the PC that has them:
+
+   ```sh
+   base64 -w0 ~/.android/homeroom-release.jks | gh secret set ANDROID_KEY_BASE64 --env release --repo FeineKatze/homeroom
+   gh secret set ANDROID_KEY_PASSWORD --env release --repo FeineKatze/homeroom
+   gh secret list --env release --repo FeineKatze/homeroom
+   ```
+
+   The second command asks for the password. Type it as it is (a `\` once, not doubled
+   as in the properties file). The last one should list both names.
+6. Turn on two-factor sign-in for your GitHub account, if it is not on.
+
+### Each release
+
+1. Raise the version (see below), commit, then tag and push:
+   `git tag v0.2.0 && git push origin v2 v0.2.0`
+2. Under *Actions*, open the *Release* run. When *Sign APK* is waiting, *Review
+   deployments*, tick `release`, *Approve and deploy*.
+3. Under *Releases*, check that the draft has all files, then publish it.
+
+If a run fails, delete the draft release before running the tag again.
+
 ## Changing over
 
 Android does not install over an app signed with another key. Once, on each phone with a
