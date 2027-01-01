@@ -1,4 +1,4 @@
-# A user service that keeps a Homeroom hub running. How to set it up: docs/hub.md
+# A user service that keeps a Homeroom hub running. How to set it up: https://github.com/FeineKatze/homeroom/wiki/Hub
 [Unit]
 Description=Homeroom sync hub
 

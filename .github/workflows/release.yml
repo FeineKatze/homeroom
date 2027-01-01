@@ -54,7 +54,7 @@ jobs:
 
   linux-arm:
     needs: draft
-    # Only the command line, for a Raspberry Pi as a hub (docs/hub.md). The older
+    # Only the command line, for a Raspberry Pi as a hub (wiki page Hub). The older
     # system lets it run on Raspberry Pi OS Bookworm and later.
     runs-on: ubuntu-22.04-arm
     steps:
