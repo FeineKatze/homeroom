@@ -8,7 +8,7 @@ The build folders still hold paths under the old folder name, which can make the
 fail. Delete `target/` and the build folders under `app/src-tauri/gen/android/`; they are
 rebuilt. If "start at login" was on, switch it off and on again in the app.
 
-## 1. Smaller builds (built 2027-01-01, on `main`)
+## 1. Smaller builds (done 2027-01-01, on `main`)
 
 `Cargo.toml` has a release profile: `lto`, `codegen-units = 1`, `strip`, `opt-level = "s"`,
 with the core and the libraries behind its lists (`automerge`, `rrule`, `jiff`, `chrono`)
@@ -34,10 +34,7 @@ Built by the owner with `scripts/build-all.sh`, all three platforms:
 
 The Android library still exports every function Java calls by name.
 
-**Left for the owner**, by hand, as `ui-test.sh` and `phone-test.sh` build debug versions,
-which these settings do not change: `scripts/build-all.sh` (note the APK's size); start
-`out/linux/homeroom`; install `out/android/homeroom.apk` and check that a reminder rings with
-the app closed and that background sync works (Rust is called by name there).
+The owner checked the release build by hand: a reminder rang and sync worked.
 
 Cost: release builds take longer, and crash logs lose function names (this includes the
 known Android crash; debug builds keep them).
@@ -68,9 +65,7 @@ again. The old data folder on the PC can be deleted.
 that finds no old name, `scripts/build-all.sh`, `scripts/ui-test.sh`,
 `scripts/phone-test.sh`.
 
-## To decide
+## Decided (2027-01-01)
 
-1. App ID `io.github.feinekatze.homeroom`, and is "Homeroom" the final name?
-2. Remove `legacy-ui/` and `docs/prototype/` from `v2`? They stay on `main`. Otherwise they
-   keep the old names (`legacy-ui/` is frozen).
-3. Records of past work (`docs/testing/`, old plans): leave them as written (suggested).
+The app ID and the name as above; `legacy-ui/` and `docs/prototype/` are removed from `v2`;
+records of past work stay as written.
