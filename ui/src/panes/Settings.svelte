@@ -24,14 +24,18 @@
 
   /** Known once reminders were switched on or a test was asked for. */
   let notifications = $state<NotifyState>();
+  /** A problem is said next to what was used last: the switch or the test. */
+  let tested = $state(false);
 
   async function switchReminders() {
+    tested = false;
     storeReminders(app.reminders);
     sendReminderOptions(app.reminders);
     notifications = app.reminders ? await allowNotifications() : undefined;
   }
 
   async function testNotification() {
+    tested = true;
     notifications = await allowNotifications();
     if (notifications === "granted") await notify(i18n.t.reminders.testTitle, i18n.t.reminders.testBody);
   }
@@ -124,7 +128,19 @@
       {/each}
     </select>
   </label>
+  {#if app.reminders}
+    <button class="test" onclick={testNotification}>{i18n.t.reminders.test}</button>
+    {#if tested}{@render notifyProblem()}{/if}
+  {/if}
   <DebugLog />
+{/snippet}
+
+{#snippet notifyProblem()}
+  {#if notifications === "denied"}
+    <p class="problem" role="alert">{i18n.t.reminders.denied}</p>
+  {:else if notifications === "unavailable"}
+    <p class="muted" role="status">{i18n.t.reminders.unavailable}</p>
+  {/if}
 {/snippet}
 
 <div class="settings" class:phone={layout.phone}>
@@ -220,14 +236,7 @@
     {i18n.t.reminders.setting}
   </label>
   <p class="muted lines">{i18n.t.reminders.explained}</p>
-  {#if app.reminders}
-    <button class="test" onclick={testNotification}>{i18n.t.reminders.test}</button>
-    {#if notifications === "denied"}
-      <p class="problem" role="alert">{i18n.t.reminders.denied}</p>
-    {:else if notifications === "unavailable"}
-      <p class="muted" role="status">{i18n.t.reminders.unavailable}</p>
-    {/if}
-  {/if}
+  {#if app.reminders && !tested}{@render notifyProblem()}{/if}
 
   <label>
     <input

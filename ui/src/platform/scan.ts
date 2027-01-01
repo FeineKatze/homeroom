@@ -6,6 +6,8 @@ import jsQR from "jsqr";
 /** Decoding cost grows with pixels; this is plenty for a code on a screen. */
 const MAX_SIDE = 1024;
 const EVERY_MS = 150;
+/** How long the app may take to show again after a permission prompt. */
+const SETTLE_MS = 1000;
 
 export type ScanProblem = "denied" | "failed" | "foreign";
 
@@ -41,10 +43,15 @@ export function startScan(video: HTMLVideoElement, on: ScanEvents): () => void {
   }
 
   // Never keep the camera open in the background.
-  function away() {
-    if (document.visibilityState !== "hidden") return;
+  function leave() {
     stop();
     on.hidden();
+  }
+
+  function away() {
+    // While the camera is still opening, Android's permission prompt hides the
+    // app too; `open` looks again once it has the camera.
+    if (document.visibilityState === "hidden" && stream) leave();
   }
 
   function frame() {
@@ -81,6 +88,13 @@ export function startScan(video: HTMLVideoElement, on: ScanEvents): () => void {
         return;
       }
       stream = opened;
+      if (document.visibilityState === "hidden") {
+        // The prompt may not be gone yet. If the app is still hidden after a
+        // moment, the user has left.
+        await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+        if (stopped) return;
+        if (document.visibilityState === "hidden") return leave();
+      }
       video.srcObject = opened;
       await video.play();
       if (stopped) return;
