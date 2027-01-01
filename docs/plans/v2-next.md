@@ -20,6 +20,8 @@ agreed before they are added.
 
 ## 3. Modules (built in, off until enabled)
 
+Design: [modules.md](modules.md), not yet approved.
+
 Option A of the research: nothing is downloaded, the app stays one program.
 
 - A small interface for a module: its commands, settings, stored data, pane and on/off
