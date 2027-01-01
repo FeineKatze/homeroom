@@ -65,7 +65,8 @@ switch turns the check off.
 - The desktop updater needs a second signing key of its own. The release must carry the
   signatures and a `latest.json`. The key gets the same care as the APK's: sign in a job
   that runs no project code, behind the `release` environment.
-- Only published releases count, not drafts.
+- Only published releases count, not drafts. 0.2.0 was published as a pre-release, so the
+  check must say whether it counts those.
 - The check tells GitHub your IP address. Decided: asked at first start.
 
 ## 6. AUR
@@ -86,6 +87,5 @@ switch turns the check off.
 
 ## Around the GitHub side
 
-- The wiki pages and the hub guide point at the `v2` branch. When `v2` becomes `main`,
-  change `blob/v2` and `clone -b v2` in them.
-- `main` stays version 1 until then; afterwards it is kept as a branch `v1`.
+Done 2027-01-01, after releasing 0.2.0: `v2` is merged into `main`, and version 1 of the
+code is on the branch `v1`.
