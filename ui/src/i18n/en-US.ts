@@ -236,7 +236,7 @@ export const enUS = {
     qr: "Pairing code as QR code",
     code: "Pairing code",
     copy: "Copy",
-    paste: "Paste the code (SS1…)",
+    paste: "Paste the code (HR1…)",
     pair: "Pair",
     pairing: "Pairing…",
     paired: "Paired.",

@@ -33,7 +33,7 @@ if [ -z "${SKIP_BUILD:-}" ]; then
     }
 fi
 
-cargo build -q -p school-cli || exit
+cargo build -q -p homeroom-cli || exit
 
 out=out/phone-test
 rm -rf "$out"

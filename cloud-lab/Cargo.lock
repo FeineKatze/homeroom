@@ -287,8 +287,8 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "getrandom 0.4.4",
+ "homeroom-core",
  "ring",
- "schoolsync-core",
 ]
 
 [[package]]
@@ -621,6 +621,38 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
  "digest 0.11.3",
+]
+
+[[package]]
+name = "homeroom-core"
+version = "0.2.0"
+dependencies = [
+ "android-native-keyring-store",
+ "anyhow",
+ "automerge",
+ "data-encoding",
+ "dbus-secret-service-keyring-store",
+ "getrandom 0.4.4",
+ "hmac 0.13.0",
+ "icalendar",
+ "if-addrs 0.16.0",
+ "jiff",
+ "keyring-core",
+ "mdns-sd",
+ "quinn",
+ "rcgen",
+ "ring",
+ "rrule",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "socket2",
+ "tokio",
+ "tracing",
+ "ureq",
+ "windows-native-keyring-store",
+ "x509-parser",
 ]
 
 [[package]]
@@ -1377,38 +1409,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
-]
-
-[[package]]
-name = "schoolsync-core"
-version = "0.1.0"
-dependencies = [
- "android-native-keyring-store",
- "anyhow",
- "automerge",
- "data-encoding",
- "dbus-secret-service-keyring-store",
- "getrandom 0.4.4",
- "hmac 0.13.0",
- "icalendar",
- "if-addrs 0.16.0",
- "jiff",
- "keyring-core",
- "mdns-sd",
- "quinn",
- "rcgen",
- "ring",
- "rrule",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "socket2",
- "tokio",
- "tracing",
- "ureq",
- "windows-native-keyring-store",
- "x509-parser",
 ]
 
 [[package]]

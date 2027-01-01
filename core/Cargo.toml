@@ -1,5 +1,5 @@
 [package]
-name = "schoolsync-core"
+name = "homeroom-core"
 version.workspace = true
 edition.workspace = true
 

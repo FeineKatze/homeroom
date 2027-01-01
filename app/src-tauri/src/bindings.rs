@@ -2,11 +2,11 @@
 //! committed file is current:
 //!
 //! ```sh
-//! cargo test -p school-app --features typegen bindings
-//! UPDATE_BINDINGS=1 cargo test -p school-app --features typegen bindings
+//! cargo test -p homeroom-app --features typegen bindings
+//! UPDATE_BINDINGS=1 cargo test -p homeroom-app --features typegen bindings
 //! ```
 
-use schoolsync_core::{AppError, Event};
+use homeroom_core::{AppError, Event};
 use specta_typescript::Typescript;
 use tauri_specta::{Builder, collect_commands};
 
@@ -48,6 +48,6 @@ fn bindings_are_up_to_date() {
     assert!(
         fresh == committed.replace("\r\n", "\n"),
         "ui/src/api/bindings.ts is out of date. Run:\n  \
-         UPDATE_BINDINGS=1 cargo test -p school-app --features typegen bindings"
+         UPDATE_BINDINGS=1 cargo test -p homeroom-app --features typegen bindings"
     );
 }

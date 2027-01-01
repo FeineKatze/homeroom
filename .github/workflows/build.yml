@@ -38,7 +38,7 @@ jobs:
               | sed 's/^/::error::/' | head -10
           fi
       - name: Build CLI
-        run: cargo build --release --locked -p school-cli
+        run: cargo build --release --locked -p homeroom-cli
       - name: Build app
         working-directory: app
         run: |
@@ -46,7 +46,7 @@ jobs:
           npm ci --prefix ../ui
           npm run tauri build -- --bundles deb,appimage
       - name: Check that the UI's generated types are current
-        run: cargo test --locked -p school-app --features typegen
+        run: cargo test --locked -p homeroom-app --features typegen
       - name: Lint and test the UI
         run: |
           npm run lint --prefix ui
@@ -71,7 +71,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build CLI
-        run: cargo build --release --locked -p school-cli
+        run: cargo build --release --locked -p homeroom-cli
       - name: Build app
         working-directory: app
         run: |

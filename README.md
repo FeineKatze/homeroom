@@ -44,14 +44,14 @@ devices: [docs/testing-homeroom.md](docs/testing-homeroom.md). Design:
 
 ```sh
 cargo build
-alias a='target/debug/homeroom-cli --data-dir /tmp/ss-a --loopback'
-alias b='target/debug/homeroom-cli --data-dir /tmp/ss-b --loopback'
+alias a='target/debug/homeroom-cli --data-dir /tmp/hr-a --loopback'
+alias b='target/debug/homeroom-cli --data-dir /tmp/hr-b --loopback'
 
 a --port 47601 init --name alpha
 b --port 47602 init --name beta
 
 a pair-code                 # terminal 1: prints a code and waits
-b pair SS1...               # terminal 2
+b pair HR1...               # terminal 2
 
 a run                       # terminal 1
 b run                       # terminal 2
@@ -78,7 +78,7 @@ without a network.
 | `add-address <peer> <host[:port]>`, `remove-peer <peer>` | An ID prefix is enough. |
 | `probe-tailscale <peer>` | Try reaching a running peer using only `tailscale status`, ignoring stored addresses. |
 | `revoke <peer>` | Shut a lost device out of every paired device, permanently. |
-| `run` | Sync until Ctrl-C, logging events. `RUST_LOG=schoolsync_core=debug` for more. |
+| `run` | Sync until Ctrl-C, logging events. `RUST_LOG=homeroom_core=debug` for more. |
 
 Flags: `--data-dir`, `--port` and `--discovery {lan,auto,known}` (both saved in
 the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
@@ -91,7 +91,7 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
   Manager on Windows, Keystore on Android), moving an existing key file there.
   Without a keystore it stays in `key.der`; `init` and the debug log say which.
   Once it has moved, the keystore must be unlocked for the device to start.
-  `SCHOOLSYNC_KEYSTORE=file` keeps a key file from being moved.
+  `HOMEROOM_KEYSTORE=file` keeps a key file from being moved.
 - **Pairing.** The code holds the device's addresses, its certificate
   fingerprint and a random secret. The joiner pins that fingerprint, and both
   sides prove they know the secret with an HMAC over both fingerprints and fresh
@@ -108,7 +108,7 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
   during the handshake. (While a pairing code is active, unknown certificates
   may connect, but only to the pairing protocol.)
 - **Discovery.** Implementations of the `PeerLocator` trait:
-  - mDNS, service `_schoolsync._udp`.
+  - mDNS, service `_homeroom._udp`.
   - Known addresses: tailnet addresses (100.64.0.0/10, fd7a:115c:a1e0::/48)
     the peer reported on an earlier connection, plus ones you typed in. This is
     plain IP dialing and does not need Tailscale.
@@ -175,7 +175,7 @@ npm run tauri build -- --no-bundle   # target/release/homeroom
 that a change shows on the computer and the phone at once.
 
 A second app instance on the same machine:
-`SCHOOLAPP_DATA_DIR=/tmp/ss-app2 SCHOOLAPP_PORT=47700 target/release/homeroom`
+`HOMEROOM_DATA_DIR=/tmp/hr-app2 HOMEROOM_PORT=47700 target/release/homeroom`
 
 If you run a firewall, allow UDP 47600 (sync) and UDP 5353 (mDNS), e.g.
 `sudo ufw allow 47600/udp && sudo ufw allow 5353/udp`.
@@ -191,7 +191,7 @@ rustup default stable
 rustup target add x86_64-pc-windows-gnu
 export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
 
-cargo build --release --target x86_64-pc-windows-gnu -p school-cli
+cargo build --release --target x86_64-pc-windows-gnu -p homeroom-cli
 
 cd app && npm install && npm install --prefix ../ui
 npm run tauri build -- --target x86_64-pc-windows-gnu --no-bundle
@@ -328,7 +328,7 @@ limit for a message is 16 MiB. Real titles compress less well than these, and
 edits from several devices add history. To repeat the measurement:
 
 ```sh
-cargo test --release -p schoolsync-core large -- --ignored --nocapture
+cargo test --release -p homeroom-core large -- --ignored --nocapture
 ```
 
 ## Licence

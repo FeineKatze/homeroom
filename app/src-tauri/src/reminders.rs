@@ -13,7 +13,7 @@ use std::{
 };
 
 use anyhow::Result;
-use schoolsync_core::{
+use homeroom_core::{
     Device, Event,
     reminders::{Alarm, AlarmSink, Planner},
 };
@@ -43,7 +43,7 @@ fn push(op: serde_json::Value) {
 /// Called from Kotlin: everything queued since the last call, as JSON.
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_feinekatze_schoolapp_ReminderAlarms_takeOps<'a>(
+pub extern "system" fn Java_io_github_feinekatze_homeroom_ReminderAlarms_takeOps<'a>(
     mut env: jni::JNIEnv<'a>,
     _class: jni::objects::JClass<'a>,
 ) -> jni::sys::jstring {

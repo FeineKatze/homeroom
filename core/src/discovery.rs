@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ConnPath, addr::is_tailnet, store::TrustedPeer};
 
-pub const SERVICE_TYPE: &str = "_schoolsync._udp.local.";
+pub const SERVICE_TYPE: &str = "_homeroom._udp.local.";
 
 /// Which locators are used.
 #[cfg_attr(feature = "specta", derive(specta::Type))]

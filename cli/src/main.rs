@@ -1,10 +1,10 @@
-//! Headless front end for `schoolsync-core`.
+//! Headless front end for `homeroom-core`.
 
 use std::{io::IsTerminal, path::PathBuf, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand, ValueEnum};
-use schoolsync_core::{
+use homeroom_core::{
     Change, DEFAULT_COLOR, Device, DiscoveryMode, Event, ImportOptions, Kind, NewEvent, NewTask,
     Node, NodeOptions, When, ics, secrets, time,
 };
@@ -274,7 +274,7 @@ enum Command {
 async fn main() -> Result<()> {
     let args = Args::parse();
     let default_log = match args.command {
-        Command::Run => "warn,schoolsync_core=info",
+        Command::Run => "warn,homeroom_core=info",
         _ => "error",
     };
     tracing_subscriber::fmt()
@@ -289,7 +289,7 @@ async fn main() -> Result<()> {
 
     let data_dir = match &args.data_dir {
         Some(d) => d.clone(),
-        None => directories::ProjectDirs::from("io.github", "feinekatze", "schoolapp")
+        None => directories::ProjectDirs::from("io.github", "feinekatze", "homeroom")
             .context("no home directory; pass --data-dir")?
             .data_dir()
             .to_path_buf(),

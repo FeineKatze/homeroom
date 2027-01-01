@@ -11,7 +11,7 @@ ones below.
 After changing a command or one of these types, run
 
 ```sh
-UPDATE_BINDINGS=1 cargo test -p school-app --features typegen bindings
+UPDATE_BINDINGS=1 cargo test -p homeroom-app --features typegen bindings
 ```
 
 and commit the result; CI fails otherwise. Rust types are annotated behind the

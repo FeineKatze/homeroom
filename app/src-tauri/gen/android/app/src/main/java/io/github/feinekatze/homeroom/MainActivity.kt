@@ -1,4 +1,4 @@
-package io.github.feinekatze.schoolapp
+package io.github.feinekatze.homeroom
 
 import android.content.Context
 import android.content.pm.PackageManager

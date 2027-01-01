@@ -32,13 +32,13 @@ frontend() {
 build_test() {
     cargo test --locked || return
     # Fails if ui/src/api/bindings.ts no longer matches the Rust types.
-    cargo test --locked -p school-app --features typegen || return
+    cargo test --locked -p homeroom-app --features typegen || return
     frontend && (cd ui && npm run lint && npm test)
 }
 
 build_linux() {
     frontend || return
-    cargo build --release --locked -p school-cli || return
+    cargo build --release --locked -p homeroom-cli || return
     (cd app && npm run tauri build -- --no-bundle) || return
     mkdir -p out/linux
     cp "$target_dir/release/homeroom-cli" out/linux/ &&
@@ -51,7 +51,7 @@ build_windows() {
     have_std $t || need "Rust for Windows (rustup target add $t)" || return
     export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
     frontend || return
-    cargo build --release --locked --target $t -p school-cli || return
+    cargo build --release --locked --target $t -p homeroom-cli || return
     (cd app && npm run tauri build -- --target $t --no-bundle) || return
     mkdir -p out/windows
     cp "$target_dir/$t/release/"{homeroom-cli.exe,WebView2Loader.dll} out/windows/ &&

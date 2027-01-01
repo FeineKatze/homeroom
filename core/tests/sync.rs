@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use schoolsync_core::{
+use homeroom_core::{
     ConnPath, Device, DiscoveryMode, ErrorCode, Event, NewEvent, NewTask, Node, NodeOptions,
     PairingEnd, When, code_of, identity::Fingerprint, pairing::PairingCode, tls,
 };
@@ -284,7 +284,7 @@ async fn a_newer_peer_is_not_synced() {
         NodeOptions {
             tailscale_cli: None,
             include_loopback: true,
-            schema_version: schoolsync_core::doc::SCHEMA_VERSION + 1,
+            schema_version: homeroom_core::doc::SCHEMA_VERSION + 1,
             ..NodeOptions::default()
         },
     )
@@ -557,7 +557,7 @@ async fn offline_edits_merge_on_reconnect() {
     b.device
         .update_task(
             &shared.id,
-            &schoolsync_core::Change {
+            &homeroom_core::Change {
                 title: Some("shared, renamed"),
                 ..Default::default()
             },
@@ -621,7 +621,7 @@ async fn raw_connect(
     let config =
         tls::client_config(&from.identity, expect.identity.fingerprint, tls::ALPN_SYNC).unwrap();
     let conn = endpoint
-        .connect_with(config, target, "schoolsync.local")
+        .connect_with(config, target, "homeroom.local")
         .unwrap()
         .await?;
     // The client finishes its handshake before the server has judged the
@@ -693,7 +693,7 @@ async fn pairing_code_works_only_once() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn wrong_secret_over_network_is_rejected_and_limited() {
-    use schoolsync_core::pairing::PairingCode;
+    use homeroom_core::pairing::PairingCode;
 
     let a = TestDevice::new("alpha", DiscoveryMode::Lan);
     let b = TestDevice::new("beta", DiscoveryMode::Lan);

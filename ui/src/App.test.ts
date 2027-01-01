@@ -223,7 +223,7 @@ test("a code that reaches nobody says what to check", async () => {
   const pane = await devices();
   await fireEvent.click(pane.getByRole("button", { name: "Pair: enter code" }));
   await fireEvent.input(pane.getByRole("textbox", { name: "Pairing code" }), {
-    target: { value: "SS1OFFLINE" },
+    target: { value: "HR1OFFLINE" },
   });
   await fireEvent.click(pane.getByRole("button", { name: "Pair" }));
   expect((await pane.findByRole("status")).textContent).toContain(

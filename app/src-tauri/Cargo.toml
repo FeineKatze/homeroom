@@ -1,21 +1,21 @@
 [package]
-name = "school-app"
+name = "homeroom-app"
 version.workspace = true
 edition.workspace = true
 
 [lib]
-name = "school_app_lib"
+name = "homeroom_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
 # Only for exporting and checking ui/src/api/bindings.ts.
-typegen = ["dep:specta", "dep:specta-typescript", "dep:tauri-specta", "schoolsync-core/specta"]
+typegen = ["dep:specta", "dep:specta-typescript", "dep:tauri-specta", "homeroom-core/specta"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-schoolsync-core.workspace = true
+homeroom-core.workspace = true
 specta = { version = "=2.0.0-rc.29", features = ["derive"], optional = true }
 specta-typescript = { version = "=0.0.16", optional = true }
 tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"], optional = true }

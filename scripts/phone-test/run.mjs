@@ -11,7 +11,7 @@ import { inPage } from "../ui-test/page.mjs";
 import { pause, ui } from "../ui-test/steps.mjs";
 import { phoneSteps } from "./steps.mjs";
 
-const APP = "io.github.feinekatze.schoolapp";
+const APP = "io.github.feinekatze.homeroom";
 const [out, tmp, cli, ...only] = process.argv.slice(2);
 const run = promisify(execFile);
 
@@ -24,7 +24,7 @@ const report = (line) => {
 };
 
 /** The PC beside the phone: the command-line tool, with data of its own. */
-const env = { ...process.env, SCHOOLSYNC_KEYSTORE: "file" };
+const env = { ...process.env, HOMEROOM_KEYSTORE: "file" };
 let syncing;
 const tool = (...args) => run(cli, ["--data-dir", `${tmp}/pc`, "--port", "45990", ...args], { env, timeout: 60_000 });
 const local = (ms) => {

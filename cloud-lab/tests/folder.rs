@@ -8,7 +8,7 @@ use std::{
 };
 
 use cloud_lab::{Folder, KEY_LEN, new_name};
-use schoolsync_core::{NewTask, doc::TaskDoc};
+use homeroom_core::{NewTask, doc::TaskDoc};
 
 const KEY: [u8; KEY_LEN] = [1; KEY_LEN];
 const NEW_KEY: [u8; KEY_LEN] = [2; KEY_LEN];

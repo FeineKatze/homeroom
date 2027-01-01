@@ -439,7 +439,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function pair(code: string): Promise<string> {
   offline();
   const clean = code.replace(/[\s-]/g, "").toUpperCase();
-  if (!clean.startsWith("SS1")) throw appError("invalid_pairing_code", "not a pairing code (should start with SS1)");
+  if (!clean.startsWith("HR1")) throw appError("invalid_pairing_code", "not a pairing code (should start with HR1)");
   if (clean.length < 8) throw appError("invalid_pairing_code", "pairing code is incomplete");
   if (clean.includes("SELF")) throw appError("own_pairing_code", "that is this device's own pairing code");
   if (clean.includes("REVOKED")) throw appError("peer_revoked", "that device has been revoked");
@@ -1042,7 +1042,7 @@ const handlers = {
     state.pairingUntil = Date.now() + pairingMs;
     clearTimeout(expiry);
     expiry = setTimeout(() => endPairing("expired"), pairingMs);
-    return { code: "SS1MOCKCODEPASTEANYSS1TEXTONTHEOTHERSIDE234567", qr_svg: fakeQr() };
+    return { code: "HR1MOCKCODEPASTEANYHR1TEXTONTHEOTHERSIDE234567", qr_svg: fakeQr() };
   },
   async cancelPairing() {
     endPairing("cancelled");
@@ -1234,7 +1234,7 @@ export const controls = {
         "mock.untisOffline(true)          // WebUntis cannot be reached; saved weeks are shown as stale",
         "WebUntis passwords: \"wrong\" is refused, \"down\" cannot connect, \"expired\" works once set up, then is refused.",
         "mock.empty()                     mock.reset()",
-        "Pairing codes to paste: SS1 plus OFFLINE, EXPIRED, REVOKED, SELF, SLOW, or anything else to succeed.",
+        "Pairing codes to paste: HR1 plus OFFLINE, EXPIRED, REVOKED, SELF, SLOW, or anything else to succeed.",
       ].join("\n"),
     );
   },

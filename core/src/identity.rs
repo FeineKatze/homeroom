@@ -58,7 +58,7 @@ pub struct Identity {
 
 impl Identity {
     pub fn generate() -> Result<Self> {
-        let generated = rcgen::generate_simple_self_signed(vec!["schoolsync.local".to_string()])?;
+        let generated = rcgen::generate_simple_self_signed(vec!["homeroom.local".to_string()])?;
         Self::from_parts(
             generated.cert.der().to_vec(),
             generated.signing_key.serialize_der(),

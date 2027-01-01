@@ -44,7 +44,7 @@ pub struct Revocation {
 }
 
 fn message(target: Fingerprint, signer: Fingerprint, revoked_at: u64) -> Vec<u8> {
-    let mut m = b"schoolsync revoke v1".to_vec();
+    let mut m = b"homeroom revoke v1".to_vec();
     m.extend_from_slice(&target.0);
     m.extend_from_slice(&signer.0);
     m.extend_from_slice(&revoked_at.to_be_bytes());
@@ -103,7 +103,7 @@ mod tests {
     #[test]
     fn works_with_p256_identities_too() {
         let generated = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
-        let cert = rcgen::CertificateParams::new(vec!["schoolsync.local".to_string()])
+        let cert = rcgen::CertificateParams::new(vec!["homeroom.local".to_string()])
             .unwrap()
             .self_signed(&generated)
             .unwrap();

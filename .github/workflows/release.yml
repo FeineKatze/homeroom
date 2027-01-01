@@ -42,7 +42,7 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libdbus-1-dev libappindicator3-dev librsvg2-dev patchelf
       - name: Build
         run: |
-          cargo build --release --locked -p school-cli
+          cargo build --release --locked -p homeroom-cli
           npm ci --prefix app
           npm ci --prefix ui
           cd app && npm run tauri build -- --bundles deb,appimage
@@ -67,7 +67,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build
         run: |
-          cargo build --release --locked -p school-cli
+          cargo build --release --locked -p homeroom-cli
           npm ci --prefix app
           npm ci --prefix ui
           cd app && npm run tauri build -- --bundles nsis

@@ -59,7 +59,7 @@ export function startScan(video: HTMLVideoElement, on: ScanEvents): () => void {
       const image = context.getImageData(0, 0, canvas.width, canvas.height);
       const result = jsQR(image.data, image.width, image.height, { inversionAttempts: "dontInvert" });
       if (result) {
-        if (/^SS1/i.test(result.data)) {
+        if (/^HR1/i.test(result.data)) {
           stop();
           on.found(result.data);
           return;

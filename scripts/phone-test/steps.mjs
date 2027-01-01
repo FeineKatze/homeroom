@@ -184,7 +184,7 @@ export const phoneSteps = [
         const devices = { css: "#pane-devices" };
         await u.click({ css: "button", name: "Pair: show code", in: devices });
         const code = { css: "textarea", name: "Pairing code", in: devices };
-        await u.until(async () => (await u.read("value", code)).startsWith("SS1"), "no pairing code");
+        await u.until(async () => (await u.read("value", code)).startsWith("HR1"), "no pairing code");
         await phone.pc.pair(await u.read("value", code));
         await u.until(async () => (await u.all({ css: "li", contains: "online via", in: devices })).length, "the PC did not come online", 45_000);
         await phone.back();

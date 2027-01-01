@@ -30,7 +30,7 @@ use crate::{
 
 pub use crate::wire::DeviceInfo;
 
-const CODE_PREFIX: &str = "SS1";
+const CODE_PREFIX: &str = "HR1";
 const MAX_ADDRESSES: usize = 8;
 
 /// The contents of a pairing code.
@@ -144,7 +144,7 @@ struct Transcript {
 impl Transcript {
     fn mac(&self, secret: &[u8; 16], role: &str) -> Hmac<Sha256> {
         let mut mac = Hmac::<Sha256>::new_from_slice(secret).expect("HMAC takes any key length");
-        mac.update(b"schoolsync pairing v1");
+        mac.update(b"homeroom pairing v1");
         mac.update(role.as_bytes());
         mac.update(&self.responder.0);
         mac.update(&self.joiner.0);
@@ -420,7 +420,7 @@ mod tests {
 
     #[test]
     fn bad_codes_are_errors() {
-        for bad in ["", "hello", "SS1", "SS1AAAA", "SS1!!!!"] {
+        for bad in ["", "hello", "HR1", "HR1AAAA", "HR1!!!!"] {
             assert!(PairingCode::decode(bad).is_err(), "{bad:?}");
         }
     }
