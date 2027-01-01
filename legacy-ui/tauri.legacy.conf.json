@@ -1,7 +1,0 @@
-{
-  "build": {
-    "beforeDevCommand": "npm --prefix ../legacy-ui run dev",
-    "beforeBuildCommand": "npm --prefix ../legacy-ui run build",
-    "frontendDist": "../../legacy-ui/dist"
-  }
-}

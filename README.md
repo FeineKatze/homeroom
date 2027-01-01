@@ -30,8 +30,7 @@ WebUntis is off until you enter your own school and login in Settings.
 
 What it does and what is next: [docs/roadmap.md](docs/roadmap.md). Testing on real
 devices: [docs/testing-homeroom.md](docs/testing-homeroom.md). Design:
-[docs/ui-design.md](docs/ui-design.md). It began as a sync prototype
-([docs/prototype/](docs/prototype/)).
+[docs/ui-design.md](docs/ui-design.md).
 
 | Directory | What it is |
 |---|---|
@@ -39,7 +38,6 @@ devices: [docs/testing-homeroom.md](docs/testing-homeroom.md). Design:
 | `cli/` | `homeroom-cli`, a headless front end for testing. |
 | `app/` | The Tauri 2 shell (desktop + Android), with the app's own Kotlin code. |
 | `ui/` | The frontend (Svelte, TypeScript). |
-| `legacy-ui/` | The first, plain HTML/TypeScript frontend. Frozen. |
 | `cloud-lab/`, `untis-lab/` | Experiments apart from the app: folder sync, the WebUntis API. |
 
 ## Quick start: two instances on one machine
@@ -137,10 +135,7 @@ the data directory), `--no-mdns` (simulate blocked mDNS), `--loopback`.
 ## Building
 
 `scripts/build-all.sh` builds Linux, Windows and the Android APK into `out/`
-(or name one: `scripts/build-all.sh android`). With `UI=legacy` the app files are
-named `homeroom-legacy*`; they share their data with the new app, and on Android
-replace it when installed, once the tools below are
-installed. See `docs/prototype/testing-walkthrough.md` for testing on real devices.
+(or name one: `scripts/build-all.sh android`).
 
 ### Working on the UI
 
@@ -159,8 +154,7 @@ Type `mock.help()` in the browser console to fire live events and error cases.
 
 `npm run lint`, `npm test` and `npm run build` check the UI. It reaches the
 backend only through `ui/src/api` ([docs/ui-api.md](docs/ui-api.md)) and the
-platform through `ui/src/platform`. See also
-[docs/ui-port-notes.md](docs/ui-port-notes.md).
+platform through `ui/src/platform`.
 
 ### Linux (Arch)
 
@@ -341,11 +335,6 @@ cargo test --release -p schoolsync-core large -- --ignored --nocapture
 
 [MIT](LICENSE).
 
-## Changing the name
-
-`scripts/rename.sh "New Name"` changes the display name and program names. The
-app ID (`io.github.feinekatze.schoolapp`) does not contain the name, so data and
-pairings survive a rename. Internal names in `core/` still say `schoolsync`.
 
 ## Known limits
 

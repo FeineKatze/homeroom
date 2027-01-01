@@ -5,8 +5,6 @@
 #   scripts/build-all.sh android             just one (or several)
 #   scripts/build-all.sh test linux          run the tests first
 #
-# UI=legacy builds the archived frontend in legacy-ui/ instead of ui/. Its app
-# files get "-legacy" in their names, so that both kinds can sit in out/.
 # Honours ANDROID_HOME, NDK_HOME and JAVA_HOME if set.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -24,19 +22,9 @@ need() {
     return 1
 }
 
-ui_dir=ui
-config=()
-# Appended to the names of the app files in out/.
-suffix=
-if [ "${UI:-}" = legacy ]; then
-    ui_dir=legacy-ui
-    config=(--config "$root/legacy-ui/tauri.legacy.conf.json")
-    suffix=-legacy
-fi
-
 frontend() {
     local dir
-    for dir in app "$ui_dir"; do
+    for dir in app ui; do
         (cd "$dir" && { [ -d node_modules ] || npm ci; }) || return
     done
 }
@@ -51,10 +39,10 @@ build_test() {
 build_linux() {
     frontend || return
     cargo build --release --locked -p school-cli || return
-    (cd app && npm run tauri build -- --no-bundle "${config[@]}") || return
+    (cd app && npm run tauri build -- --no-bundle) || return
     mkdir -p out/linux
     cp "$target_dir/release/homeroom-cli" out/linux/ &&
-        cp "$target_dir/release/homeroom" "out/linux/homeroom$suffix"
+        cp "$target_dir/release/homeroom" "out/linux/homeroom"
 }
 
 build_windows() {
@@ -64,10 +52,10 @@ build_windows() {
     export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
     frontend || return
     cargo build --release --locked --target $t -p school-cli || return
-    (cd app && npm run tauri build -- --target $t --no-bundle "${config[@]}") || return
+    (cd app && npm run tauri build -- --target $t --no-bundle) || return
     mkdir -p out/windows
     cp "$target_dir/$t/release/"{homeroom-cli.exe,WebView2Loader.dll} out/windows/ &&
-        cp "$target_dir/$t/release/homeroom.exe" "out/windows/homeroom$suffix.exe"
+        cp "$target_dir/$t/release/homeroom.exe" "out/windows/homeroom.exe"
 }
 
 build_android() {
@@ -85,12 +73,12 @@ build_android() {
     fi
     frontend || return
     # A release app needs our own key to be installable (docs/android-release.md).
-    local variant=release name="homeroom$suffix.apk" flags=()
+    local variant=release name="homeroom.apk" flags=()
     if [ ! -f "$HOME/.android/homeroom-keystore.properties" ]; then
         echo "  no release key: building a debug APK (docs/android-release.md)"
-        variant=debug name="homeroom$suffix-debug.apk" flags=(--debug)
+        variant=debug name="homeroom-debug.apk" flags=(--debug)
     fi
-    (cd app && npm run tauri android build -- "${flags[@]}" --apk --target aarch64 "${config[@]}") || return
+    (cd app && npm run tauri android build -- "${flags[@]}" --apk --target aarch64) || return
     local apk=app/src-tauri/gen/android/app/build/outputs/apk/universal/$variant/app-universal-$variant.apk
     # This APK is given to others. (A count, as grep -q would break the pipe.)
     local found

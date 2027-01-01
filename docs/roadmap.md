@@ -4,7 +4,6 @@ What we want to do and add. Only points for now; details come when one is starte
 
 Related: [ui-design.md](ui-design.md) (how the UI should look and behave),
 [ui-api.md](ui-api.md) (what the backend offers the UI),
-[ui-port-notes.md](ui-port-notes.md) (what to keep from the old UI),
 [../untis-lab/RESULTS.md](../untis-lab/RESULTS.md) (WebUntis research),
 [testing-homeroom.md](testing-homeroom.md) (testing on real devices),
 [plans/](plans/) (research and steps for single items).

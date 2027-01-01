@@ -44,8 +44,6 @@ name stays at the top, above pairing.
 - Adding a theme: a file in `ui/src/styles/themes/`, its import in
   `ui/src/main.ts`, and a line in `ui/src/theme.ts`. A test fails if a color is
   written anywhere else.
-- The legacy UI is the starting point for the look. `legacy-ui/` is frozen; copy
-  from it, do not change it.
 
 ## Language
 
