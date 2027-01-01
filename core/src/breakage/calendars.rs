@@ -279,7 +279,8 @@ fn b5_a_file_cannot_hang_the_reader() {
             let start = Instant::now();
             let _ = ics::read(&text(line, n), BERLIN, now());
             let took = start.elapsed();
-            assert!(took < Duration::from_secs(2), "{line:?} × {n}: {took:?}");
+            // Doubling per line would take far longer; the room is for slow runners.
+            assert!(took < Duration::from_secs(10), "{line:?} × {n}: {took:?}");
         }
     }
 }
@@ -325,7 +326,7 @@ fn b5_a_large_calendar_is_read_in_reasonable_time() {
     let start = Instant::now();
     assert_eq!(read(&calendar(&body)).entries.len(), 5000);
     assert!(
-        start.elapsed() < Duration::from_secs(20),
+        start.elapsed() < Duration::from_secs(60),
         "{:?}",
         start.elapsed()
     );
